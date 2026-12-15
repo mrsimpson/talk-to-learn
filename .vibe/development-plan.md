@@ -1,0 +1,163 @@
+# Development Plan: talk-to-learn (main branch)
+
+*Generated on 2026-12-15 by Vibe Feature MCP*
+*Workflow: [greenfield](https://codemcp.github.io/workflows/workflows/greenfield)*
+
+## Goal
+Build a conversational, voice-first language learning application ("talk-to-learn"):
+
+1. Student states in their **mother tongue** (by voice) which situation/scenario they want to be put in.
+2. Speech is transcribed (STT) – ideally **locally**, optionally remote Whisper.
+3. An **LLM agent** (ideally local, optionally remote) conducts a conversation in the target language, adapted to the student's **learned level**.
+4. Agent answers by **voice** (TTS) – local (Kokoro / Piper) preferred, remote optional.
+5. Student replies by voice in the target language; transcribed (with potential STT errors/ambiguity).
+6. Agent **corrects** the student when necessary and repeats until the student voices it correctly.
+7. Everything spoken is **visualized on screen**, ideally with word/syllable-level highlighting synchronized to audio.
+
+## Key Decisions
+- **Users/Deployment (2026-12-15):** Single user, locally bundled for step 1; must be able to evolve to client-server later.
+- **Languages:** Learn **German**, instructions/mother tongue **English**. Keep design language-agnostic (language pair is config), but only German/English is validated in MVP.
+- **Storage (decided 2026-12-15):** **SQLite with `user_id` on every table**, access only through a repository layer that enforces the user scope. Postgres + RLS is deferred until client-server. (Supersedes the earlier "RLS from the start" wish.)
+- **MVP scope confirmed** by user (see Ideation).
+- **Docs approach:** No requirements doc; design doc freestyle (`.vibe/docs/design.md`); architecture documented as **arc42 via the arc42-language skill / `arc42` CLI** (`.arc42.md` files) — not the generic architecture.md template.
+- **Level model:** CEFR (A1–C2) wanted. Persistence + teaching approach TBD in Architecture (proposal: CEFR estimate per skill + error-pattern/vocabulary tracking, LLM-assessed after each session, stored as events + snapshot).
+- **Turn-taking:** Push-to-start talking; **end of speech auto-detected** (VAD end-pointing).
+- **Correction loop:** Transcribe -> validate transcript against expected/corrected sentence; **low tolerance** for word mismatches (strict word-level comparison). Pronunciation scoring (phoneme level) is out of MVP.
+- **Highlighting:** Word-level in MVP (both agent TTS and student transcript); syllable-level later.
+- **Hardware:** Provide a **local capability test** (benchmark STT/LLM/TTS on user's machine, recommend model sizes / local vs. remote).
+- **Remote providers:** OpenAI API, with **litellm** as bridge for other providers; remote is **strictly opt-in**.
+- **Success criterion:** Local round trip (end of speech -> start of agent audio) **< 3 s per turn**.
+
+## Notes
+- Project directory was empty at start (only .vibe).
+- Local-first with pluggable remote fallbacks for STT, LLM, TTS is a core design driver.
+- Dev machine: Apple M5 Max (arm64), 128 GB RAM; has python3.14, uv, node, ffmpeg. Ollama not installed. -> Large local models are feasible on this machine; capability test still needed for other machines.
+- Open point: STT of learner speech tends to "autocorrect" mistakes toward valid German (Whisper language-model bias) -> strict validation may need hints/prompting (initial prompt with expected text), word confidences, or forced-language settings. Risk to evaluate in Architecture.
+- Open point: RLS vs "locally bundled" -> embedded Postgres tradeoff.
+
+## Ideation
+### Tasks
+- [ ] Write requirements / user stories into project docs (setup_project_docs: requirements + architecture + design)
+- [ ] Confirm MVP scope list with user (see below) and open points (client-server later, RLS storage)
+- [ ] Decide how CEFR level is assessed/persisted/used for teaching (proposal in chat; confirm in Architecture)
+
+### MVP scope (proposed)
+- In: push-to-talk, VAD end-pointing, local STT, LLM dialog agent (German, CEFR-adapted), local TTS with word timings, live transcript with word highlighting, correction loop with strict transcript validation, scenario selection by voice in English, CEFR level persistence, provider abstraction (local default, OpenAI/litellm opt-in), local capability test, latency < 3 s.
+- Out (later): syllable highlighting, pronunciation/phoneme scoring, hands-free VAD start, multi-user/auth, client-server deployment, other language pairs, mobile.
+
+### Features (MVP, moved here from design.md on 2026-12-15; requirements live in this plan)
+- F1 Learner-directed conversation (no curriculum, no fixed lessons): the learner states in the mother tongue (English) or simply by speaking which situation or topic to practise and can redirect at any time; the logic, based on the learner's capabilities, together with the LLM makes the experience match (level, vocabulary, grammar, difficulty of the tutor's replies). The situation may be empty (free talk).
+- F2 Strict LLM judging of each answer (grammar, word choice, meaning in the scenario): errors with position and category, one corrected target sentence. Acceptance: all errors in a curated test set of faulty sentences are flagged (set to be created).
+- F3 Hesitation tolerance: a pause shorter than the silence timeout never ends the turn; timeout depends on CEFR level; fillers and unfinished sentences extend the wait; explicit "done" key.
+- F4 Correction loop: student repeats the corrected target; deterministic check of the transcript against the target (normalize case/punctuation, low-confidence words count as misses); the tutor does not end the loop; differing words are shown. Do not prompt STT with the expected sentence (biases toward the right answer). Acceptance: all deliberately deviating repetitions rejected, matching ones accepted.
+- F5 Word-level highlighting of everything spoken (tutor and student); syllable level later. Proposed acceptance: offset < 150 ms (to be measured).
+- F6 CEFR level (A1–C2), recurring errors and known vocabulary persist between sessions; the tutor adapts slightly above the level; the level moves slowly. Open: assessment method and persisted data.
+
+### Key risks
+- STT autocorrects learner errors -> strict validation unreliable
+- Latency budget < 3 s with STT + LLM + TTS sequentially (needs streaming / sentence-level pipelining)
+- Word-level timing availability per TTS engine (Kokoro / Piper)
+- German TTS voice quality locally
+- RLS + local bundling complexity
+
+### Completed
+- [x] Created development plan file
+- [x] Clarified platform/languages/users/level/turn-taking/correction/highlighting/hardware/remote/success criteria with user
+
+## Architecture
+*Entrance criteria:*
+- Ideation tasks complete: scope, platform, languages, and MVP agreed with the user
+- Requirements documented (user stories + quality goals such as latency, offline capability)
+- Key risks identified and open questions resolved or consciously deferred
+
+### Tasks
+- [x] Align with user on key technology decisions – D7/D9 refined; D1–D6, D8, D10 proposed in chat, **not explicitly confirmed** (user asked to move on 2026-12-15) -> treated as working defaults, revisit during Plan/Code spikes
+- [x] Set up arc42 workspace in `docs/architecture/` (user-chosen location)
+- [x] Ch.1 Introduction & Goals (`01-introduction-and-goals.arc42.md`)
+- [x] Ch.10 quality goals/scenarios (`10-quality-requirements.arc42.md`, 5 goals, 10 scenarios)
+- [x] Evidence file `docs/architecture/architecture-evidence.md` (contains OPEN items for human review)
+- [x] ADRs 0001–0005 with Pugh matrices (Go, TUI, turn pipeline, engine ports, core seams), linked from ch.9 (0003–0005 status proposed, awaiting user review)
+- [x] Ch.2 constraints (4: local first, no runtime, single user first, documentation convention) and Ch.4 solution strategy (one strategy block, goal-to-approach table) written; `arc42 validate` pinned 0.38.0: 0 errors, 0 warnings, 0 hints (H006 ignored for the documentation convention)
+- [x] ADR 0006 (conversation as deterministic state machine with LLM content), Ch.3 context (4 actors), Ch.5 building blocks (root + 14 blocks, 17 interfaces, white-box diagram; paths scaffolded as `.gitkeep` directories under `app/` and staged, because the arc42 validator resolves paths only for git-tracked files), Ch.6 runtime view (4 scenarios), Ch.8 concepts (6); `arc42 --root . --dir docs/architecture validate` (pinned 0.38.0): 0 errors, 0 warnings, 0 hints
+- [x] README.md written (functional sketch + difference from traditional learning), user request 2026-12-15
+- [x] Ch.7 deployment (learner machine, optional local LLM server, remote services), Ch.11 risks (9, mitigations linked to decisions), Ch.12 glossary (15 terms) written at principle level; all 12 chapters exist; validate (pinned 0.38.0, `--root .`): 0 errors, 0 warnings, 0 hints
+- [ ] **Remaining:** user review of ADRs 0003–0006 and ch.5 (all OPEN items in `architecture-evidence.md`); then proceed to Plan. (Old note follows) Ch.3 context + Ch.5 building blocks together (actors must require interfaces that chapter 5 defines), Ch.5 building blocks (fixes package layout for the architecture test; ports as interface elements with paths), Ch.6 runtime view (turn pipeline, correction loop), Ch.7 deployment, Ch.8 concepts, Ch.11 risks, Ch.12 glossary (earlier "deferred" note superseded: user continues architecture work)
+- [ ] Spike list for Plan/Code: TTS word timing (Piper/forced alignment), STT strictness vs. autocorrection, end-to-end latency (incl. one vs. two LLM calls), adaptive end-of-speech detection, highlight clock accuracy in a TUI
+- [ ] **Deferred:** freestyle design doc `.vibe/docs/design.md`
+
+### Architecture decisions under discussion (2026-12-15)
+- **D1 (challenged by user):** User despises Python bundling and dependency management -> Python backend is *not* settled. Alternatives under evaluation: (A) TypeScript/Node end-to-end with prebuilt-binary engines (sherpa-onnx for VAD/STT/TTS, Ollama/OpenAI-compatible server for LLM); (B) Python via uv lockfile, isolated to engine workers; (C) native Rust/Go. To be decided; spike needed to verify German STT/TTS latency on sherpa-onnx (CPU/CoreML) vs mlx-whisper.
+- **D1 DECIDED (2026-12-15): Go** (user: "let's go with go. Quick iteration counts"). Recorded as Nygard-style ADR `docs/architecture/decisions/0001-implement-in-go.md`, linked from `docs/architecture/09-decisions.arc42.md` (`dec-go`). Rust is deferred, not rejected; architecture rules to keep the move manageable: ports with data contracts (in-process or process boundary), pure domain core with language-neutral test vectors, language-neutral WebSocket/JSON UI protocol, plain SQL migrations, prompts/rubrics as data, no Go-only features across boundaries. Added scenario `qs-replace-language` in ch.10. Still open: copy vs. shared module for `ears` code; browser vs. terminal UI.
+- **Answers 2026-12-15:** `ears` code: "let's check out what we figure out in the architecture phase, we may copy" (decision deferred to architecture; leaning copy). "Quick iteration" does **not** become a quality goal (user: nope). ADR 0001 has a three-point Pugh matrix (datum Go; Rust ties unweighted, Go leads weighted).
+- **Level of detail (user, 2026-12-15):** the architecture documentation focuses on principles, responsibilities and interactions, not on features or concrete languages. Chapters 1, 3, 5, 6, 8, 10 and the ADRs were reduced accordingly (no German/English/CEFR names, no key names, no rule mechanics). Features and concrete behavior stay in this plan (F1–F6) and in the README.
+- **Embedded LLM required as option (user, 2026-12-15):** Ollama cannot be installed on all devices, so an embedded LLM adapter (llama.cpp in-process) is required alongside the generic OpenAI-compatible HTTP adapter. Architecture impact is small (it is one more adapter behind the LLM port; ADR 0004 updated). Risks to spike: ggml clash with whisper.cpp in one binary; model size/RAM/latency on weaker devices; German quality of small models; per-platform acceleration. Embedding options: (1) cgo static llama.cpp (clash risk), (2) purego loading of llama.cpp shared libs, e.g. `hybridgroup/yzma` (no cgo, active, v1.35.0; libs downloaded on first use with pinned checksums), (3) bundled `llama-server` child process behind the same HTTP adapter. Leaning (2), with (3) as fallback.
+- **Building block split under discussion (2026-12-15), revised after user clarified the product (no classical lessons; learner directs, capability-based logic + LLM match the experience):** application logic is not a curriculum. Proposal: `learner` = pure capability model (CEFR per skill, recurring error patterns, known vocabulary, updated from judged evidence; yields constraints for the LLM and a difficulty target); `conversation` = small pure state machine (decider, `Step(state, input) -> (state, effects)`): modes such as listening, replying, correcting (target sentence + attempts; exit decided by the deterministic check, never by the LLM), redirect (learner changes topic or asks for explanation); the LLM supplies content and intent (structured output: verdict, corrected target, intent) but the machine owns the invariants; adaptation loop: capability model -> prompt constraints -> LLM reply -> deterministic difficulty check (e.g. sentence length, vocabulary vs. known/level) -> optional regeneration (costs latency); `voice` = real-time speech I/O (audio-in, VAD, endpointing, STT; sentence splitter, TTS, timing, playback; cancellation, timings); `session` = conductor executing effects through ports (LLM, store, voice, UI events) and feeding results back. Replaces the earlier `tutor` + `pipeline` split. Candidate ADR 0006 (alternatives: fixed lesson state machine [rejected by product], pure state machine with LLM content and deterministic guardrails, fully LLM-agent-driven flow). Open: how the learner redirects (LLM intent vs. explicit commands), how proactively the system steers. Awaiting user confirmation.
+- **ADRs 0003–0005 written (2026-12-15, status proposed; user agreed on the topics):** `dec-turn-pipeline` (streaming pipeline of cancellable stages; sentence-level STT during the pause hides STT time; speculative LLM start reserved but not built; open: one or two LLM calls for judge+reply; latency of the sequential alternative is an estimate), `dec-engine-ports` (port per engine type, adapters per engine type and language; in-process whisper.cpp/Piper; one generic OpenAI-compatible HTTP adapter for Ollama/LM Studio/OpenAI/litellm; remote only on explicit opt-in), `dec-core-seams` (event stream + commands between core and UI; repository scoped by user; SQLite first; Pugh matrix does not separate the options). Each has a three-point Pugh matrix.
+- **[Design constraint, not an architecture decision, so no ADR — user, 2026-12-15; it lives in `.vibe/docs/design.md`]** Architecture test: agentic-office has a generic test that checks the code against the arc42 model** (`tests/architecture/`: `check.go`, `architecture_test.go`, fixture `testdata/violations`, pinned CLI `npx -y @doctc/arc42@0.38.0`, `.arc42ignore`, `make arch`). It reads `arc42 get --format json` and `go list`. Rules: each building block has exactly one path (children under the parent path); each interface has its own package inside its provider's path; no two elements share a path; every package belongs to the deepest matching element, else error; tests/ are external actors that may use interfaces only; an import is allowed only within the same block, into an interface the block provides/requires/realizes, or by the direct parent block (wiring); every `requires` must be imported; `x-realized-by` names the child that realizes a parent's interface. A self-test with deliberate violations proves each rule fails. Consequence for us: ports = arc42 interface elements with own packages; core provides port contracts, adapters require and implement them, a composition root (parent block) wires them; chapter 5 must exist before code and fixes the package layout. Our workspace validates with the pinned 0.38.0 (installed local `arc42` is v0.0.10; use the pinned one for the test). Needs Node for dev/test only. Plan: copy the test into `tests/architecture/` (adapt module paths, `ActorDir`, build tags).
+- **Goals updated by user (2026-12-15):** performance (high), portability (high), **i18n (high, new)**, extensibility (**medium**, was high). Strict feedback, hesitation tolerance and highlighting are features (F1–F6 in Ideation).
+- **Design doc scope (user, 2026-12-15):** `.vibe/docs/design.md` holds only very terse constraints on code organization and patterns to use or avoid, mostly those not followed naturally. Rewritten accordingly; features moved to this plan (requirements.md must not be edited).
+- **Models (user, 2026-12-15):** for local engines, models are downloaded on first use (agentic-office `ears/models.go` already has a catalogue with pinned SHA-256, size, languages, e.g. whisper small / large-v3-turbo / large-v3-turbo-german; reuse). LLM: embedded model, or, when not embedded, the LLM building block reaches out to Ollama or a similar local OpenAI-compatible server. Model download is the only permitted outbound traffic in the default config (no learner data). OPEN: confirm that a model download from a public host is not a "remote provider".
+- **i18n meaning (assumed, confirm):** mother tongue (instruction/UI language) and target language are both configuration; prompts, rubric, normalization, locale texts and model/voice choices are data (language packs, locale files). Scenarios qs-add-target-language and qs-add-mother-tongue added to ch.10.
+- **Goals restated by user (2026-12-15): performance (latency), portability (packaged now, client-server later), extensibility (local vs. remote models).** These are the three quality goals (ch.1, ch.10). Strict feedback, hesitation tolerance and highlighting are *features*, moved to `.vibe/docs/design.md` (F1–F6). Rule of thumb: a decision is architectural if it changes structure, ports, deployment or quality-goal trade-offs; engine and model choices behind a port are configuration/implementation. Candidate architecture decisions: (1) streaming turn pipeline with speculative processing and cancellation [performance]; (2) engine ports with local/remote adapters and opt-in config [extensibility]; (3) core publishes event stream, repository storage scoped by user_id, UI as client [portability]. Not ADRs: STT/TTS engine pick, judge rubric, correction loop semantics, CEFR method (features/config).
+- **UI note (user, 2026-12-15):** TUI is only the very first step; web UI is deferred (not dropped).
+- **UI DECIDED (2026-12-15): Bubble Tea v2 TUI first** (user: "TUI. agentic-office has a nice one too"). ADR `docs/architecture/decisions/0002-terminal-ui-with-bubble-tea.md` (Pugh matrix: TUI and browser tie weighted, browser +3 unweighted; desktop shell far behind), `dec-tui` in ch.9. Browser is planned second client; UI is a client of a language-neutral event stream; backend owns audio I/O (mic muted while tutor speaks); highlight clock must be measured early; font size = terminal setting.
+- **UI (open, user asked about bubbletea):** User works in Ghostty (TERM_PROGRAM=ghostty) and asks whether bubbletea can change the font for bigger text. Facts: a TUI cannot set font size (terminal setting); kitty text sizing protocol (OSC 66) would allow scaled text but Ghostty only has parsing merged and the implementation issue (#10333) is open, so not usable now. Options: TUI + larger terminal font (Ghostty `font-size`), or browser UI (CSS font size, syllable highlighting later, echo cancellation, exact playback clock). Design rule: UI is a client of a language-neutral event stream, so TUI and web can both exist; with a TUI the Go backend must do audio I/O itself (mic capture as in `ears/audio`, playback via ffplay or a Go audio lib; mute mic while speaking).
+- **D1 (leaning, earlier note, now decided above): Go, reusing `~/projects/privat/agentic-office`** (user's working Go implementation; module `github.com/mrsimpson/agentic-office`, go 1.27). Findings from reading it:
+  - `client/ears`: whisper.cpp linked statically via cgo (Metal + Accelerate on macOS, built by `make whisper` at a pinned commit), Silero VAD via whisper.cpp streaming API (32 ms windows, EndSilence default 500 ms, TurnSilence 1.8 s), Whisper initial prompt from vocabulary, model catalogue + download (`models.go`), audio source abstraction with 20 ms 16 kHz mono frames (mic via external recorder, or WAV file), `fakewhisper` build tag for tests, `Report` with timing measurements (end of speech -> final text).
+  - `client/voice` + `scripts/voice-out`: TTS is an **external program per sentence** (text on stdin): Piper via `uvx --from piper-tts==1.9.0` (the only Python in the project; default voice de_DE-thorsten-medium), Kokoro via python script, system speech as fallback. No streaming, no word timings, process start per sentence -> not suitable for <3 s turns and word highlighting.
+  - No in-process LLM client (agents run via ACP); no SQLite.
+  - Tests: contract tests, e2e tests driven by WAV files, architecture tests, arc42 docs with evidence file.
+  - Reuse candidates: ears (VAD, whisper, models, audio source), config/report patterns, test approach. Gaps to build: in-process TTS with word timings, LLM client (OpenAI-compatible: Ollama/LM Studio/OpenAI), tutor/judge/validator, SQLite store (pure-Go `modernc.org/sqlite`, no cgo), web UI.
+  - `github.com/k2-fsa/sherpa-onnx-go` and `-go-macos` exist (v1.13.8) -> Piper TTS (German voices) in-process without Python; word timings unverified (idea: run local Whisper on synthesized audio for word timestamps).
+  - UI: user says no highly interactive UI needed. Options: small web page served by the Go binary (audio I/O in browser: AEC + exact playback clock for highlighting) or bubbletea TUI (already used in agentic-office).
+- **D7 (revised, user input):** LLM-as-judge is acceptable and wanted for *semantic precision* (grammar, case/article, word choice, meaning), as long as it is strict, not forgiving: structured verdict (errors with span + category + corrected sentence), temperature 0, explicit rubric. Deterministic word-level diff + STT confidences remain for the *repeat-the-corrected-sentence* step, because the judge only sees the STT transcript (which may already be autocorrected). => Hybrid: LLM judges content, deterministic check verifies the repetition against the LLM-provided target.
+- **D9 (revised, user input):** Learners pause long while speaking -> end-of-speech detection must be tolerant: longer, adaptive silence timeout (level-dependent), optional semantic end-pointing (utterance completeness), speculative STT/LLM during pauses that is cancelled if the student resumes, explicit "done" fallback. Latency budget <3 s measured from *confirmed end of turn* to start of agent audio (to be confirmed with user); the silence wait is reported separately.
+
+### Findings (verified 2026-12-15)
+- **Kokoro-82M does NOT support German** (langs: en-US, en-GB, es, fr, hi, it, ja, pt-BR, zh). Not usable for German tutor voice; could only voice English fallback/explanations.
+- **Piper has German voices** (rhasspy/piper-voices de_DE: thorsten, thorsten_emotional, eva_k, karlsson, kerstin, mls, pavoque, ramona).
+- **NVIDIA Parakeet-TDT-0.6b-v3** supports German + English (25 EU languages, auto language detection) – candidate STT next to Whisper (MLX ports exist; to verify in spike).
+- System python is 3.14 -> ML wheels may be missing; use `uv` with pinned Python 3.12/3.13.
+
+### Completed
+*None yet*
+
+## Plan
+*Entrance criteria:*
+- Architecture documented (components, STT/LLM/TTS provider abstractions, data flow, tech stack)
+- Key technology decisions recorded in Key Decisions
+- User confirmed architecture
+
+### Tasks
+- [ ] *To be added when this phase becomes active*
+
+### Completed
+*None yet*
+
+## Code
+*Entrance criteria:*
+- Implementation plan with ordered, testable tasks exists
+- Design documentation is in place
+- User confirmed the plan
+
+### Tasks
+- [ ] *To be added when this phase becomes active*
+
+### Completed
+*None yet*
+
+## Finalize
+*Entrance criteria:*
+- All planned code tasks complete and tests passing
+- MVP works end to end (voice in → transcript → LLM → TTS → highlighted display → correction loop)
+
+### Tasks
+- [ ] *To be added when this phase becomes active*
+
+### Completed
+*None yet*
+
+
+
+---
+*This plan is maintained by the LLM. Tool responses provide guidance on which section to focus on and what tasks to work on.*

@@ -1,0 +1,544 @@
+# Building Blocks
+
+The program is one Go program with a pure core, a real-time speech part, a conductor and thin
+adapters. The packages below the path of a building block belong to it. The architecture test
+checks that every package belongs to exactly one element and that imports follow the declared
+`requires`.
+
+Each module owns its own data types. The session maps between them, so that no shared "common"
+package couples the modules.
+
+The root block, documented here at the top level. Its own code is the composition root: it reads the configuration, picks the
+adapters per engine type and per language, and wires everything together. It is the only place that
+imports both a port and its adapters.
+
+```arc42
+:::building-block
+id: bb-app
+title: Program and Composition Root
+technology: Go
+implements: concept-event-stream, concept-language-packs
+path: app
+:::
+```
+
+## Terminal Interface of the Program
+
+What the learner sees and which keys they press. The program is a black box for the learner; the
+terminal UI realizes this interface.
+
+```arc42
+:::interface
+id: if-terminal
+title: Terminal Interface
+provider: bb-app
+protocol: Terminal, keyboard
+path: app/adapters/tui/keys
+x-realized-by: bb-tui
+:::
+```
+
+## Overview
+
+The white box of the program. An arrow points from the consumer of an interface to its provider.
+The ports are provided by the voice and the session, which consume them; the adapters implement
+them and point to them.
+
+```arc42
+:::diagram
+id: bb-app-whitebox
+view: building-block
+notation: mermaid
+roots: bb-app
+aliases: bb_app=bb-app, bb_learner=bb-learner, bb_conversation=bb-conversation, bb_voice=bb-voice, bb_session=bb-session, bb_models=bb-models, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts_piper=bb-tts-piper, bb_timing_whisper=bb-timing-whisper, bb_playback_mac=bb-playback-mac, bb_llm_http=bb-llm-http, bb_llm_embedded=bb-llm-embedded, bb_store_sqlite=bb-store-sqlite, bb_tui=bb-tui
+:::
+```
+
+```mermaid
+flowchart LR
+    subgraph bb_app [Program]
+        bb_learner[Learner]
+        bb_conversation[Conversation]
+        bb_voice[Voice]
+        bb_session[Session]
+        bb_models[Model manager]
+        bb_mic[Microphone]
+        bb_vad_silero[VAD Silero]
+        bb_stt_whispercpp[STT whisper.cpp]
+        bb_tts_piper[TTS Piper]
+        bb_timing_whisper[Word timing]
+        bb_playback_mac[Playback macOS]
+        bb_llm_http[LLM HTTP]
+        bb_llm_embedded[LLM embedded]
+        bb_store_sqlite[Store SQLite]
+        bb_tui[Terminal UI]
+    end
+    bb_conversation -->|if-learner| bb_learner
+    bb_session -->|if-conversation| bb_conversation
+    bb_session -->|if-learner| bb_learner
+    bb_session -->|if-voice| bb_voice
+    bb_mic -->|if-audio-in| bb_voice
+    bb_vad_silero -->|if-vad| bb_voice
+    bb_stt_whispercpp -->|if-stt| bb_voice
+    bb_tts_piper -->|if-tts| bb_voice
+    bb_timing_whisper -->|if-timing| bb_voice
+    bb_playback_mac -->|if-playback| bb_voice
+    bb_llm_http -->|if-llm| bb_session
+    bb_llm_embedded -->|if-llm| bb_session
+    bb_store_sqlite -->|if-store| bb_session
+    bb_tui -->|if-ui| bb_session
+    bb_vad_silero -->|if-models| bb_models
+    bb_stt_whispercpp -->|if-models| bb_models
+    bb_tts_piper -->|if-models| bb_models
+    bb_timing_whisper -->|if-models| bb_models
+    bb_llm_embedded -->|if-models| bb_models
+```
+
+## Learner
+
+The pure model of what the learner can do: proficiency per skill, recurring error patterns and known
+vocabulary. It turns judged evidence into updated capabilities and derives the constraints and the
+difficulty target for the LLM. It does no I/O.
+
+```arc42
+:::building-block
+id: bb-learner
+title: Learner Capability Model
+parent: bb-app
+technology: Go (pure)
+implements: concept-adaptation-loop
+path: app/learner
+:::
+```
+
+### Learner Model Interface
+
+The data types of the capability model and the functions that update it and derive constraints.
+
+```arc42
+:::interface
+id: if-learner
+title: Learner Model Interface
+provider: bb-learner
+protocol: In-process Go API
+path: app/learner/api
+:::
+```
+
+## Conversation
+
+The small pure state machine of the conversation. It takes an input (a transcribed sentence, the
+LLM's structured answer, a command, a timer) and returns a new state and a list of effects. Its
+behavior is a set of modes. It owns the invariants: verification of what the learner says is
+deterministic, and capability data changes only from judged evidence. It does no I/O and has no
+concurrency.
+
+```arc42
+:::building-block
+id: bb-conversation
+title: Conversation State Machine
+parent: bb-app
+technology: Go (pure)
+requires: if-learner
+implements: concept-conversation-machine, concept-adaptation-loop
+path: app/conversation
+:::
+```
+
+### Conversation Interface
+
+States, inputs and effects as plain data, and the step function.
+
+```arc42
+:::interface
+id: if-conversation
+title: Conversation Interface
+provider: bb-conversation
+protocol: In-process Go API
+path: app/conversation/api
+:::
+```
+
+## Voice
+
+The real-time speech flow. Inbound: audio frames, speech probability, endpointing rules (sentence
+end, turn end, adaptive timeout), transcription of each sentence. Outbound: splitting of the reply
+into sentences, synthesis, word timings and playback. It cancels work when the learner speaks
+again, and it emits a timing event for every stage. It knows nothing about pedagogy.
+
+```arc42
+:::building-block
+id: bb-voice
+title: Voice
+parent: bb-app
+technology: Go
+implements: concept-turn-pipeline
+path: app/voice
+:::
+```
+
+### Voice Interface
+
+Commands to the voice and events from it, as typed messages.
+
+```arc42
+:::interface
+id: if-voice
+title: Voice Interface
+provider: bb-voice
+protocol: In-process Go API, typed messages
+path: app/voice/api
+:::
+```
+
+### Audio Input Port
+
+A source of 20 ms frames of 16 kHz mono audio: a microphone, a WAV file in tests, later a network
+stream.
+
+```arc42
+:::interface
+id: if-audio-in
+title: Audio Input Port
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/audioin
+:::
+```
+
+### Voice Activity Port
+
+The speech probability of one window of audio.
+
+```arc42
+:::interface
+id: if-vad
+title: Voice Activity Port
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/vad
+:::
+```
+
+### Speech-to-Text Port
+
+Transcribes one sentence of audio into words with timestamps and confidence.
+
+```arc42
+:::interface
+id: if-stt
+title: Speech-to-Text Port
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/stt
+:::
+```
+
+### Text-to-Speech Port
+
+Synthesizes one sentence into audio chunks, optionally with word timings.
+
+```arc42
+:::interface
+id: if-tts
+title: Text-to-Speech Port
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/tts
+:::
+```
+
+### Word Timing Port
+
+Finds word timings for given audio and text when the TTS engine delivers none.
+
+```arc42
+:::interface
+id: if-timing
+title: Word Timing Port
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/timing
+:::
+```
+
+### Playback Port
+
+Plays audio and reports the playback position, which drives the highlighting.
+
+```arc42
+:::interface
+id: if-playback
+title: Playback Port
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/playback
+:::
+```
+
+## Session
+
+The conductor. It runs the effects that the conversation asks for through the voice, the LLM and the
+store, maps results back to inputs of the conversation, and publishes the event stream to the user
+interface. It executes the streaming of the reply and the adaptation loop. All timing is measured
+here and in the voice.
+
+```arc42
+:::building-block
+id: bb-session
+title: Session
+parent: bb-app
+technology: Go
+requires: if-conversation, if-learner, if-voice
+implements: concept-event-stream, concept-turn-pipeline, concept-adaptation-loop
+path: app/session
+:::
+```
+
+### UI Interface
+
+Events from the session (state, transcripts, highlight positions, timings) and commands to it. Plain
+data with a documented, language-neutral encoding.
+
+```arc42
+:::interface
+id: if-ui
+title: UI Interface
+provider: bb-session
+protocol: Typed events and commands, JSON-encodable
+path: app/session/ui
+:::
+```
+
+### LLM Port
+
+A streaming chat request with the capability constraints, and the structured answer: verdict,
+corrected target sentence, intent and reply text.
+
+```arc42
+:::interface
+id: if-llm
+title: LLM Port
+provider: bb-session
+protocol: In-process Go API
+path: app/session/llm
+:::
+```
+
+### Store Port
+
+The repository: every operation takes the user. It stores the learner profile, evidence and
+session records.
+
+```arc42
+:::interface
+id: if-store
+title: Store Port
+provider: bb-session
+protocol: In-process Go API
+path: app/session/store
+:::
+```
+
+## Model Manager
+
+Downloads speech models, engine libraries and the embedded LLM on first use, verifies them against
+pinned checksums and tells the user what is happening. It is the only code that reaches the network
+for models.
+
+```arc42
+:::building-block
+id: bb-models
+title: Model Manager
+parent: bb-app
+technology: Go
+implements: concept-model-management
+path: app/models
+:::
+```
+
+### Model Catalogue Interface
+
+The catalogue of models and libraries with source, size, checksum and language, and the way they
+are fetched.
+
+```arc42
+:::interface
+id: if-models
+title: Model Catalogue Interface
+provider: bb-models
+protocol: In-process Go API; HTTPS download
+path: app/models/api
+:::
+```
+
+## Microphone Adapter
+
+Captures audio from the microphone on macOS and delivers 20 ms frames. Derived from the audio source
+of the `agentic-office` ears.
+
+```arc42
+:::building-block
+id: bb-mic
+title: Microphone Adapter
+parent: bb-app
+technology: Go, macOS recorder program
+requires: if-audio-in
+path: app/adapters/mic
+:::
+```
+
+## Voice Activity Adapter
+
+Voice activity detection with a local model.
+
+```arc42
+:::building-block
+id: bb-vad-silero
+title: Voice Activity Adapter (Silero)
+parent: bb-app
+technology: Go, whisper.cpp (cgo)
+requires: if-vad, if-models
+path: app/adapters/vadsilero
+:::
+```
+
+## Speech-to-Text Adapter
+
+whisper.cpp with Metal, in-process.
+
+```arc42
+:::building-block
+id: bb-stt-whispercpp
+title: Speech-to-Text Adapter (whisper.cpp)
+parent: bb-app
+technology: Go, whisper.cpp (cgo, Metal)
+requires: if-stt, if-models
+path: app/adapters/sttwhisper
+:::
+```
+
+## Text-to-Speech Adapter
+
+A local speech synthesis engine (Piper), in-process; the voice is chosen per language by
+configuration.
+
+```arc42
+:::building-block
+id: bb-tts-piper
+title: Text-to-Speech Adapter (Piper)
+parent: bb-app
+technology: Go, Piper (ONNX)
+requires: if-tts, if-models
+path: app/adapters/ttspiper
+:::
+```
+
+## Word Timing Adapter
+
+Finds word timings by transcribing the synthesized audio with the local speech model. OPEN: this is
+an assumption to be verified by a spike.
+
+```arc42
+:::building-block
+id: bb-timing-whisper
+title: Word Timing Adapter (Whisper)
+parent: bb-app
+technology: Go, whisper.cpp (cgo)
+requires: if-timing, if-models
+path: app/adapters/timingwhisper
+:::
+```
+
+## Playback Adapter
+
+Plays audio through the macOS audio output and reports the playback position.
+
+```arc42
+:::building-block
+id: bb-playback-mac
+title: Playback Adapter (macOS)
+parent: bb-app
+technology: Go, macOS audio output
+requires: if-playback
+path: app/adapters/playbackmac
+:::
+```
+
+## LLM Adapter for HTTP Endpoints
+
+One generic client for OpenAI-compatible endpoints. It serves a local server such as Ollama or
+LM Studio and, only on explicit opt-in, a remote provider such as OpenAI or a litellm proxy.
+
+```arc42
+:::building-block
+id: bb-llm-http
+title: LLM Adapter (OpenAI-compatible HTTP)
+parent: bb-app
+technology: Go, HTTP
+requires: if-llm
+path: app/adapters/llmhttp
+:::
+```
+
+### OpenAI-Compatible API
+
+The wire format that this adapter speaks to the server.
+
+```arc42
+:::interface
+id: if-openai-api
+title: OpenAI-Compatible API
+provider: bb-llm-http
+protocol: HTTP, JSON, server-sent events
+path: app/adapters/llmhttp/wire
+:::
+```
+
+## Embedded LLM Adapter
+
+Runs a quantized model in the application's process through llama.cpp, for devices where no LLM
+server can be installed. How llama.cpp is loaded (cgo, purego libraries or a child process) is
+decided by a spike.
+
+```arc42
+:::building-block
+id: bb-llm-embedded
+title: LLM Adapter (Embedded)
+parent: bb-app
+technology: Go, llama.cpp
+requires: if-llm, if-models
+path: app/adapters/llmembedded
+:::
+```
+
+## SQLite Store Adapter
+
+The first implementation of the store port: SQLite with a user on every row, plain SQL migrations.
+
+```arc42
+:::building-block
+id: bb-store-sqlite
+title: Store Adapter (SQLite)
+parent: bb-app
+technology: Go, SQLite
+requires: if-store
+path: app/adapters/storesqlite
+:::
+```
+
+## Terminal UI
+
+The first client of the event stream: transcript, highlighted words, turn state and a few key commands.
+It holds no domain logic.
+
+```arc42
+:::building-block
+id: bb-tui
+title: Terminal UI
+parent: bb-app
+technology: Go, Bubble Tea v2, Lip Gloss v2
+requires: if-ui
+path: app/adapters/tui
+:::
+```
