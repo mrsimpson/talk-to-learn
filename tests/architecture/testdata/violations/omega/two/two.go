@@ -1,4 +1,4 @@
-// Package two (bb-two) uses if-omega of its parent without requiring it: a violation.
+// Package two (bb-two) uses the package of its sibling one without requiring it: a violation.
 package two
 
-import _ "example.com/violations/omega/one/api"
+import _ "example.com/violations/omega/one"

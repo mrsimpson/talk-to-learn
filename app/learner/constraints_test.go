@@ -5,16 +5,14 @@ import (
 	"os"
 	"reflect"
 	"testing"
-
-	"github.com/mrsimpson/talk-to-learn/app/learner/api"
 )
 
 // constraintsVector is the language-neutral test vector format for Derive.
 type constraintsVector struct {
 	Cases []struct {
-		Name     string          `json:"name"`
-		Evidence []api.Evidence  `json:"evidence"`
-		Expected api.Constraints `json:"expected"`
+		Name     string      `json:"name"`
+		Evidence []Evidence  `json:"evidence"`
+		Expected Constraints `json:"expected"`
 	} `json:"cases"`
 }
 
@@ -37,8 +35,8 @@ func TestDeriveConstraintsFromProfile(t *testing.T) {
 
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			profile := Apply(api.NewProfile(), c.Evidence)
-			before := Apply(api.NewProfile(), c.Evidence)
+			profile := Apply(NewProfile(), c.Evidence)
+			before := Apply(NewProfile(), c.Evidence)
 
 			got := Derive(profile)
 

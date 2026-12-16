@@ -64,29 +64,30 @@ func TestRulesCatchViolations(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
-		// a sibling uses the inside of another building block
-		"import: beta imports alpha/inner: bb-beta uses the inside of bb-alpha without an interface",
-		// a building block uses an interface it does not require
-		"import: gamma imports alpha/api: bb-gamma uses if-alpha without requiring it",
-		// an actor uses the inside of a building block
-		"import: tests imports alpha/inner: an actor (tests) uses the inside of bb-alpha",
+		// a block uses the inside of another block instead of the contract package it requires
+		"import: beta imports alpha/inner: bb-beta uses the inside of bb-alpha without requiring it",
+		// a block uses a package of another block without requiring it
+		"import: gamma imports alpha: bb-gamma uses the inside of bb-alpha without requiring it",
+		// a sibling uses the package of another child without requiring it
+		"import: omega/two imports omega/one: bb-two uses the inside of bb-one without requiring it",
 		// an interface path outside its provider
 		"model: interface if-beta: path gamma is not inside the path beta of its provider bb-beta",
 		// a building block without a path
 		"model: building block bb-delta has no path",
 		// code without a building block
 		"owner: package stray belongs to no building block",
-		// a sibling uses the interface of its parent that another child realizes
-		"import: omega/two imports omega/one/api: bb-two uses if-omega without requiring it",
 		// x-realized-by names a block that is not a direct child of the provider
 		"model: interface if-bad: x-realized-by bb-alpha is not a direct child of the provider bb-omega",
 		// a required interface that is never imported
-		"requires: building block bb-beta requires if-alpha but does not import its path alpha/api",
-		// two interfaces share a path
-		"model: path alpha/api is shared by if-alpha and if-alpha-twin",
-		// an interface shares the path of a building block
+		"requires: building block bb-beta requires if-alpha but does not import its package alpha",
+		// two interfaces share a contract file
+		"model: path alpha/contract.go is shared by if-alpha and if-alpha-twin",
+		// an interface shares the path of a building block that is not its provider
 		"model: path gamma is shared by bb-gamma and if-beta",
-		"model: path omega is shared by bb-omega and if-bad",
+		// Note: tests/tests.go imports the inside of bb-alpha on purpose and is NOT a violation:
+		// actors (tests) may use anything, the contracts live inside the packages of the blocks.
+		// Note: if-bad lies on the path of its provider bb-omega, which IS allowed: an interface
+		// may be the package of its provider (the pure-core pattern). Only its x-realized-by fails.
 	}
 	for _, w := range want {
 		found := false

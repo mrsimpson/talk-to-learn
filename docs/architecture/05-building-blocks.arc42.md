@@ -1,16 +1,20 @@
 # Building Blocks
 
-The program is one Go program with a pure core, a real-time speech part, a conductor and thin
-adapters. The packages below the path of a building block belong to it. The architecture test
-checks that every package belongs to exactly one element and that imports follow the declared
-`requires`.
+The program is one Go program with a pure core, a real-time speech part, a conductor and engines
+around it. The packages below the path of a building block belong to it. The architecture test
+checks that every package belongs to exactly one building block and that imports follow the
+declared `requires`.
 
-Each module owns its own data types. The session maps between them, so that no shared "common"
-package couples the modules.
+Packages are named semantically, by what they are: a concept owns one package (`learner`,
+`conversation`, `voice`, `whisper`, `sqlite`), and there are no `api`, `adapter` or `common`
+packages. An interface is a file inside the package of its provider that defines its contract. A
+pure concept — the learner model and the conversation machine — has an interface whose path is the
+package itself: the exported API is the contract, and there is no contract package beside it. Each
+module owns its own data types, so that no shared package couples the modules.
 
 The root block, documented here at the top level. Its own code is the composition root: it reads the configuration, picks the
-adapters per engine type and per language, and wires everything together. It is the only place that
-imports both a port and its adapters.
+engines per engine type and per language, and wires everything together. It is the only place that
+imports both a contract and its engines.
 
 ```arc42
 :::building-block
@@ -33,7 +37,7 @@ id: if-terminal
 title: Terminal Interface
 provider: bb-app
 protocol: Terminal, keyboard
-path: app/adapters/tui/keys
+path: app/tui/keys.go
 x-realized-by: bb-tui
 :::
 ```
@@ -41,8 +45,9 @@ x-realized-by: bb-tui
 ## Overview
 
 The white box of the program. An arrow points from the consumer of an interface to its provider.
-The ports are provided by the voice and the session, which consume them; the adapters implement
-them and point to them.
+The plain arrows are requires between blocks: the pure core depends on the pure core, and the
+session conducts the three. The ports are provided by the voice and the session, which consume
+them; the engines implement them and point to them.
 
 ```arc42
 :::diagram
@@ -63,14 +68,14 @@ flowchart LR
         bb_session[Session]
         bb_models[Model manager]
         bb_mic[Microphone]
-        bb_vad_silero[VAD Silero]
-        bb_stt_whispercpp[STT whisper.cpp]
-        bb_tts_piper[TTS Piper]
+        bb_vad_silero[Voice activity]
+        bb_stt_whispercpp[Speech-to-text]
+        bb_tts_piper[Text-to-speech]
         bb_timing_whisper[Word timing]
-        bb_playback_mac[Playback macOS]
-        bb_llm_http[LLM HTTP]
+        bb_playback_mac[Playback]
+        bb_llm_http[LLM client]
         bb_llm_embedded[LLM embedded]
-        bb_store_sqlite[Store SQLite]
+        bb_store_sqlite[Store]
         bb_tui[Terminal UI]
     end
     bb_conversation -->|if-learner| bb_learner
@@ -100,6 +105,11 @@ The pure model of what the learner can do: proficiency per skill, recurring erro
 vocabulary. It turns judged evidence into updated capabilities and derives the constraints and the
 difficulty target for the LLM. It does no I/O.
 
+The package `app/learner` is itself the contract: its exported data types (`Profile`, `Evidence`,
+`Constraints`, `NewProfile`) and functions (`Apply`, `Derive`) are the interface other blocks use.
+The block is pure and has one implementation forever, so the interface has no contract package
+beside the block; its path is the path of the block.
+
 ```arc42
 :::building-block
 id: bb-learner
@@ -121,7 +131,7 @@ id: if-learner
 title: Learner Model Interface
 provider: bb-learner
 protocol: In-process Go API
-path: app/learner/api
+path: app/learner
 :::
 ```
 
@@ -132,6 +142,10 @@ LLM's structured answer, a command, a timer) and returns a new state and a list 
 behavior is a set of modes. It owns the invariants: verification of what the learner says is
 deterministic, and capability data changes only from judged evidence. It does no I/O and has no
 concurrency.
+
+Like the learner, the package `app/conversation` is itself the contract: states, inputs and effects
+are plain data (`State`, `Mode`, `Input`, `Effect`, `New`) and the step function `Step` is exported
+from it. The interface's path is the path of the block.
 
 ```arc42
 :::building-block
@@ -155,7 +169,7 @@ id: if-conversation
 title: Conversation Interface
 provider: bb-conversation
 protocol: In-process Go API
-path: app/conversation/api
+path: app/conversation
 :::
 ```
 
@@ -165,6 +179,9 @@ The real-time speech flow. Inbound: audio frames, speech probability, endpointin
 end, turn end, adaptive timeout), transcription of each sentence. Outbound: splitting of the reply
 into sentences, synthesis, word timings and playback. It cancels work when the learner speaks
 again, and it emits a timing event for every stage. It knows nothing about pedagogy.
+
+The voice provides its contracts as files inside its package: the commands and events of the block
+(`if-voice`) and the six engine ports it consumes.
 
 ```arc42
 :::building-block
@@ -187,7 +204,7 @@ id: if-voice
 title: Voice Interface
 provider: bb-voice
 protocol: In-process Go API, typed messages
-path: app/voice/api
+path: app/voice/voice.go
 :::
 ```
 
@@ -202,7 +219,7 @@ id: if-audio-in
 title: Audio Input Port
 provider: bb-voice
 protocol: In-process Go API
-path: app/voice/audioin
+path: app/voice/audioin.go
 :::
 ```
 
@@ -216,7 +233,7 @@ id: if-vad
 title: Voice Activity Port
 provider: bb-voice
 protocol: In-process Go API
-path: app/voice/vad
+path: app/voice/vad.go
 :::
 ```
 
@@ -230,7 +247,7 @@ id: if-stt
 title: Speech-to-Text Port
 provider: bb-voice
 protocol: In-process Go API
-path: app/voice/stt
+path: app/voice/stt.go
 :::
 ```
 
@@ -244,7 +261,7 @@ id: if-tts
 title: Text-to-Speech Port
 provider: bb-voice
 protocol: In-process Go API
-path: app/voice/tts
+path: app/voice/tts.go
 :::
 ```
 
@@ -258,7 +275,7 @@ id: if-timing
 title: Word Timing Port
 provider: bb-voice
 protocol: In-process Go API
-path: app/voice/timing
+path: app/voice/timing.go
 :::
 ```
 
@@ -272,7 +289,7 @@ id: if-playback
 title: Playback Port
 provider: bb-voice
 protocol: In-process Go API
-path: app/voice/playback
+path: app/voice/playback.go
 :::
 ```
 
@@ -282,6 +299,10 @@ The conductor. It runs the effects that the conversation asks for through the vo
 store, maps results back to inputs of the conversation, and publishes the event stream to the user
 interface. It executes the streaming of the reply and the adaptation loop. All timing is measured
 here and in the voice.
+
+It requires the conversation and the learner through their interfaces, which are the packages
+themselves, and the voice through its interface. It provides the contracts its clients use: the
+event stream (`if-ui`), the LLM port (`if-llm`) and the repository port (`if-store`).
 
 ```arc42
 :::building-block
@@ -306,7 +327,7 @@ id: if-ui
 title: UI Interface
 provider: bb-session
 protocol: Typed events and commands, JSON-encodable
-path: app/session/ui
+path: app/session/ui.go
 :::
 ```
 
@@ -321,7 +342,7 @@ id: if-llm
 title: LLM Port
 provider: bb-session
 protocol: In-process Go API
-path: app/session/llm
+path: app/session/llm.go
 :::
 ```
 
@@ -336,7 +357,7 @@ id: if-store
 title: Store Port
 provider: bb-session
 protocol: In-process Go API
-path: app/session/store
+path: app/session/store.go
 :::
 ```
 
@@ -368,11 +389,11 @@ id: if-models
 title: Model Catalogue Interface
 provider: bb-models
 protocol: In-process Go API; HTTPS download
-path: app/models/api
+path: app/models/catalog.go
 :::
 ```
 
-## Microphone Adapter
+## Microphone
 
 Captures audio from the microphone on macOS and delivers 20 ms frames. Derived from the audio source
 of the `agentic-office` ears.
@@ -380,45 +401,45 @@ of the `agentic-office` ears.
 ```arc42
 :::building-block
 id: bb-mic
-title: Microphone Adapter
+title: Microphone
 parent: bb-app
 technology: Go, macOS recorder program
 requires: if-audio-in
-path: app/adapters/mic
+path: app/mic
 :::
 ```
 
-## Voice Activity Adapter
+## Voice Activity
 
 Voice activity detection with a local model.
 
 ```arc42
 :::building-block
 id: bb-vad-silero
-title: Voice Activity Adapter (Silero)
+title: Voice Activity (Silero)
 parent: bb-app
 technology: Go, whisper.cpp (cgo)
 requires: if-vad, if-models
-path: app/adapters/vadsilero
+path: app/silero
 :::
 ```
 
-## Speech-to-Text Adapter
+## Speech-to-Text
 
 whisper.cpp with Metal, in-process.
 
 ```arc42
 :::building-block
 id: bb-stt-whispercpp
-title: Speech-to-Text Adapter (whisper.cpp)
+title: Speech-to-Text (whisper.cpp)
 parent: bb-app
 technology: Go, whisper.cpp (cgo, Metal)
 requires: if-stt, if-models
-path: app/adapters/sttwhisper
+path: app/whisper
 :::
 ```
 
-## Text-to-Speech Adapter
+## Text-to-Speech
 
 A local speech synthesis engine (Piper), in-process; the voice is chosen per language by
 configuration.
@@ -426,15 +447,15 @@ configuration.
 ```arc42
 :::building-block
 id: bb-tts-piper
-title: Text-to-Speech Adapter (Piper)
+title: Text-to-Speech (Piper)
 parent: bb-app
 technology: Go, Piper (ONNX)
 requires: if-tts, if-models
-path: app/adapters/ttspiper
+path: app/piper
 :::
 ```
 
-## Word Timing Adapter
+## Word Timing
 
 Finds word timings by transcribing the synthesized audio with the local speech model. OPEN: this is
 an assumption to be verified by a spike.
@@ -442,30 +463,30 @@ an assumption to be verified by a spike.
 ```arc42
 :::building-block
 id: bb-timing-whisper
-title: Word Timing Adapter (Whisper)
+title: Word Timing (Whisper)
 parent: bb-app
 technology: Go, whisper.cpp (cgo)
 requires: if-timing, if-models
-path: app/adapters/timingwhisper
+path: app/wordtiming
 :::
 ```
 
-## Playback Adapter
+## Playback
 
 Plays audio through the macOS audio output and reports the playback position.
 
 ```arc42
 :::building-block
 id: bb-playback-mac
-title: Playback Adapter (macOS)
+title: Playback (macOS)
 parent: bb-app
 technology: Go, macOS audio output
 requires: if-playback
-path: app/adapters/playbackmac
+path: app/coreaudio
 :::
 ```
 
-## LLM Adapter for HTTP Endpoints
+## LLM Client for HTTP Endpoints
 
 One generic client for OpenAI-compatible endpoints. It serves a local server such as Ollama or
 LM Studio and, only on explicit opt-in, a remote provider such as OpenAI or a litellm proxy.
@@ -473,17 +494,17 @@ LM Studio and, only on explicit opt-in, a remote provider such as OpenAI or a li
 ```arc42
 :::building-block
 id: bb-llm-http
-title: LLM Adapter (OpenAI-compatible HTTP)
+title: LLM Client (OpenAI-compatible HTTP)
 parent: bb-app
 technology: Go, HTTP
 requires: if-llm
-path: app/adapters/llmhttp
+path: app/openai
 :::
 ```
 
 ### OpenAI-Compatible API
 
-The wire format that this adapter speaks to the server.
+The wire format that this client speaks to the server.
 
 ```arc42
 :::interface
@@ -491,11 +512,11 @@ id: if-openai-api
 title: OpenAI-Compatible API
 provider: bb-llm-http
 protocol: HTTP, JSON, server-sent events
-path: app/adapters/llmhttp/wire
+path: app/openai/wire.go
 :::
 ```
 
-## Embedded LLM Adapter
+## Embedded LLM
 
 Runs a quantized model in the application's process through llama.cpp, for devices where no LLM
 server can be installed. How llama.cpp is loaded (cgo, purego libraries or a child process) is
@@ -504,26 +525,26 @@ decided by a spike.
 ```arc42
 :::building-block
 id: bb-llm-embedded
-title: LLM Adapter (Embedded)
+title: LLM (Embedded)
 parent: bb-app
 technology: Go, llama.cpp
 requires: if-llm, if-models
-path: app/adapters/llmembedded
+path: app/llama
 :::
 ```
 
-## SQLite Store Adapter
+## Store
 
 The first implementation of the store port: SQLite with a user on every row, plain SQL migrations.
 
 ```arc42
 :::building-block
 id: bb-store-sqlite
-title: Store Adapter (SQLite)
+title: Store (SQLite)
 parent: bb-app
 technology: Go, SQLite
 requires: if-store
-path: app/adapters/storesqlite
+path: app/sqlite
 :::
 ```
 
@@ -539,6 +560,6 @@ title: Terminal UI
 parent: bb-app
 technology: Go, Bubble Tea v2, Lip Gloss v2
 requires: if-ui
-path: app/adapters/tui
+path: app/tui
 :::
 ```

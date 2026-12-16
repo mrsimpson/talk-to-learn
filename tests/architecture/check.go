@@ -2,26 +2,28 @@
 //
 // The model comes from the arc42 CLI itself ("arc42 get --format json"), not from an own parser.
 // The packages and their imports come from "go list". The rules come from the design constraints
-// in .vibe/docs/design.md (adapted from the architecture test of agentic-office):
+// in .vibe/docs/design.md:
 //
 //   - Every building block has exactly one path. The path of a child lies under the path of its
-//     parent. Every interface has a path inside the path of its provider.
-//   - No two elements share a path: every building block and every interface has its own. So
-//     the code of an interface is its own package, and a consumer that imports it uses the
-//     contract, not the inside of the provider.
-//   - An interface that crosses the boundary of a parent building block belongs to that parent (its
-//     black box). The attribute x-realized-by names the direct child that realizes it. The path of
-//     the interface then lies inside the path of that child, and only that child may use the
-//     interface without requiring it.
-//   - Every Go package belongs to the deepest matching path. A package in the path of an interface
-//     belongs to that interface. Packages under tests/ are external actors. Any other package
-//     without an owner is an error.
-//   - An import P -> Q inside the module is allowed only if Q belongs to the same building block as
-//     P, or Q lies in the path of an interface that the building block of P provides or lists in
-//     requires or realizes, or the building block of P is the direct parent of the building block
-//     that owns Q (wiring of a white box), or P is an actor and Q an interface.
-//   - Interfaces that only external actors consume are not used for import checks.
-//   - Every interface a building block lists in requires must be imported by that building block.
+//     parent. Every interface has exactly one path: the file that defines its contract, inside the
+//     path of its provider. x-realized-by names the direct child of the provider that realizes the
+//     interface; the contract file then lies inside the path of that child.
+//   - No two elements share a path, with one exception: an interface may share the path of its
+//     provider. Then the package itself is the contract (the pure core: learner, conversation).
+//     Every other shared path is an error.
+//   - Every Go package belongs to the deepest matching building-block path. A package in the path
+//     of an interface does not belong to the interface: the contract is a file of its provider's
+//     package. Packages under tests/ are external actors. Any other package without an owner is
+//     an error.
+//   - An import P -> Q inside the module is allowed only if Q lies in the same building block as
+//     P, or Q is the package of an interface that the building block of P requires, or Q is the
+//     package of a building block that the building block of P requires by name, or the building
+//     block of P is the direct parent of the building block that owns Q (wiring of a white box),
+//     or P is an actor and Q is any package (tests may use anything, the contracts live inside
+//     the packages of the blocks).
+//   - A building block never imports an actor.
+//   - Every entry of requires, an interface or a building block, must be imported by that
+//     building block.
 package architecture
 
 import (
@@ -38,10 +40,10 @@ import (
 // Arc42CLI is the pinned arc42 CLI. The test fails if it cannot run.
 var Arc42CLI = []string{"npx", "-y", "@doctc/arc42@0.38.0"}
 
-// ActorDir is the directory of external actors (tests). They may only use interfaces.
+// ActorDir is the directory of external actors (tests). They may use anything.
 const ActorDir = "tests"
 
-// Element is a building block, an interface or an actor of the model.
+// Element is a building block or an interface of the model.
 type Element struct {
 	ID       string   `json:"id"`
 	Kind     string   `json:"kind"`
@@ -60,8 +62,6 @@ type Element struct {
 type Model struct {
 	Blocks     map[string]*Element
 	Interfaces map[string]*Element
-	// RequiredBy lists, per interface, the building blocks that require it.
-	RequiredBy map[string][]string
 }
 
 // LoadModel runs the arc42 CLI on the workspace dir.
@@ -80,7 +80,7 @@ func LoadModel(dir string) (*Model, error) {
 	if err := json.Unmarshal(out, &doc); err != nil {
 		return nil, fmt.Errorf("read the arc42 model: %v", err)
 	}
-	m := &Model{Blocks: map[string]*Element{}, Interfaces: map[string]*Element{}, RequiredBy: map[string][]string{}}
+	m := &Model{Blocks: map[string]*Element{}, Interfaces: map[string]*Element{}}
 	for _, e := range doc.Elements {
 		e.Path = strings.Trim(filepath.ToSlash(e.Path), "/")
 		if v, ok := e.Extensions["realized-by"].(string); ok {
@@ -91,11 +91,6 @@ func LoadModel(dir string) (*Model, error) {
 			m.Blocks[e.ID] = e
 		case "interface":
 			m.Interfaces[e.ID] = e
-		}
-	}
-	for _, b := range m.Blocks {
-		for _, i := range b.Requires {
-			m.RequiredBy[i] = append(m.RequiredBy[i], b.ID)
 		}
 	}
 	return m, nil
@@ -174,9 +169,8 @@ func (v Violation) String() string { return v.Rule + ": " + v.Msg }
 
 // owner is who a package belongs to.
 type owner struct {
-	actor  bool
-	block  string   // the building block; for a package of an interface its realizer or provider
-	ifaces []string // set if the package lies in the path of an interface
+	actor bool
+	block string // the building block that owns the package
 }
 
 // Check checks the packages in root against the model.
@@ -208,7 +202,7 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		prov := m.Blocks[i.Provider]
 		switch {
 		case i.Path == "":
-			add("model", "interface %s has no path: give it the path where its contract is defined", i.ID)
+			add("model", "interface %s has no path: give it the file where its contract is defined", i.ID)
 		case strings.Contains(i.Path, ","):
 			add("model", "interface %s has more than one path (%s): give it exactly one", i.ID, i.Path)
 		case !exists(i.Path):
@@ -233,7 +227,8 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		}
 	}
 
-	// Shared paths: every building block and every interface has its own path.
+	// Shared paths: every building block and every interface has its own path, with one exception:
+	// an interface may share the path of its provider, then the package itself is the contract.
 	byPath := map[string][]string{}
 	for _, es := range []map[string]*Element{m.Blocks, m.Interfaces} {
 		for _, e := range es {
@@ -244,20 +239,24 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 	}
 	var shared []string
 	for p, ids := range byPath {
-		if len(ids) > 1 {
-			shared = append(shared, p)
+		if len(ids) < 2 {
+			continue
 		}
+		if packageIsContract(m, ids) {
+			continue // the interface is the package of its provider
+		}
+		shared = append(shared, p)
 	}
 	sort.Strings(shared)
 	for _, p := range shared {
 		ids := byPath[p]
 		sort.Strings(ids)
-		add("model", "path %s is shared by %s: give every building block and every interface its own path "+
-			"(an interface is its own package inside the path of its provider)", p, strings.Join(ids, " and "))
+		add("model", "path %s is shared by %s: give every building block its own directory and every "+
+			"interface its own contract file (an interface may share only the path of its provider)",
+			p, strings.Join(ids, " and "))
 	}
 
-	// Ownership: the deepest matching path wins; an interface wins over a building block with the
-	// same path. Only interfaces that a building block requires take part (code interfaces).
+	// Ownership: the deepest matching building-block path wins.
 	ownerOf := func(pkg string) (owner, bool) {
 		if under(pkg, ActorDir) {
 			return owner{actor: true}, true
@@ -268,34 +267,10 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 				block, blockLen = b.ID, len(b.Path)
 			}
 		}
-		var ifaces []string
-		ifaceLen := -1
-		for _, i := range sortedElements(m.Interfaces) {
-			if len(m.RequiredBy[i.ID]) == 0 || i.Path == "" || !under(pkg, i.Path) {
-				continue
-			}
-			switch {
-			case len(i.Path) > ifaceLen:
-				ifaces, ifaceLen = []string{i.ID}, len(i.Path)
-			case len(i.Path) == ifaceLen:
-				ifaces = append(ifaces, i.ID)
-			}
-		}
-		switch {
-		case ifaceLen >= 0 && ifaceLen >= blockLen:
-			// The code of an interface belongs to the child that realizes it, if there is one:
-			// that child answers for its dependencies.
-			i := m.Interfaces[ifaces[0]]
-			b := i.Provider
-			if i.RealizedBy != "" && m.Blocks[i.RealizedBy] != nil {
-				b = i.RealizedBy
-			}
-			return owner{block: b, ifaces: ifaces}, true
-		case blockLen >= 0:
+		if blockLen >= 0 {
 			return owner{block: block}, true
-		default:
-			return owner{}, false
 		}
+		return owner{}, false
 	}
 
 	owners := map[string]owner{}
@@ -309,8 +284,53 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		owners[p.Path] = o
 	}
 
+	// Allowed imports per building block.
+	importsOf := map[string]map[string]bool{} // block -> imported package paths (union over its packages)
+	for _, p := range pkgs {
+		o := owners[p.Path]
+		if o.actor || o.block == "" {
+			continue
+		}
+		set, ok := importsOf[o.block]
+		if !ok {
+			set = map[string]bool{}
+			importsOf[o.block] = set
+		}
+		for _, q := range p.Imports {
+			set[q] = true
+		}
+	}
+	allowed := map[string]map[string]bool{} // block -> allowed package paths
+	for _, b := range m.Blocks {
+		set := map[string]bool{}
+		for pkg, o := range owners {
+			if o.block == b.ID {
+				set[pkg] = true // the block uses its own inside
+			}
+		}
+		for _, r := range b.Requires {
+			if i := m.Interfaces[r]; i != nil && i.Path != "" {
+				if pkg := contractPkg(m, i); pkg != "." && pkg != "" {
+					set[pkg] = true // the package that holds the contract of a required interface
+				}
+			}
+			if c := m.Blocks[r]; c != nil && c.Path != "" {
+				set[c.Path] = true // the package of a required building block
+			}
+		}
+		for _, c := range m.Blocks {
+			if c.Parent == b.ID {
+				for pkg, o := range owners {
+					if o.block == c.ID {
+						set[pkg] = true // the parent wires its direct children (white box)
+					}
+				}
+			}
+		}
+		allowed[b.ID] = set
+	}
+
 	// Imports.
-	used := map[[2]string]bool{} // building block, interface
 	for _, p := range pkgs {
 		op, ok := owners[p.Path]
 		if !ok {
@@ -321,81 +341,85 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 			if !ok {
 				continue // reported as a package without owner
 			}
-			if op.block != "" {
-				for _, i := range oq.ifaces {
-					used[[2]string{op.block, i}] = true
-				}
-			}
-			if msg := checkImport(m, op, oq); msg != "" {
+			if msg := checkImport(m, op, oq, allowed[op.block][q]); msg != "" {
 				add("import", "%s imports %s: %s", p.Path, q, msg)
 			}
 		}
 	}
 
-	// Strict requires: every required interface is used by the building block itself.
+	// Strict requires: every required interface or block is imported by the building block itself.
 	for _, b := range sortedElements(m.Blocks) {
-		for _, i := range b.Requires {
-			if m.Interfaces[i] == nil {
+		for _, r := range b.Requires {
+			pkg := ""
+			switch {
+			case m.Interfaces[r] != nil:
+				pkg = contractPkg(m, m.Interfaces[r]) // the package that holds the contract
+			case m.Blocks[r] != nil:
+				pkg = m.Blocks[r].Path // the package of the required building block
+			default:
 				continue // the arc42 validator reports unknown references
 			}
-			if !used[[2]string{b.ID, i}] {
-				add("requires", "building block %s requires %s but does not import its path %s: "+
-					"remove it from requires, or use the interface", b.ID, i, m.Interfaces[i].Path)
+			if pkg == "" || pkg == "." {
+				continue
+			}
+			if !importsOf[b.ID][pkg] {
+				add("requires", "building block %s requires %s but does not import its package %s: "+
+					"remove it from requires, or use it", b.ID, r, pkg)
 			}
 		}
 	}
 	return vs
 }
 
-// checkImport returns "" if the import from op to oq is allowed, otherwise what to change.
-func checkImport(m *Model, op, oq owner) string {
-	switch {
-	case op.actor && oq.actor:
-		return ""
-	case op.actor:
-		if len(oq.ifaces) > 0 {
-			return ""
+// packageIsContract reports whether the elements on one path are exactly one interface and its
+// provider building block: then the package itself is the contract of the interface.
+func packageIsContract(m *Model, ids []string) bool {
+	if len(ids) != 2 {
+		return false
+	}
+	var iface, block *Element
+	for _, id := range ids {
+		if i := m.Interfaces[id]; i != nil {
+			iface = i
+		} else if b := m.Blocks[id]; b != nil {
+			block = b
 		}
-		return fmt.Sprintf("an actor (tests) uses the inside of %s; use one of its interfaces instead", oq.block)
+	}
+	return iface != nil && block != nil && iface.Provider == block.ID
+}
+
+// contractPkg is the package that holds the contract of an interface: the path itself when the
+// interface is the package of its provider, otherwise the directory of its contract file.
+func contractPkg(m *Model, i *Element) string {
+	if packageIsContract(m, []string{i.ID, i.Provider}) && m.Blocks[i.Provider] != nil &&
+		m.Blocks[i.Provider].Path == i.Path {
+		return i.Path
+	}
+	return filepath.Dir(i.Path)
+}
+
+// checkImport returns "" if the import from op to oq is allowed, otherwise what to change.
+func checkImport(m *Model, op, oq owner, allowed bool) string {
+	switch {
+	case op.actor:
+		return "" // an actor (tests) may use anything; the contracts live inside the packages
 	case oq.actor:
 		return "a building block depends on a test; remove the import"
-	}
-	if len(oq.ifaces) > 0 {
-		if oq.block == op.block {
-			return "" // the provider or realizer uses its own interface
-		}
-		for _, i := range oq.ifaces {
-			if m.Interfaces[i].Provider == op.block {
-				return "" // the parent uses the interface of its black box (wiring)
-			}
-		}
-		for _, i := range oq.ifaces {
-			if m.Interfaces[i].RealizedBy == op.block {
-				return "" // the child that realizes an interface of its parent
-			}
-		}
-		for _, r := range m.Blocks[op.block].Requires {
-			for _, i := range oq.ifaces {
-				if r == i {
-					return ""
-				}
-			}
-		}
-		if m.Blocks[oq.block].Parent == op.block {
-			return "" // a parent wires the interface of a direct child
-		}
-		names := strings.Join(oq.ifaces, " or ")
-		return fmt.Sprintf("%s uses %s without requiring it; add %s to requires of %s", op.block, names,
-			names, op.block)
-	}
-	if oq.block == op.block {
+	case allowed:
 		return ""
 	}
-	if m.Blocks[oq.block].Parent == op.block {
-		return "" // a parent wires its direct children (white box)
+	// The hint: the interfaces the target block provides, if any.
+	var names []string
+	for _, i := range sortedElements(m.Interfaces) {
+		if i.Provider == oq.block {
+			names = append(names, i.ID)
+		}
 	}
-	return fmt.Sprintf("%s uses the inside of %s without an interface; add an interface to %s and list it in "+
-		"requires of %s, or remove the import", op.block, oq.block, oq.block, op.block)
+	hint := fmt.Sprintf("add %s to the requires of %s", strings.Join(names, " or "), op.block)
+	if len(names) == 0 {
+		hint = fmt.Sprintf("add %s to the requires of %s, or remove the import", oq.block, op.block)
+	}
+	return fmt.Sprintf("%s uses the inside of %s without requiring it; %s", op.block, oq.block, hint)
 }
 
 // under reports whether path p lies in dir (or is dir).

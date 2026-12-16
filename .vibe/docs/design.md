@@ -39,14 +39,23 @@ See [Architecture Document](../../docs/architecture/) (arc42) for context, goals
 Terse rules for what is not followed naturally. Features are in the development plan.
 
 **Structure**
-- Chapter 5 is the map of the code: every building block and every interface has a `path`, every Go package belongs to exactly one of them, and imports follow the declared `requires`. The architecture test (from agentic-office) fails otherwise. Write chapter 5 before the package.
-- A port is an arc42 interface with its own package (the contract) and plain data types only. The consuming block (voice, session) provides the port contracts; adapters implement them. Only the composition root imports both. The learner and the conversation import no engine, I/O, cgo or UI package.
+- Chapter 5 is the map of the code: every building block has a `path` and every interface has a
+  `path` (the contract file, or the package itself for the pure core), every Go package belongs to
+  exactly one building block, and imports follow the declared `requires`. The architecture test
+  (from agentic-office) fails otherwise. Write chapter 5 before the package.
+- Packages are named semantically, by what they are: no `api`, `adapter` or `common` names, no
+  `util`, `common` or `helpers` packages. A concept owns one package.
+- A port is an arc42 interface defined as a file inside the package of its provider, or — for the
+  pure core (learner, conversation) — the package itself; its exported API is the contract. Plain
+  data types and functions only. The consuming block (voice, session) provides the port contracts;
+  engines implement them. Only the composition root imports both. The learner and the conversation
+  import no engine, I/O, cgo or UI package.
 - No engine types, channels or callbacks in a port contract.
-- No `util`, `common` or `helpers` packages. Name packages by responsibility.
 - No global state, singletons or side effects in `init`. Pass configuration and dependencies explicitly.
 
-**Ports and adapters**
-- Every port has a fake adapter in the tree and one contract test suite that all adapters must pass.
+**Ports and engines**
+- Every port has a fake implementation in the tree and one contract test suite that all
+  implementations must pass.
 - Engines are chosen by configuration only. Selecting a remote adapter is explicit, per engine type, never default.
 - Models are loaded only through the model manager: download on first use, pinned checksum, no other network access for models.
 - A network call outside an adapter marked remote is a bug.

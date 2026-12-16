@@ -1,10 +1,12 @@
 # Building Block View
 
-A fixture with deliberate violations for the architecture test.
+A fixture with deliberate violations for the architecture test. Building blocks own directories;
+interfaces are contract files inside the package of their provider; a block may require another
+block by name.
 
 ## Alpha
 
-Alpha offers one interface.
+Alpha offers one contract file with two interfaces on it (a violation: they must not share a path).
 
 ```arc42
 :::building-block
@@ -16,33 +18,34 @@ path: alpha
 
 ### Alpha interface
 
-The interface of alpha.
+The contract of alpha, defined in a file of the alpha package.
 
 ```arc42
 :::interface
 id: if-alpha
 title: Alpha interface
 provider: bb-alpha
-path: alpha/api
+path: alpha/contract.go
 :::
 ```
 
 ### Alpha twin interface
 
-A second interface on the path of the alpha interface.
+A second interface on the same contract file. Violation: two elements share a path.
 
 ```arc42
 :::interface
 id: if-alpha-twin
 title: Alpha twin interface
 provider: bb-alpha
-path: alpha/api
+path: alpha/contract.go
 :::
 ```
 
 ## Beta
 
-Beta requires alpha but uses its inside instead.
+Beta requires the alpha interface but uses the inside of alpha (alpha/inner) instead, and never
+imports the contract package. Two violations.
 
 ```arc42
 :::building-block
@@ -55,7 +58,7 @@ requires: if-alpha
 
 ### Beta interface
 
-Its path lies outside its provider, on the path of gamma.
+Its path lies outside its provider, on the path of gamma. Violation.
 
 ```arc42
 :::interface
@@ -68,7 +71,8 @@ path: gamma
 
 ## Gamma
 
-Gamma uses alpha without requiring it.
+Gamma uses the package of alpha without requiring it (violation) and the package of the omega
+interface it requires (allowed).
 
 ```arc42
 :::building-block
@@ -81,7 +85,7 @@ requires: if-omega
 
 ## Delta
 
-Delta has no path.
+Delta has no path. Violation.
 
 ```arc42
 :::building-block
@@ -104,21 +108,22 @@ path: omega
 
 ### Omega interface
 
-Realized by one.
+Realized by one; its contract file lies inside the package of one.
 
 ```arc42
 :::interface
 id: if-omega
 title: Omega interface
 provider: bb-omega
-path: omega/one/api
+path: omega/one/contract.go
 x-realized-by: bb-one
 :::
 ```
 
 ### Bad interface
 
-Names a realizer that is not a child of omega. It shares the path of omega.
+Names a realizer that is not a child of omega (violation). Its path is the path of its provider,
+which is allowed: an interface may be the package of its provider.
 
 ```arc42
 :::interface
@@ -132,7 +137,7 @@ x-realized-by: bb-alpha
 
 ### One
 
-Realizes the omega interface.
+Realizes the omega interface. Its package holds the contract file.
 
 ```arc42
 :::building-block
@@ -145,7 +150,7 @@ path: omega/one
 
 ### Two
 
-Uses the omega interface without requiring it.
+Uses the package of one without requiring it. Violation.
 
 ```arc42
 :::building-block

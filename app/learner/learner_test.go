@@ -5,13 +5,11 @@ import (
 	"os"
 	"reflect"
 	"testing"
-
-	"github.com/mrsimpson/talk-to-learn/app/learner/api"
 )
 
 // vector is the language-neutral test vector format shared by all implementations.
 type vector struct {
-	Evidence []api.Evidence `json:"evidence"`
+	Evidence []Evidence `json:"evidence"`
 	Expected struct {
 		KnownVocabulary []string       `json:"known_vocabulary"`
 		ErrorPatterns   map[string]int `json:"error_patterns"`
@@ -28,7 +26,7 @@ func TestApplyEvidenceUpdatesVocabularyAndErrorPatterns(t *testing.T) {
 		t.Fatalf("decode test vector: %v", err)
 	}
 
-	start := api.NewProfile()
+	start := NewProfile()
 	got := Apply(start, v.Evidence)
 
 	if !reflect.DeepEqual(got.KnownVocabulary, v.Expected.KnownVocabulary) {
@@ -43,7 +41,7 @@ func TestApplyEvidenceUpdatesVocabularyAndErrorPatterns(t *testing.T) {
 		t.Errorf("apply is not reproducible: %v vs %v", got, again)
 	}
 	// Pure: the input profile is not modified.
-	if !reflect.DeepEqual(start, api.NewProfile()) {
+	if !reflect.DeepEqual(start, NewProfile()) {
 		t.Errorf("input profile was modified: %v", start)
 	}
 }

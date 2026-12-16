@@ -5,17 +5,15 @@ import (
 	"os"
 	"reflect"
 	"testing"
-
-	"github.com/mrsimpson/talk-to-learn/app/conversation/api"
 )
 
 // vector is the language-neutral test vector format shared by all implementations.
 type vector struct {
-	Start    api.State `json:"start"`
-	Input    api.Input `json:"input"`
+	Start    State `json:"start"`
+	Input    Input `json:"input"`
 	Expected struct {
-		State   api.State    `json:"state"`
-		Effects []api.Effect `json:"effects"`
+		State   State    `json:"state"`
+		Effects []Effect `json:"effects"`
 	} `json:"expected"`
 }
 
@@ -30,7 +28,7 @@ func TestTranscriptInListeningModeRequestsLLMAndWaits(t *testing.T) {
 	}
 
 	// A fresh conversation starts in the mode the vector declares.
-	start := api.New()
+	start := New()
 	if !reflect.DeepEqual(start, v.Start) {
 		t.Fatalf("fresh state = %+v, want %+v", start, v.Start)
 	}
@@ -50,7 +48,7 @@ func TestTranscriptInListeningModeRequestsLLMAndWaits(t *testing.T) {
 		t.Errorf("step is not reproducible: %+v %+v vs %+v %+v", gotState, gotEffects, againState, againEffects)
 	}
 	// Pure: the input state is not modified.
-	if !reflect.DeepEqual(start, api.New()) {
+	if !reflect.DeepEqual(start, New()) {
 		t.Errorf("input state was modified: %+v", start)
 	}
 }

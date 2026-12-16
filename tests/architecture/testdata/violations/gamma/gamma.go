@@ -1,7 +1,8 @@
-// Package gamma (bb-gamma) uses if-alpha without requiring it, and if-omega with requires.
+// Package gamma (bb-gamma) uses the package of alpha without requiring it (violation), and the
+// package that holds the contract of if-omega, which it requires (allowed).
 package gamma
 
 import (
-	_ "example.com/violations/alpha/api"
-	_ "example.com/violations/omega/one/api"
+	_ "example.com/violations/alpha"
+	_ "example.com/violations/omega/one"
 )

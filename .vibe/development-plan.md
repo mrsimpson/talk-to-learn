@@ -19,6 +19,7 @@ Build a conversational, voice-first language learning application ("talk-to-lear
 - **Languages:** Learn **German**, instructions/mother tongue **English**. Keep design language-agnostic (language pair is config), but only German/English is validated in MVP.
 - **Storage (decided 2026-12-15):** **SQLite with `user_id` on every table**, access only through a repository layer that enforces the user scope. Postgres + RLS is deferred until client-server. (Supersedes the earlier "RLS from the start" wish.)
 - **MVP scope confirmed** by user (see Ideation).
+- **Package naming (2026-12-16, user):** semantic distribution — no `api` or `adapters/` packages; concepts own semantically named packages (`app/whisper`, `app/piper`, `app/sqlite`, `app/tui`, ...); an interface is a contract file inside the provider's package; the pure-core interfaces (learner, conversation) are the packages themselves. Ch.5, design.md, the evidence file and the architecture-test rules were reworked accordingly; the layout rename landed with the M2 code.
 - **Docs approach:** No requirements doc; design doc freestyle (`.vibe/docs/design.md`); architecture documented as **arc42 via the arc42-language skill / `arc42` CLI** (`.arc42.md` files) — not the generic architecture.md template.
 - **Level model:** CEFR (A1–C2) wanted. Persistence + teaching approach TBD in Architecture (proposal: CEFR estimate per skill + error-pattern/vocabulary tracking, LLM-assessed after each session, stored as events + snapshot).
 - **Turn-taking:** Push-to-start talking; **end of speech auto-detected** (VAD end-pointing).
@@ -147,8 +148,8 @@ Walking skeleton first, with fakes for every port, then replace the fakes by rea
 **M2 Walking skeleton with fakes**
 - [ ] Learner model (`app/learner`): pure, with test vectors as plain files. Acceptance: evidence updates proficiency, error patterns and vocabulary reproducibly; constraints and difficulty target derived.
 - [ ] Conversation state machine (`app/conversation`): pure `Step`, modes, deterministic verification, intent handling, fallback for malformed LLM answers. Acceptance: scripted input sequences produce the expected effects; the verification loop cannot end through the LLM.
-- [ ] Session (`app/session`) with fake voice, LLM and store; event stream and commands (`app/session/ui`). Acceptance: a headless scripted session runs end to end and emits the events in order, with timing events per stage.
-- [ ] Minimal terminal UI (`app/adapters/tui`): transcript, turn state, key commands. Acceptance: renders the events of a scripted session at a large font width.
+- [ ] Session (`app/session`) with fake voice, LLM and store; event stream and commands (`app/session/ui.go`). Acceptance: a headless scripted session runs end to end and emits the events in order, with timing events per stage.
+- [ ] Minimal terminal UI (`app/tui`): transcript, turn state, key commands. Acceptance: renders the events of a scripted session at a large font width.
 
 **M3 Voice input**
 - [ ] Microphone and WAV audio sources, voice activity adapter and speech-to-text adapter adapted from agentic-office `ears`; model manager for these models. Acceptance: WAV-driven tests produce sentence events; endpointing rules (sentence end, turn end, adaptive timeout) tested with synthetic probability sequences, including a long pause that must not end the turn.
