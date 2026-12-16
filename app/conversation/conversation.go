@@ -54,6 +54,16 @@ const (
 	VerdictCorrect Verdict = "correct"
 )
 
+// Command names which command the learner gave, for an input of KindCommand.
+type Command string
+
+const (
+	// CommandRepeatTarget: the learner asks to hear the target sentence again. In the correcting
+	// mode the machine speaks the expected sentence verbatim and changes nothing else. Any other
+	// command, including the empty one, is unknown and a no-op.
+	CommandRepeatTarget Command = "repeat-target"
+)
+
 // Answer is what the LLM answered. The LLM supplies the verdict and the target; the machine
 // decides what happens next.
 // Target is the corrected sentence the learner has to repeat; Reply is the text for the learner.
@@ -64,11 +74,12 @@ type Answer struct {
 }
 
 // Input is something that happened and that the machine reacts to.
-// Text is set for KindTranscript, Answer for KindLLMAnswer.
+// Text is set for KindTranscript, Answer for KindLLMAnswer, Command for KindCommand.
 type Input struct {
-	Kind   Kind   `json:"kind"`
-	Text   string `json:"text,omitempty"`
-	Answer Answer `json:"answer"`
+	Kind    Kind    `json:"kind"`
+	Text    string  `json:"text,omitempty"`
+	Answer  Answer  `json:"answer"`
+	Command Command `json:"command,omitempty"`
 }
 
 // EffectKind names what the conductor is asked to do.
@@ -120,6 +131,9 @@ type Effect struct {
 // The normalization is language-neutral and applies to both sides: case folding, dropping
 // punctuation and symbols, collapsing whitespace. Language-specific rules (umlaut transliteration,
 // Unicode normalization forms) are deferred to language packs.
+// The command repeat-target in the correcting mode re-speaks the expected sentence verbatim, with
+// no normalization, and the state stays as it is, including the expected sentence. An unknown or
+// empty command, and repeat-target in any other mode, is a no-op.
 // Every other combination of mode and input kind is not handled yet: the state stays as it is
 // and there are no effects, so an input the machine does not know never corrupts the state.
 // "No effects" is always the empty list, never nil, so that equal results compare equal.
@@ -131,6 +145,9 @@ func Step(s State, in Input) (State, []Effect) {
 		if normalize(in.Text) == normalize(s.Expected) {
 			return New(), []Effect{}
 		}
+		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+	}
+	if s.Mode == ModeCorrecting && in.Kind == KindCommand && in.Command == CommandRepeatTarget {
 		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
 	}
 	if s.Mode == ModeListening && in.Kind == KindTranscript {
