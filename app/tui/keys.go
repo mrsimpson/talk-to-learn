@@ -1,11 +1,10 @@
 // The contract of if-terminal is defined here: the key bindings of the terminal interface, which
-// keys the learner presses and what they mean. The screen layout — the rendering of the event
-// stream — lives in render.go.
+// keys the learner presses and what they mean. The contract is the plain-data table (Key,
+// Binding, Bindings, BindingFor); the in-process handling of a key press lives in handle.go and
+// the rendering of the event stream in render.go.
 package tui
 
 import (
-	"context"
-
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
@@ -44,21 +43,4 @@ func BindingFor(key Key) (Binding, bool) {
 		}
 	}
 	return Binding{}, false
-}
-
-// HandleKey applies one key press: a command binding sends the command to the sink with the
-// caller's ctx and returns the sink's error; the quit binding calls cancel and sends NOTHING
-// (quit is not a session command); an unknown key is ignored silently — no command, no crash, nil
-// error. The TUI sends only commands of the session vocabulary; it does not validate them (the
-// session rejects unknown commands visibly, ReasonUnknownCommand).
-func HandleKey(ctx context.Context, key Key, sink session.CommandSink, cancel context.CancelFunc) error {
-	b, ok := BindingFor(key)
-	if !ok {
-		return nil
-	}
-	if b.Quit {
-		cancel()
-		return nil
-	}
-	return sink.Send(ctx, b.Command)
 }

@@ -10,9 +10,9 @@ import (
 
 // Render renders the events of the stream to screen lines: one line per event, in stream order, so
 // nothing — a timing, a drop, a failure — can vanish silently. Width is the terminal width in
-// columns; at the widths of the acceptance (a large font) the lines are verbatim — word wrapping
-// and the real terminal layout come with the Bubble Tea wiring, the width parameter is part of the
-// contract from the start.
+// columns and is CURRENTLY NOT USED: every line is verbatim and may exceed it. Word wrapping and
+// the real terminal layout come with the Bubble Tea wiring; the parameter is part of the contract
+// from the start so callers do not change when wrapping lands.
 func Render(events []session.Event, width int) []string {
 	lines := make([]string, 0, len(events))
 	for _, e := range events {
@@ -52,6 +52,11 @@ func renderLine(e session.Event) string {
 // Renderer is the session.Listener of the stream: it accumulates the events it is given, and its
 // Lines are Render of them. Publish never blocks — it is the synchronous consumption point of the
 // stream; the forwarding to a real terminal (a Bubble Tea program) comes with the wiring.
+//
+// SINGLE GOROUTINE (M2): Publish is an unlocked append. It is safe for the synchronous conductor
+// and for tests, but NOT for concurrent Publish and Lines from different goroutines, and the
+// accumulator grows without bound. The shell increment forwards into the Bubble Tea program
+// instead of accumulating here and bounds the view.
 type Renderer struct {
 	width  int
 	events []session.Event
