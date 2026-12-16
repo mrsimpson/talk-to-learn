@@ -160,3 +160,30 @@ parent: bb-omega
 path: omega/two
 :::
 ```
+
+## Pure
+
+A pure building block. Its package imports a third-party package: a purity violation. Its interface
+points at a directory instead of a contract file: a model violation.
+
+```arc42
+:::building-block
+id: bb-pure
+title: Pure
+technology: Go (pure)
+path: pure
+:::
+```
+
+### Dir interface
+
+Its path is the directory pure/sub, not a .go contract file.
+
+```arc42
+:::interface
+id: if-dir
+title: Dir interface
+provider: bb-pure
+path: pure/sub
+:::
+```

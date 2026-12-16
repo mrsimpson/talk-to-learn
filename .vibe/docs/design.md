@@ -51,6 +51,10 @@ Terse rules for what is not followed naturally. Features are in the development 
   engines implement them. Only the composition root imports both. The learner and the conversation
   import no engine, I/O, cgo or UI package.
 - No engine types, channels or callbacks in a port contract.
+- The architecture test enforces the purity of the core with a stdlib allowlist: the pure blocks
+  (learner, conversation) import no engine, I/O, cgo or third-party package. Extending the
+  allowlist is a deliberate architecture change. Because Go cannot import a single file, requiring
+  one interface of a block permits its whole package; that granularity is an accepted trade-off.
 - No global state, singletons or side effects in `init`. Pass configuration and dependencies explicitly.
 
 **Ports and engines**

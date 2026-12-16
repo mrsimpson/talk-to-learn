@@ -6,8 +6,9 @@
 //
 //   - Every building block has exactly one path. The path of a child lies under the path of its
 //     parent. Every interface has exactly one path: the file that defines its contract, inside the
-//     path of its provider. x-realized-by names the direct child of the provider that realizes the
-//     interface; the contract file then lies inside the path of that child.
+//     path of its provider, or the path of the provider itself when the package is the contract.
+//     x-realized-by names the direct child of the provider that realizes the interface; the
+//     contract file then lies inside the path of that child.
 //   - No two elements share a path, with one exception: an interface may share the path of its
 //     provider. Then the package itself is the contract (the pure core: learner, conversation).
 //     Every other shared path is an error.
@@ -24,6 +25,8 @@
 //   - A building block never imports an actor.
 //   - Every entry of requires, an interface or a building block, must be imported by that
 //     building block.
+//   - A building block whose technology says it is pure imports nothing outside the module except
+//     the stdlib allowlist (pureStdlib): no engine, I/O, cgo or third-party package in the core.
 package architecture
 
 import (
@@ -43,14 +46,24 @@ var Arc42CLI = []string{"npx", "-y", "@doctc/arc42@0.38.0"}
 // ActorDir is the directory of external actors (tests). They may use anything.
 const ActorDir = "tests"
 
+// pureStdlib is the stdlib allowlist for the pure building blocks: the packages their production
+// code may import besides their own module. Anything else (os, net, C, third-party) breaks the
+// promise that the core does no I/O and carries no engine. Extending this list is a deliberate
+// architecture change, not a convenience.
+var pureStdlib = map[string]bool{
+	"cmp": true, "errors": true, "fmt": true, "maps": true, "math": true,
+	"slices": true, "sort": true, "strings": true, "unicode": true,
+}
+
 // Element is a building block or an interface of the model.
 type Element struct {
-	ID       string   `json:"id"`
-	Kind     string   `json:"kind"`
-	Path     string   `json:"path"`
-	Parent   string   `json:"parent"`
-	Provider string   `json:"provider"`
-	Requires []string `json:"requires"`
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"`
+	Path       string   `json:"path"`
+	Parent     string   `json:"parent"`
+	Provider   string   `json:"provider"`
+	Technology string   `json:"technology"`
+	Requires   []string `json:"requires"`
 	// Extensions are the x-* attributes. x-realized-by names the child that realizes an
 	// interface of a parent building block.
 	Extensions map[string]any `json:"extensions"`
@@ -98,8 +111,12 @@ func LoadModel(dir string) (*Model, error) {
 
 // Package is a Go package of the module, with its imports inside the module.
 type Package struct {
-	Path    string // relative to the module root, for example "server/session"
+	Path string // relative to the module root, for example "server/session"
+	// Imports are the imports inside the module, from all files including tests.
 	Imports []string
+	// External are the imports outside the module from non-test files, with their raw paths:
+	// the purity rule judges these, tests may use the standard library freely.
+	External []string
 }
 
 // LoadPackages lists the packages of the module in root, with all build tags in tags.
@@ -154,6 +171,12 @@ func LoadPackages(root string, tags []string) ([]Package, error) {
 			}
 		}
 		sort.Strings(pkg.Imports)
+		for _, imp := range p.Imports {
+			if imp != module && !strings.HasPrefix(imp, module+"/") {
+				pkg.External = append(pkg.External, imp)
+			}
+		}
+		sort.Strings(pkg.External)
 		pkgs = append(pkgs, pkg)
 	}
 	return pkgs, nil
@@ -210,6 +233,9 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		case prov != nil && prov.Path != "" && !under(i.Path, prov.Path):
 			add("model", "interface %s: path %s is not inside the path %s of its provider %s",
 				i.ID, i.Path, prov.Path, prov.ID)
+		case prov != nil && i.Path != prov.Path && !strings.HasSuffix(i.Path, ".go"):
+			add("model", "interface %s: path %s is not a .go contract file: an interface is a file in the "+
+				"package of its provider, or the package of its provider itself", i.ID, i.Path)
 		}
 		if i.RealizedBy == "" {
 			continue
@@ -328,6 +354,28 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 			}
 		}
 		allowed[b.ID] = set
+	}
+
+	// Purity: a pure block (its technology says so) imports no engine, I/O, cgo or UI package.
+	// Outside the module only the stdlib allowlist is permitted; imports inside the module are
+	// governed by the import rules. Test files are exempt: tests may use anything the actors use.
+	for _, b := range sortedElements(m.Blocks) {
+		if !strings.Contains(b.Technology, "(pure)") {
+			continue
+		}
+		for _, p := range pkgs {
+			o := owners[p.Path]
+			if o.block != b.ID {
+				continue
+			}
+			for _, imp := range p.External {
+				if !pureStdlib[imp] {
+					add("purity", "building block %s is pure but imports %s: the pure core imports no engine, "+
+						"I/O, cgo or third-party package; extend the stdlib allowlist of the architecture test "+
+						"only deliberately", b.ID, imp)
+				}
+			}
+		}
 	}
 
 	// Imports.

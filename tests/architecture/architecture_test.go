@@ -84,6 +84,10 @@ func TestRulesCatchViolations(t *testing.T) {
 		"model: path alpha/contract.go is shared by if-alpha and if-alpha-twin",
 		// an interface shares the path of a building block that is not its provider
 		"model: path gamma is shared by bb-gamma and if-beta",
+		// an interface path that is neither the provider's package nor a .go file
+		"model: interface if-dir: path pure/sub is not a .go contract file",
+		// a pure block imports outside the stdlib allowlist
+		"purity: building block bb-pure is pure but imports example.org/x",
 		// Note: tests/tests.go imports the inside of bb-alpha on purpose and is NOT a violation:
 		// actors (tests) may use anything, the contracts live inside the packages of the blocks.
 		// Note: if-bad lies on the path of its provider bb-omega, which IS allowed: an interface
