@@ -202,6 +202,8 @@ Code tasks follow the milestones M0 to M9 of the Plan section; each milestone be
 
 ### Known debt (from TDD judges, to be driven by RED cycles)
 - ~~Conversation: a wrong verdict with an EMPTY target enters correcting~~ — PAID in cycle 7 (49fd50f): malformed now includes targets that normalize to "", fallback per ADR 0006.
+- Conversation: the correcting branch assumes `normalize(Expected) != ""`, which only holds for states reached through `Step`. If states are ever rehydrated from storage (event stream, ADR 0005), the rehydration must guard the assumption.
+- Conversation: an llm-answer with verdict "correct" is not yet handled (the machine stays in awaiting-llm); the verdict-correct cycle owns it.
 - Conversation: `Input.Answer` has no `omitempty`/`omitzero`; decide before any encoder (event stream, conductor) serializes inputs.
 - Conversation: decide whether an attempt counter belongs in `State` (bounded retries) in its own RED; the byte-equal defaults vectors would need the update in that commit.
 - Conversation: after the repeat-check passes, an effect to record judged evidence (adaptation loop) is not yet specified; the pinned `[speak(reply), speak(target)]` vector must then change in its own RED.
