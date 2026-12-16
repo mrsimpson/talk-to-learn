@@ -127,17 +127,121 @@ func TestPipelineWAVDrivenProducesSentenceEvents(t *testing.T) {
 	if ev.Kind != voice.EventTurnEnd {
 		t.Fatalf("second event Kind = %q, want %q: the flush ends the armed turn", ev.Kind, voice.EventTurnEnd)
 	}
-	if ev.SpeechEnd != 30*windowDur || ev.EndedAt <= 46*windowDur {
-		t.Errorf("flush marker = SpeechEnd %v (want %v), EndedAt %v (want past the cut at %v)", ev.SpeechEnd, 30*windowDur, ev.EndedAt, 46*windowDur)
+	if ev.SpeechEnd != 30*windowDur {
+		t.Errorf("flush marker SpeechEnd = %v, want %v: the last voiced window", ev.SpeechEnd, 30*windowDur)
+	}
+	// WHY: the flush marker ends where the stream ended — the exact duration of the fixture
+	// (29729 samples at 16 kHz), not merely "past the cut": the segmenter pins the marker's
+	// EndedAt as the stream time, and a looser bound would pass an implementation stamping
+	// any later time. Regenerating the fixture re-pins this loudly.
+	if ev.EndedAt != 1858062500 {
+		t.Errorf("flush marker EndedAt = %v, want 1858062500ns: the stream duration of brot.wav (29729 samples)", ev.EndedAt)
 	}
 	if _, err := p.Next(context.Background()); !errors.Is(err, io.EOF) {
 		t.Errorf("third Next = %v, want io.EOF", err)
 	}
 }
 
+// WHY: the M3.5a judge's P2 — segments that Push returns alongside an error were discarded,
+// so a sentence that completed before the failing window was lost. With frames of four
+// windows, the cut (window 26) and the VAD failure (window 27) land in the same batch: the
+// transcript event must still be delivered, and the error returned once, after it.
+func TestPipelineKeepsSegmentsAlongsideAnError(t *testing.T) {
+	frames := make([][]float32, 7)
+	for i := range frames {
+		frames[i] = make([]float32, 4*voice.AudioFrameSamples)
+	}
+	// WHY: windows 0-10 speech, 11-26 silence — the cut fires at window 26 (512 ms of
+	// silence); window 27 fails. The script's last value is never read (the error fires).
+	script := append(speech(11), silence(16)...)
+	script = append(script, 0.1)
+	errs := make([]error, 28)
+	errs[27] = errors.New("vad boom")
+	f := &fakeVAD{script: script, errs: errs}
+	stt := &fakeSTT{result: voice.Transcript{Text: "Ein Satz"}}
+	clock := &fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(250 * time.Millisecond)}}
+	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, segmenterTestConfig(), clock)
+
+	ev, err := p.Next(context.Background())
+	if err != nil {
+		t.Fatalf("first Next = %v, want the sentence that completed before the failure", err)
+	}
+	if ev.Kind != voice.EventTranscript {
+		t.Errorf("first event Kind = %q, want %q: the batch's completed sentence is not lost to the error", ev.Kind, voice.EventTranscript)
+	}
+	if ev.SpeechEnd != 11*windowDur || ev.EndedAt != 27*windowDur {
+		t.Errorf("event = SpeechEnd %v (want %v), EndedAt %v (want %v)", ev.SpeechEnd, 11*windowDur, ev.EndedAt, 27*windowDur)
+	}
+	if len(stt.last) != 27*voice.VADWindowSamples {
+		t.Errorf("STT received %d samples, want %d", len(stt.last), 27*voice.VADWindowSamples)
+	}
+	// WHY: the error follows the events it batch produced — returned once, visibly.
+	got, err := p.Next(context.Background())
+	if !errors.Is(err, f.errs[27]) {
+		t.Errorf("second Next error = %v, want the VAD's failure", err)
+	}
+	if got.Kind != "" {
+		t.Errorf("second Next event = %+v, want the zero event beside the error", got)
+	}
+}
+
+// WHY: the judge's second P2 scenario — with TurnSilence equal to EndSilence (the segmenter's
+// clamp), the sentence and the turn-end marker land in the SAME batch; an STT failure on the
+// sentence must not take the marker with it, or the conductor never learns the turn ended.
+func TestPipelineSurvivesAnSTTFailureAndStillEndsTheTurn(t *testing.T) {
+	frames := make([][]float32, 42)
+	for i := range frames {
+		frames[i] = make([]float32, voice.AudioFrameSamples)
+	}
+	f := &fakeVAD{script: append(speech(10), silence(16)...)}
+	stt := &fakeSTT{err: errors.New("stt boom")}
+	cfg := segmenterTestConfig()
+	cfg.TurnSilence = cfg.EndSilence
+	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, cfg, &fakeClock{times: []time.Time{time.Time{}}})
+
+	ev, err := p.Next(context.Background())
+	if err != nil {
+		t.Fatalf("first Next = %v, want the turn-end marker", err)
+	}
+	if ev.Kind != voice.EventTurnEnd {
+		t.Fatalf("first event Kind = %q, want %q: the marker beside a failed sentence survives", ev.Kind, voice.EventTurnEnd)
+	}
+	if ev.SpeechEnd != 10*windowDur || ev.EndedAt != 26*windowDur {
+		t.Errorf("marker = SpeechEnd %v (want %v), EndedAt %v (want %v)", ev.SpeechEnd, 10*windowDur, ev.EndedAt, 26*windowDur)
+	}
+	// WHY: the STT error follows — the sentence it belonged to is dropped, its event cannot
+	// be built.
+	got, err := p.Next(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "stt boom") {
+		t.Errorf("second Next error = %v, want the STT's failure", err)
+	}
+	if got.Kind != "" {
+		t.Errorf("second Next event = %+v, want the zero event beside the error", got)
+	}
+}
+
+// WHY: the M3.5a judge's P3 — a cancelled context must stop the pipeline at the top of the
+// loop, before the next frame is read, even when the source never blocks (the WAV source).
+func TestPipelineStopsOnCancelledContext(t *testing.T) {
+	frames := [][]float32{make([]float32, voice.AudioFrameSamples)}
+	p := voice.NewPipeline(&scriptSource{frames: frames}, &fakeVAD{script: []float32{0.9}},
+		&fakeSTT{result: voice.Transcript{Text: "x"}}, segmenterTestConfig(), &fakeClock{times: []time.Time{time.Time{}}})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	got, err := p.Next(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Next with a cancelled context = (%+v, %v), want the context error", got, err)
+	}
+	if got.Kind != "" {
+		t.Errorf("event = %+v, want the zero event beside the error", got)
+	}
+}
+
+// WHY: a failed VAD window is visible — the error is returned once, after the events the
+// failing batch produced, and the pipeline can continue; the pump logs and moves on instead of
+// cutting on a guess.
 func TestPipelineErrorsTravel(t *testing.T) {
-	// WHY: a failed VAD window stops the stream visibly — the pump logs and moves on instead
-	// of cutting on a guess.
 	frames := make([][]float32, 2)
 	for i := range frames {
 		frames[i] = make([]float32, voice.AudioFrameSamples)
@@ -148,8 +252,8 @@ func TestPipelineErrorsTravel(t *testing.T) {
 		t.Errorf("Next with a failing VAD = %v, want the VAD's error", err)
 	}
 
-	// WHY: a failed transcription stops the stream visibly too — a sentence without its text
-	// is not an event the conductor can use.
+	// WHY: a failed transcription drops that sentence — its event cannot be built — and the
+	// error is returned once, after the batch's remaining events.
 	cut := append(speech(10), silence(16)...)
 	frames = make([][]float32, 42)
 	for i := range frames {

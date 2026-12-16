@@ -132,3 +132,72 @@ func TestWAVSourceMissingFile(t *testing.T) {
 		t.Error("NewWAVSource(absent) = nil error, want a visible failure")
 	}
 }
+
+// WHY: the chunk builders below assemble malformed-but-structurally-valid RIFF files — the
+// cases the walker must refuse loudly because the shape is unknown or contradictory.
+func wavChunk(id string, body []byte) []byte {
+	out := append([]byte{}, []byte(id)...)
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(body)))
+	out = append(out, body...)
+	if len(body)%2 != 0 {
+		out = append(out, 0)
+	}
+	return out
+}
+
+func wavRIFF(chunks ...[]byte) []byte {
+	body := []byte("WAVE")
+	for _, c := range chunks {
+		body = append(body, c...)
+	}
+	out := append([]byte("RIFF"), binary.LittleEndian.AppendUint32(nil, uint32(len(body)))...)
+	return append(out, body...)
+}
+
+func validFmtChunk() []byte {
+	// WHY: the 16-byte fmt body of the contract's shape: PCM (1), mono (1), 16000 Hz, byte
+	// rate 32000, block align 2, 16 bits.
+	fmtBody := make([]byte, 16)
+	binary.LittleEndian.PutUint16(fmtBody[0:], 1)
+	binary.LittleEndian.PutUint16(fmtBody[2:], 1)
+	binary.LittleEndian.PutUint32(fmtBody[4:], 16000)
+	binary.LittleEndian.PutUint32(fmtBody[8:], 32000)
+	binary.LittleEndian.PutUint16(fmtBody[12:], 2)
+	binary.LittleEndian.PutUint16(fmtBody[14:], 16)
+	return wavChunk("fmt ", fmtBody)
+}
+
+func pcm16Chunk(samples ...float32) []byte {
+	body := make([]byte, 0, len(samples)*2)
+	for _, s := range samples {
+		body = binary.LittleEndian.AppendUint16(body, uint16(int16(s*32768)))
+	}
+	return wavChunk("data", body)
+}
+
+func TestWAVSourceRefusesMissingFmt(t *testing.T) {
+	// WHY: without a fmt chunk the shape is unknown — the walker must not assume the
+	// contract's 16 kHz mono PCM16 just because the samples could be read that way.
+	path := filepath.Join(t.TempDir(), "nofmt.wav")
+	if err := os.WriteFile(path, wavRIFF(pcm16Chunk(0.5, -0.5)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if src, err := voice.NewWAVSource(path); err == nil {
+		src.Close()
+		t.Error("NewWAVSource without a fmt chunk = nil error, want a visible refusal")
+	}
+}
+
+func TestWAVSourceRefusesSecondDataChunk(t *testing.T) {
+	// WHY: a contradictory shape — the contract has one data chunk; a second one means the
+	// file is not what it claims, and silently reading only the first would lie.
+	path := filepath.Join(t.TempDir(), "twodata.wav")
+	raw := wavRIFF(validFmtChunk(), pcm16Chunk(0.5), pcm16Chunk(-0.5))
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if src, err := voice.NewWAVSource(path); err == nil {
+		src.Close()
+		t.Error("NewWAVSource with a second data chunk = nil error, want a visible refusal")
+	}
+}
