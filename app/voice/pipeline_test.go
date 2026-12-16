@@ -147,9 +147,13 @@ func TestPipelineWAVDrivenProducesSentenceEvents(t *testing.T) {
 // windows, the cut (window 26) and the VAD failure (window 27) land in the same batch: the
 // transcript event must still be delivered, and the error returned once, after it.
 func TestPipelineKeepsSegmentsAlongsideAnError(t *testing.T) {
+	// WHY: 2048-sample frames — four windows per batch. Real sources honour the port's 20 ms
+	// promise, but the segmenter carries any batch shape, and the error path needs the cut and
+	// the failure in ONE batch — with one-window batches they never share one (the M3.5a
+	// judge's reproduction used 2048-sample frames for exactly this).
 	frames := make([][]float32, 7)
 	for i := range frames {
-		frames[i] = make([]float32, 4*voice.AudioFrameSamples)
+		frames[i] = make([]float32, 2048)
 	}
 	// WHY: windows 0-10 speech, 11-26 silence — the cut fires at window 26 (512 ms of
 	// silence); window 27 fails. The script's last value is never read (the error fires).
