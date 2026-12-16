@@ -100,6 +100,27 @@ func TestRealModelResetReturnsTheModelToSilence(t *testing.T) {
 	}
 }
 
+// WHY: the M3.2 judge found Process or Reset after Close crashing the process with SIGSEGV —
+// whisper.cpp does not guard the NULL context, and a late window during shutdown would race
+// exactly this way. The closed client must answer visibly instead; Reset has no error by the
+// port's shape, so after Close it is a no-op that must not crash.
+func TestClosedClientRejectsUse(t *testing.T) {
+	model := realModel(t, "ggml-silero-v6.2.0.bin")
+	client, err := silero.New(model)
+	if err != nil {
+		t.Fatalf("New(%s) = %v", model, err)
+	}
+	client.Close()
+
+	if _, err := client.Process(make([]float32, voice.VADWindowSamples)); err == nil {
+		t.Error("Process after Close = nil error, want a visible rejection: a late window during shutdown must not crash")
+	}
+	client.Reset()
+	if err := client.Close(); err != nil {
+		t.Errorf("second Close = %v, want a no-op", err)
+	}
+}
+
 // WHY: the gate every real-model test shares — the directory variable and the model file inside
 // it; skipping here keeps each test body about its own geometry.
 func realModel(t *testing.T, file string) string {

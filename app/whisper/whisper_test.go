@@ -145,6 +145,31 @@ func TestTranscribeRealModelAnswersSubSecondAudio(t *testing.T) {
 	}
 }
 
+// WHY: the M3.2 judge's open question — the silero adapter crashed on use after Close, so the
+// whisper adapter's behavior on the same path gets pinned. The binding releases the model and
+// its context methods report the release, so Transcribe after Close must answer visibly; this
+// pin keeps that behavior pinned against future changes.
+func TestTranscribeRealModelAfterCloseReactsVisibly(t *testing.T) {
+	model := realModel(t, "ggml-small.bin")
+	samples := readWAV16kMono(t, filepath.Join("testdata", "brot.wav"))
+	client, err := whisper.New(model)
+	if err != nil {
+		t.Fatalf("New(%s) = %v", model, err)
+	}
+	client.Close()
+
+	got, err := client.Transcribe(context.Background(), samples)
+	if err == nil {
+		t.Errorf("Transcribe after Close = %+v, nil: want a visible error, never a crash or a silent success", got)
+	}
+	if got.Text != "" || len(got.Words) != 0 {
+		t.Errorf("Transcribe after Close = %+v, want the zero transcript beside the error", got)
+	}
+	if err := client.Close(); err != nil {
+		t.Errorf("second Close = %v, want a no-op", err)
+	}
+}
+
 // WHY: the gate every real-model test shares — the directory variable and the model file inside
 // it; skipping here keeps each test body about its own geometry.
 func realModel(t *testing.T, file string) string {
