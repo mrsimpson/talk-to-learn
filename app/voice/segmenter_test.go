@@ -162,8 +162,45 @@ func TestSegmenterDropsShortSentences(t *testing.T) {
 	if f.resets != 1 {
 		t.Errorf("VAD resets = %d, want 1: the cut happened, the state must not leak", f.resets)
 	}
-	if got := pushProbs(t, f, seg, &at, silence(10)...); len(got) != 0 {
+	// WHY: 40 windows are 1280 ms — past the 1200 ms TurnSilence, so a turn-end armed by the
+	// drop (or by the speech onset) would fire inside this stretch. The M3.4a judge found the
+	// old 10-window tail (832 ms) too short to catch either mutant.
+	if got := pushProbs(t, f, seg, &at, silence(40)...); len(got) != 0 {
 		t.Errorf("segments after the drop = %+v, want none: a dropped sentence does not arm the turn-end", got)
+	}
+}
+
+// WHY: a window between the two thresholds is neither speech nor silence (Silero's own rule) —
+// the M3.4a judge found no pin for it, and F3's hesitation tolerance leans on the gap: a
+// hesitant learner hovers between the thresholds without cutting the sentence.
+func TestSegmenterBetweenThresholdsIsNeitherSpeechNorSilence(t *testing.T) {
+	f := &fakeVAD{}
+	seg := voice.NewSegmenter(f, segmenterTestConfig())
+	at := time.Duration(0)
+
+	hover := make([]float32, 16)
+	for i := range hover {
+		// WHY: 0.4 sits between NegThreshold (0.35) and Threshold (0.5) — the config above
+		// makes such a window neither speech nor silence.
+		hover[i] = 0.4
+	}
+	// WHY: 10 speech windows, then 16 hover windows — longer than EndSilence, yet the silence
+	// clock must not run and no speech may accrue, so nothing cuts here.
+	if got := pushProbs(t, f, seg, &at, append(speech(10), hover...)...); len(got) != 0 {
+		t.Errorf("segments during the hover = %+v, want none: a window between the thresholds is neither", got)
+	}
+	// WHY: 5 more speech windows, then the silence that cuts: one sentence of 15 voiced
+	// windows spanning the hover.
+	got := pushProbs(t, f, seg, &at, append(speech(5), silence(16)...)...)
+	if len(got) != 1 {
+		t.Fatalf("segments = %+v, want the one sentence after the hover", got)
+	}
+	s := got[0]
+	if s.Speech != 15*windowDur {
+		t.Errorf("Speech = %v, want %v: the hover added neither speech nor silence", s.Speech, 15*windowDur)
+	}
+	if len(s.Samples) != 47*voice.VADWindowSamples {
+		t.Errorf("Samples = %d samples, want %d: every window from onset to the cut", len(s.Samples), 47*voice.VADWindowSamples)
 	}
 }
 
@@ -237,6 +274,54 @@ func TestSegmenterErrorsTravel(t *testing.T) {
 	}
 }
 
+// WHY: the M3.4a judge's P2 — the error path returned before trimming the carry, so the
+// consumed windows were re-fed on the next Push: duplicated audio, inflated speech time, and a
+// sentence that could be emitted twice; with a permanently failing VAD the carry grew without
+// bound. An error must drop the backlog: each window processed exactly once, and the failed
+// window gone — the VAD's state after a failed compute is uncertain, and losing under one
+// window of audio is harmless next to re-feeding.
+func TestSegmenterProcessesEachWindowOnceAcrossAnError(t *testing.T) {
+	f := &fakeVAD{
+		script: append(append(speech(6), speech(5)...), silence(16)...),
+		errs:   []error{nil, nil, nil, nil, nil, errors.New("vad failed")},
+	}
+	seg := voice.NewSegmenter(f, segmenterTestConfig())
+	at := time.Duration(0)
+	pushBatch := func(probs ...float32) ([]voice.Segment, error) {
+		samples := make([]float32, len(probs)*voice.VADWindowSamples)
+		at += time.Duration(len(probs)) * windowDur
+		return seg.Push(samples, at)
+	}
+
+	// WHY: window 6 fails after five voiced windows; the batch reports the error.
+	if _, err := pushBatch(speech(6)...); !errors.Is(err, f.errs[5]) {
+		t.Fatalf("first Push error = %v, want the VAD's failure on window 6", err)
+	}
+	// WHY: the stream recovers: five more voiced windows continue the sentence (the speech
+	// state survived the error), then the silence that cuts it.
+	if _, err := pushBatch(speech(5)...); err != nil {
+		t.Fatalf("second Push = %v, want recovery after the error", err)
+	}
+	got, err := pushBatch(silence(16)...)
+	if err != nil {
+		t.Fatalf("third Push = %v", err)
+	}
+	// WHY: 6 + 5 + 16 windows — every window processed exactly once, the re-feed gone.
+	if f.i != 27 {
+		t.Errorf("VAD calls = %d, want 27: each window exactly once, even across the error", f.i)
+	}
+	if len(got) != 1 {
+		t.Fatalf("segments = %+v, want the one sentence after the error", got)
+	}
+	s := got[0]
+	if len(s.Samples) != 26*voice.VADWindowSamples {
+		t.Errorf("Samples = %d samples, want %d: the failed window is dropped, the others counted once", len(s.Samples), 26*voice.VADWindowSamples)
+	}
+	if s.Speech != 10*windowDur {
+		t.Errorf("Speech = %v, want %v: the ten voiced windows — the error adds no speech time", s.Speech, 10*windowDur)
+	}
+}
+
 // WHY: the stream ends — an open sentence with enough speech is handed over by Flush, and
 // the handover forgets it; a short or absent open sentence hands nothing.
 func TestSegmenterFlushHandsTheOpenSentence(t *testing.T) {
@@ -272,6 +357,28 @@ func TestSegmenterFlushHandsTheOpenSentence(t *testing.T) {
 	}
 }
 
+// WHY: the M3.4a judge's P3 — a stream ending between a cut sentence and its TurnSilence ended
+// without the marker, so the conductor never learned the turn was over. Stream end is turn end:
+// Flush hands the armed marker, behind any open sentence.
+func TestSegmenterFlushEndsAnArmedTurn(t *testing.T) {
+	f := &fakeVAD{}
+	seg := voice.NewSegmenter(f, segmenterTestConfig())
+	at := time.Duration(0)
+
+	// WHY: the sentence cuts and is emitted by Push (the turn is armed); the stream ends
+	// before the TurnSilence fires — the flush must still deliver the marker.
+	if got := pushProbs(t, f, seg, &at, append(speech(10), silence(16)...)...); len(got) != 1 || got[0].TurnEnd {
+		t.Fatalf("push = %+v, want the sentence", got)
+	}
+	markers := seg.Flush(at)
+	if len(markers) != 1 || !markers[0].TurnEnd {
+		t.Fatalf("Flush = %+v, want the turn-end marker", markers)
+	}
+	if markers[0].SpeechEnd != 10*windowDur || markers[0].EndedAt != at || len(markers[0].Samples) != 0 {
+		t.Errorf("marker = %+v, want SpeechEnd %v, EndedAt %v and no samples", markers[0], 10*windowDur, at)
+	}
+}
+
 // WHY: the turn-end marker is armed by a cut sentence only — pure silence, however long,
 // never ends a turn that never started.
 func TestSegmenterSilenceAloneNeverEndsATurn(t *testing.T) {
@@ -284,10 +391,11 @@ func TestSegmenterSilenceAloneNeverEndsATurn(t *testing.T) {
 	}
 }
 
-// WHY: a TurnSilence below EndSilence is a misconfiguration; the segmenter clamps it (the
-// agentic-office rule) so a turn can never end before a sentence could, and the marker stays
-// behind the sentence it follows.
-func TestSegmenterClampsTurnSilenceToAtLeastEndSilence(t *testing.T) {
+// WHY: the marker stays behind the sentence that armed it. The TurnSilence clamp itself is
+// defensive normalization — after an EndSilence cut the turn check already implies a gap of at
+// least EndSilence, so the M3.4a judge found removing the clamp changes no observable behavior;
+// what this test pins is the ordering and the marker's shape.
+func TestSegmenterKeepsTheMarkerBehindTheSentence(t *testing.T) {
 	f := &fakeVAD{}
 	cfg := segmenterTestConfig()
 	cfg.TurnSilence = 0
