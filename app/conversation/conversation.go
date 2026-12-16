@@ -50,7 +50,7 @@ type Verdict string
 const (
 	// VerdictWrong: the learner's sentence is wrong; the answer carries the corrected target.
 	VerdictWrong Verdict = "wrong"
-	// VerdictCorrect: the learner's sentence is right. Not handled by the machine yet.
+	// VerdictCorrect: the learner's sentence is right; the machine speaks the reply and returns to listening.
 	VerdictCorrect Verdict = "correct"
 )
 
@@ -103,7 +103,14 @@ type Effect struct {
 // with no expected sentence and speaks the reply only, or does nothing if the reply is empty. The
 // target is ignored, there is no verdict and no capability update, and the correcting mode is not
 // entered; so the correcting mode can assume that the expected sentence is not empty after
-// normalization. The verdict correct is not handled yet and falls to the default below.
+// normalization.
+// An LLM answer with the verdict correct, while the machine awaits the LLM, ends the request
+// cycle: the machine returns to the listening mode with no expected sentence and speaks the reply
+// only, or does nothing if the reply is empty. The target is ignored, whether it is empty or not.
+// So every verdict shape is handled (wrong: correcting or fallback; correct: reply or nothing;
+// unknown or empty: fallback), and the machine is never stuck in the awaiting mode after an LLM
+// answer. In the correcting mode an LLM answer, whatever its verdict, changes nothing: the LLM can
+// never end or change the loop.
 // A transcript in the correcting mode is the repeat check, decided by rules inside the machine:
 // the LLM is not asked and can never end the loop. If the transcript matches the expected sentence
 // after normalization, the machine returns to the listening mode with the expected sentence
@@ -139,7 +146,8 @@ func Step(s State, in Input) (State, []Effect) {
 			// A wrong verdict without a usable target is malformed.
 			return fallback(in.Answer)
 		case VerdictCorrect:
-			// Not handled yet: falls to the default below.
+			// The target is irrelevant for this verdict: never spoken, never kept.
+			return endRequestCycle(in.Answer.Reply)
 		default:
 			return fallback(in.Answer)
 		}
@@ -152,10 +160,17 @@ func Step(s State, in Input) (State, []Effect) {
 // no verdict, no capability update, and the correcting mode is not entered. An empty reply leaves
 // nothing to speak, so the effects are the empty list.
 func fallback(a Answer) (State, []Effect) {
-	if a.Reply == "" {
+	return endRequestCycle(a.Reply)
+}
+
+// endRequestCycle returns the machine to listening with no expected sentence and speaks only the
+// reply. There is no replying mode: speaking is an effect the session executes. An empty reply
+// leaves nothing to speak, so the effects are the empty list, never nil.
+func endRequestCycle(reply string) (State, []Effect) {
+	if reply == "" {
 		return New(), []Effect{}
 	}
-	return New(), []Effect{{Kind: EffectSpeak, Text: a.Reply}}
+	return New(), []Effect{{Kind: EffectSpeak, Text: reply}}
 }
 
 // normalize reduces a sentence to what the repeat check compares: lower case, without punctuation
