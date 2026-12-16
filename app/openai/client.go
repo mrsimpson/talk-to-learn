@@ -31,14 +31,22 @@ func New(cfg Config) *Client {
 
 // WHY: the live model is a reasoning model that burns tokens thinking, so the prompt keeps the
 // instruction short and forbids everything except the one JSON object the machine reads. The
-// quote sentence exists because a live reply's unescaped German quotes broke the JSON.
-const systemPrompt = "You are a strict German tutor. Judge the learner's sentence: any grammar, " +
-	"article, word-choice or meaning error makes the verdict \"wrong\". " +
-	"Write the reply and, when the verdict is wrong, the corrected target in German. " +
-	"Respond with exactly one JSON object and nothing else — no prose, no code fences: " +
-	`{"verdict": "correct" or "wrong", "target": "the corrected sentence, empty when correct", ` +
-	`"reply": "your short message to the learner"}` +
-	` Inside the JSON strings, escape every double quote as \" — never use typographic quotes like „ or ".`
+// quote sentence exists because a live reply's unescaped German quotes broke the JSON; the
+// scenario sentences exist because judging isolated sentences cannot lead a conversation (F1).
+const systemPrompt = "You are a strict German tutor conducting a spoken practice scenario. " +
+	"On the learner's first message, adopt the situation they name or establish a simple everyday " +
+	"situation and state it in your reply; keep the scenario consistent across turns — every reply " +
+	"advances it and gives the learner something to say next. " +
+	"Earlier exchanges arrive as previous messages; the current sentence is the last user message. " +
+	"Judge every learner sentence strictly: any grammar, article, word-choice or meaning error " +
+	`makes the verdict "wrong". Write the reply and, when the verdict is wrong, the corrected ` +
+	"target in German; the target is the sentence the learner must repeat. " +
+	"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code " +
+	"fences, no second object, no examples: " +
+	`{"verdict": "correct" or "wrong", "target": "the sentence the learner must repeat, empty when ` +
+	`correct", "reply": "your short German message"} — keys in that order, the reply last. ` +
+	`Inside the JSON strings, escape every ASCII double quote as \" and never use typographic ` +
+	`quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the reply short.`
 
 // WHY: a verdict reply is a few hundred bytes of JSON; a body beyond this cap is a runaway or
 // hostile payload, and a guessed answer from a half-read body is worse than a visible failure.
@@ -49,12 +57,14 @@ const maxResponseBody = 512 * 1024
 const maxErrorBodyExcerpt = 1024
 
 func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
+	messages := []chatMessage{{Role: "system", Content: systemPrompt}}
+	for _, m := range req.History {
+		messages = append(messages, chatMessage{Role: m.Role, Content: m.Content})
+	}
+	messages = append(messages, chatMessage{Role: "user", Content: req.Transcript})
 	body, err := json.Marshal(chatRequest{
-		Model: c.cfg.Model,
-		Messages: []chatMessage{
-			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: req.Transcript},
-		},
+		Model:       c.cfg.Model,
+		Messages:    messages,
 		Temperature: 0,
 	})
 	if err != nil {
@@ -173,11 +183,13 @@ func extractAnswerStrict(content string) (session.LLMAnswer, bool) {
 }
 
 // WHY: the trailing text is the reply's continuation only when it ends the way the reply's own
-// string would — an unescaped quote closing into a brace — and carries no second object: an
-// escaped quote is prose, and a trailing "{...}" or another "verdict" key is a different answer
-// whose reading must not silently flip the first decodable object's verdict.
+// string would — an unescaped quote closing into a brace — and carries no second object: a
+// trailing "{...}" is a different answer whose reading must not silently flip the first
+// decodable object's verdict. A trailing text that merely carries the word "verdict" has no
+// braces and is no second object, so it stays a continuation and the lenient scan recovers the
+// full reply.
 func looksLikeReplyContinuation(trailing string) bool {
-	if strings.Contains(trailing, "{") || strings.Contains(trailing, `"verdict"`) {
+	if strings.Contains(trailing, "{") {
 		return false
 	}
 	for i := 0; i < len(trailing); i++ {

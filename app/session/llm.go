@@ -2,7 +2,22 @@ package session
 
 import "context"
 
+// WHY: the wire vocabulary OpenAI-compatible endpoints share — the conductor logs exchanges in
+// these roles and the adapter maps them onto the wire unchanged.
+const (
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+)
+
+type Message struct {
+	Role    string
+	Content string
+}
+
 type LLMRequest struct {
+	// WHY: unbounded — a deliberate debt: the log is bounded once S2 measures the token cost
+	// of a growing history, not before.
+	History    []Message
 	Transcript string
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/conversation"
@@ -27,12 +28,15 @@ type Deps struct {
 	Listener Listener
 }
 
-// WHY: the last spoken text is machine-produced text, kept verbatim and never edited; it is
-// session-level state because listen-again is a session command that does not step the machine.
+// WHY: conductor-local state beside the machine's state: the last spoken text is machine-
+// produced text, kept verbatim and never edited, and listen-again is a session command that
+// does not step the machine; the history is the log of what the conductor itself stepped and
+// the tutor itself spoke, because the pure machine holds no conversation.
 type Session struct {
 	deps       Deps
 	state      conversation.State
 	lastSpoken string
+	history    []Message
 }
 
 func New(deps Deps) *Session {
@@ -87,23 +91,46 @@ func (s *Session) command(ctx context.Context, c Command) error {
 	}
 }
 
+// WHY: the log records what the conductor stepped and what the tutor spoke, in order: a stepped
+// transcript becomes ONE user message, the executed batch's speaks become ONE assistant message
+// with the spoken texts joined by a space. The history snapshot for the request is cloned BEFORE
+// the transcript is appended — requestLLM nests the answer step inside this one, so the current
+// utterance travels in the transcript, never duplicated into the history, and the nested batch
+// appends its assistant message after the outer user message.
 func (s *Session) step(ctx context.Context, in conversation.Input) error {
 	state, effects := conversation.Step(s.state, in)
 	s.state = state
 	s.publish(Event{Kind: KindState, Mode: string(state.Mode)})
+	history := cloneMessages(s.history)
+	if in.Kind == conversation.KindTranscript {
+		s.history = append(s.history, Message{Role: RoleUser, Content: in.Text})
+	}
+	var spoken []string
 	for _, e := range effects {
 		var err error
 		switch e.Kind {
 		case conversation.EffectRequestLLM:
-			err = s.requestLLM(ctx, e.Transcript)
+			err = s.requestLLM(ctx, e.Transcript, history)
 		case conversation.EffectSpeak:
 			err = s.speak(ctx, e.Text)
+			spoken = append(spoken, e.Text)
 		}
 		if err != nil {
 			return err
 		}
 	}
+	if len(spoken) > 0 {
+		s.history = append(s.history, Message{Role: RoleAssistant, Content: strings.Join(spoken, " ")})
+	}
 	return nil
+}
+
+// WHY: the snapshot goes out to the LLM port, which may keep the request alive past this step;
+// a later append to the log must never rewrite what an already-sent request saw.
+func cloneMessages(msgs []Message) []Message {
+	clone := make([]Message, len(msgs))
+	copy(clone, msgs)
+	return clone
 }
 
 // WHY: an LLM error is answered with a malformed (empty) answer so the machine's fallback ends
@@ -114,9 +141,9 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 // that arrives during Speak comes back through Next as a normal input. Nothing can cancel
 // Complete or Speak mid-call — the cancellation the turn pipeline needs (ADR 0003) arrives
 // with the real voice in M3, as a conductor-internal pump behind the same port.
-func (s *Session) requestLLM(ctx context.Context, transcript string) error {
+func (s *Session) requestLLM(ctx context.Context, transcript string, history []Message) error {
 	start := s.deps.Clock.Now()
-	answer, err := s.deps.LLM.Complete(ctx, LLMRequest{Transcript: transcript})
+	answer, err := s.deps.LLM.Complete(ctx, LLMRequest{History: history, Transcript: transcript})
 	s.publishTiming(StageLLM, start)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
