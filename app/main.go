@@ -33,7 +33,7 @@ func start() error {
 	llmBase := flag.String("llm-base", "http://127.0.0.1:8000/v1", "base URL of the OpenAI-compatible LLM server")
 	llmModel := flag.String("llm-model", "Qwen4-35B-A3B-oQ6e-mtp", "model name the LLM server serves")
 	llmTimeout := flag.Duration("llm-timeout", defaultLLMTimeout, "deadline for a single LLM request")
-	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact)`)
+	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact; an empty value sends nothing and defers to the server default — the escape for servers that reject the field)`)
 	flag.Parse()
 
 	if *showVersion {
