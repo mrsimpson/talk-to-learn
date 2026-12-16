@@ -116,6 +116,9 @@ func Step(s State, in Input) (State, []Effect) {
 			return fallback(in.Answer)
 		}
 	}
+	// WHY: the catch-all holds the invariant: an LLM answer of any verdict arriving in
+	// correcting changes nothing, so the loop's exit is decided only by the deterministic
+	// repeat check above; any other unhandled input likewise never corrupts the state.
 	return s, []Effect{}
 }
 

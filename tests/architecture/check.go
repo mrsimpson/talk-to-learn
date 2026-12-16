@@ -289,17 +289,17 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		set := map[string]bool{}
 		for pkg, o := range owners {
 			if o.block == b.ID {
-				set[pkg] = true // WHY: the block uses its own inside
+				set[pkg] = true
 			}
 		}
 		for _, r := range b.Requires {
 			if i := m.Interfaces[r]; i != nil && i.Path != "" {
 				if pkg := contractPkg(m, i); pkg != "." && pkg != "" {
-					set[pkg] = true // WHY: the block requires the interface's contract package
+					set[pkg] = true
 				}
 			}
 			if c := m.Blocks[r]; c != nil && c.Path != "" {
-				set[c.Path] = true // WHY: the block requires this building block by name
+				set[c.Path] = true
 			}
 		}
 		for _, c := range m.Blocks {

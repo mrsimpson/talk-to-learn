@@ -31,6 +31,9 @@ type Input struct {
 // learner is silent — a conductor that only woke on voice events would not see the key press.
 // The M3 pump merges the two sources in arrival order.
 type InputSource interface {
+	// WHY: io.EOF is the clean end of the stream (Run returns nil) and a done ctx returns the
+	// ctx error; every input is delivered exactly once, in arrival order — the drain shares
+	// this queue, so what Next has delivered must never be delivered again.
 	Next(ctx context.Context) (Input, error)
 	// WHY: a drained event must never come back through Next, or a barge-in transcript would
 	// surface twice — as dropped, then as a fresh turn; so an implementation takes the inputs
