@@ -36,6 +36,14 @@ const systemPrompt = "You are a strict German tutor. Judge the learner's sentenc
 	`{"verdict": "correct" or "wrong", "target": "the corrected sentence, empty when correct", ` +
 	`"reply": "your short message to the learner"}`
 
+// WHY: a verdict reply is a few hundred bytes of JSON; a body beyond this cap is a runaway or
+// hostile payload, and a guessed answer from a half-read body is worse than a visible failure.
+const maxResponseBody = 512 * 1024
+
+// WHY: the conductor echoes err.Error() into the TUI, so a non-200 body shrinks to this
+// excerpt beside the status line — big enough to diagnose, small enough never to flood.
+const maxErrorBodyExcerpt = 1024
+
 func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
 	body, err := json.Marshal(chatRequest{
 		Model: c.cfg.Model,
@@ -65,15 +73,22 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	}
 	defer resp.Body.Close()
 
-	raw, err := io.ReadAll(resp.Body)
+	// WHY: the conductor publishes err.Error() verbatim into a failure event, so the message
+	// must name the failure — including the HTTP status — while a huge proxy error page must
+	// never reach the screen: only a bounded excerpt of the body survives.
+	if resp.StatusCode != http.StatusOK {
+		return session.LLMAnswer{}, fmt.Errorf("openai: chat completions returned status %d: %s",
+			resp.StatusCode, errorBodyExcerpt(resp.Body))
+	}
+
+	// WHY: reading one byte past the cap tells "exactly at the cap" apart from "over" without
+	// draining a runaway body; a body past the cap is a half-read JSON and must fail visibly.
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody+1))
 	if err != nil {
 		return session.LLMAnswer{}, fmt.Errorf("openai: read response: %w", err)
 	}
-	// WHY: the conductor publishes err.Error() verbatim into a failure event, so the message
-	// must name the failure — including the HTTP status — without any guesswork.
-	if resp.StatusCode != http.StatusOK {
-		return session.LLMAnswer{}, fmt.Errorf("openai: chat completions returned status %d: %s",
-			resp.StatusCode, strings.TrimSpace(string(raw)))
+	if len(raw) > maxResponseBody {
+		return session.LLMAnswer{}, fmt.Errorf("openai: response body exceeds %d bytes", maxResponseBody)
 	}
 
 	var chat chatResponse
@@ -95,6 +110,16 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	return answer, nil
 }
 
+// WHY: the excerpt is best-effort — a body that dies mid-read still leaves whatever arrived,
+// which diagnoses better than an error about the error body.
+func errorBodyExcerpt(body io.Reader) string {
+	raw, _ := io.ReadAll(io.LimitReader(body, maxErrorBodyExcerpt+1))
+	if len(raw) > maxErrorBodyExcerpt {
+		return strings.TrimSpace(string(raw[:maxErrorBodyExcerpt])) + "…"
+	}
+	return strings.TrimSpace(string(raw))
+}
+
 // WHY: the verdict key must be present — an object without it is not an answer, and the adapter
 // never guesses one. The values themselves pass through untouched; judging them is the machine's job.
 type rawAnswer struct {
@@ -114,9 +139,10 @@ func extractAnswer(content string) (session.LLMAnswer, bool) {
 		i += offset
 		end, ok := balancedObject(content, i)
 		if !ok {
-			// WHY: an unterminated brace keeps the depth above zero forever, so no later
-			// brace can close either — there is nothing left to scan.
-			return session.LLMAnswer{}, false
+			// WHY: a chatty model can leak an unterminated brace before the real JSON; that
+			// brace can never close, so skip it and keep scanning for a later, balanced one.
+			i++
+			continue
 		}
 		var raw rawAnswer
 		if err := json.Unmarshal([]byte(content[i:end+1]), &raw); err == nil && raw.Verdict != nil {
