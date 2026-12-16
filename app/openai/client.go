@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/mrsimpson/talk-to-learn/app/session"
@@ -131,38 +132,65 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 
 // WHY: the excerpt is best-effort — a body that dies mid-read still leaves whatever arrived,
 // which diagnoses better than an error about the error body. It is also the only path the
-// untrusted body takes onto the screen, so it sanitizes there: a gateway echoing the
-// Authorization header must not put the API key into the TUI, the byte cut must land on a
-// rune boundary, and control bytes must not reach the terminal.
+// untrusted body takes onto the screen, so it sanitizes there in an order that defeats each
+// leak: redact before the cut, so a key straddling the cut leaves no matchable fragment; cut
+// after redaction, so marker expansion cannot break the cap; filter last, so no control rune
+// or mangled byte reaches the terminal.
 func (c *Client) errorBodyExcerpt(body io.Reader) string {
-	raw, _ := io.ReadAll(io.LimitReader(body, maxErrorBodyExcerpt+1))
-	truncated := len(raw) > maxErrorBodyExcerpt
-	cut := len(raw)
+	// WHY: the window must hold a straddling key whole — such a key can end at most at the cap
+	// plus the key length — plus the one-byte-past probe as before; an empty key keeps the
+	// original window shape.
+	readCap := int64(maxErrorBodyExcerpt + 1)
+	if c.cfg.APIKey != "" {
+		readCap += int64(len(c.cfg.APIKey))
+	}
+	raw, _ := io.ReadAll(io.LimitReader(body, readCap))
+	text := string(raw)
+	// WHY: redact before the cut — after truncation a straddling key exists only as a prefix,
+	// and ReplaceAll cannot match a fragment, so its first bytes would reach the TUI. Redact
+	// before the control filter too, so a key carrying control characters is still matchable in
+	// the raw text; an empty key would make ReplaceAll insert the marker between every rune, so
+	// it skips redaction entirely.
+	if c.cfg.APIKey != "" {
+		text = strings.ReplaceAll(text, c.cfg.APIKey, "[redacted]")
+	}
+	// WHY: redaction can expand the buffer — a short key turns every occurrence into the
+	// ten-byte marker — so the cut below restores the cap after it: the excerpt never exceeds
+	// the cap plus the ellipsis, whatever the key length.
+	truncated := len(text) > maxErrorBodyExcerpt
+	cut := len(text)
 	if truncated {
 		// WHY: the cut is a byte cut, so a rune straddling the cap would split into a dangling
 		// lead byte — back off to the last rune boundary, judged on the first dropped byte:
 		// a continuation there means the cut landed mid-rune and the whole rune goes.
 		cut = maxErrorBodyExcerpt
-		for cut > 0 && !utf8.RuneStart(raw[cut]) {
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
 			cut--
 		}
 	}
-	text := string(raw[:cut])
-	// WHY: redact before the control filter, so a key carrying control characters is still
-	// matchable in the raw text; an empty key would make ReplaceAll insert the marker between
-	// every rune, so it skips redaction entirely.
-	if c.cfg.APIKey != "" {
-		text = strings.ReplaceAll(text, c.cfg.APIKey, "[redacted]")
-	}
-	// WHY: control characters (newlines, NUL, ESC, …) from a hostile body must not drive the
-	// terminal; replacing them 1:1 with a space keeps the text length stable and the words
-	// apart, so the excerpt stays diagnosable.
-	text = strings.Map(func(r rune) rune {
-		if r < 0x20 {
-			return ' '
+	text = text[:cut]
+	// WHY: the whole control set must not drive the terminal — not only the runes below 0x20,
+	// but DEL, the C1 range (the 8-bit CSI, …) and invalid bytes, which are no rune at all;
+	// replacing them 1:1 with a space keeps the text length stable and the words apart, so the
+	// excerpt stays diagnosable.
+	// WHY: invalid bytes map to a space, never to U+FFFD — the replacement rune would put the
+	// sanitizer's own mangling on the screen. A server-sent literal U+FFFD decodes with width 3
+	// and stays: only width-1 RuneErrors are invalid bytes.
+	var out strings.Builder
+	out.Grow(len(text))
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			out.WriteByte(' ')
+		case unicode.IsControl(r):
+			out.WriteByte(' ')
+		default:
+			out.WriteRune(r)
 		}
-		return r
-	}, text)
+		i += size
+	}
+	text = out.String()
 	if truncated {
 		return strings.TrimSpace(text) + "…"
 	}
@@ -192,8 +220,8 @@ func extractAnswer(content string) (session.LLMAnswer, bool) {
 // strict scan reads only this window — a generous margin over the 16 KiB the parser pins
 // demand, and the bound that keeps a pathological body of unmatched braces from making the
 // scan quadratic in the full content. Content beyond the window is not strictly scanned: the
-// lenient scan (linear regexp passes) owns it, so a verdict arbitrarily far in fails visibly
-// instead of the adapter hanging.
+// window bounds the strict path's work, and a verdict arbitrarily far in fails visibly or
+// recovers through the lenient scan (linear regexp passes).
 const maxStrictScanWindow = 64 * 1024
 
 // WHY: every examined candidate costs at most a window scan, so the candidate count is
