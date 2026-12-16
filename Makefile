@@ -6,12 +6,16 @@ LDFLAGS := -X main.version=$(VERSION)
 # The arc42 CLI is pinned: the architecture documents and the architecture test use this version.
 ARC42 ?= npx -y @doctc/arc42@0.38.0
 
-.PHONY: all build vet lint test arc42 arch docs docs-serve check pre-commit hooks clean
+.PHONY: all build run vet lint test arc42 arch docs docs-serve check pre-commit hooks clean
 all: build
 
 build:
 	$(GO) build ./...
 	$(GO) build -ldflags "$(LDFLAGS)" -o $(BIN)/talk-to-learn ./app
+
+# Builds the binary and runs it against a local LLM server (needs OMLX_KEY).
+run: build
+	$(BIN)/talk-to-learn
 
 vet:
 	$(GO) vet ./...

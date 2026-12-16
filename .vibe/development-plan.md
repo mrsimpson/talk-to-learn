@@ -201,6 +201,13 @@ Code tasks follow the milestones M0 to M9 of the Plan section; each milestone be
 - [x] One `doc.go` per package of chapter 5 (28 packages) and `app/main.go`; `scaffold.go` with blank imports in the 12 consumers so that the declared `requires` are imported until real code uses them (delete each import when it is used).
 - [x] Architecture test copied from agentic-office to `tests/architecture` (parallel-test rule dropped, build tags removed, doc comment adapted), with its violation fixture; `make arch` runs `arc42 validate --strict` (pinned 0.38.0) and the test. Verified: `make arch` and `make test` pass; a deliberate import of an adapter from the conversation fails `TestArchitecture`.
 
+**M2 Walking skeleton with fakes — progress (Code phase)**
+- Increment A (openai adapter, judged PASS): OpenAI-compatible LLM client behind `session.LLM` — structured-verdict extraction, bounded response and error excerpts, temperature 0.
+- Increment B (pump+shell, judged PASS): `tui.Pump` as the merged, goroutine-safe input source; `tui.Shell` as the goroutine-free line/event core.
+- Increment C1 (model+wiring, judged PASS): `tui.Model` as the key/event adapter (Enter submits, q/ctrl+c cancel, r/l commands); includes the judge-verified test typo fix.
+- Increment C2 (composition root + smoke): `app/main.go` wires pump → pumpSink → Shell → Model → `tea.NewProgram` (no signal handler; WindowSizeMsg resizes) with a real `session.Session` conductor in a goroutine, the openai client behind a `context.WithTimeout` wrapper, silent-voice and no-op-store stubs and the real clock; the listener marshals events via `program.Send` behind a done guard, and shutdown is ordered (cancel → await conductor → pump.Close → Quit). Flags `-llm-base`, `-llm-model`, `-llm-timeout`; the key comes from `OMLX_KEY` only. `make run` added; the headless smoke suite exercises the same wiring.
+- Debt (hardening cycle 2): extraction-window/candidate bound for the quadratic scan; API-key redaction in error excerpts; rune-safe excerpt + control-byte filter. Surface sink errors from key commands. `PasteMsg` ignored. Viewport/tail + AltScreen decision for long transcripts. Prompt language → M9 language packs. LLM timeout sizing to be revisited with S2 measurements.
+
 ### Known debt (from TDD judges, to be driven by RED cycles)
 - ~~Conversation: a wrong verdict with an EMPTY target enters correcting~~ — PAID in cycle 7 (49fd50f): malformed now includes targets that normalize to "", fallback per ADR 0006.
 - ~~Conversation: the wrong-verdict path with an EMPTY reply emits `speak("")`~~ — PAID in cycle 9 (2d5f39d): the machine never emits a speak effect with empty text ("empty" means exactly ""; whitespace is spoken verbatim, text cleanup belongs to the speech adapter).

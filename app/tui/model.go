@@ -62,6 +62,13 @@ func (m *Model) press(key tea.Key) {
 		m.shell.Backspace()
 		return
 	}
+	// WHY: Enter routes on the Code, not the Text — the terminal reports a bare Key{Code:
+	// KeyEnter} — and before the empty-Text guard, or the submit key would never reach the
+	// shell; an empty line is the shell's own no-op.
+	if key.Code == tea.KeyEnter {
+		m.shell.Submit()
+		return
+	}
 	if key.Text == "" {
 		return
 	}

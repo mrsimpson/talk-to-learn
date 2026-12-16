@@ -32,6 +32,7 @@ func New(cfg Config) *Client {
 // instruction short and forbids everything except the one JSON object the machine reads.
 const systemPrompt = "You are a strict German tutor. Judge the learner's sentence: any grammar, " +
 	"article, word-choice or meaning error makes the verdict \"wrong\". " +
+	"Write the reply and, when the verdict is wrong, the corrected target in German. " +
 	"Respond with exactly one JSON object and nothing else — no prose, no code fences: " +
 	`{"verdict": "correct" or "wrong", "target": "the corrected sentence, empty when correct", ` +
 	`"reply": "your short message to the learner"}`
