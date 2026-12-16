@@ -2,8 +2,8 @@
   "description": "One full turn: the learner speaks, the LLM judges correct, the tutor reply is spoken verbatim, nothing reaches the store.",
   "user": "learner-1",
   "script": {
-    "voice": [
-      {"advance_ms": 1200, "event": {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}}
+    "inputs": [
+      {"advance_ms": 1200, "input": {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}}
     ],
     "speak_ms": 600,
     "llm": [
@@ -23,9 +23,10 @@
       {"kind": "tutor-text", "text": "Sehr gut,  du möchtest ein Brot kaufen. "},
       {"kind": "timing", "stage": "speak", "duration_ms": 600}
     ],
-    "port_calls": ["voice.next", "llm.complete", "voice.speak", "voice.next"],
+    "port_calls": ["input.next", "llm.complete", "voice.speak", "input.next"],
     "spoken": ["Sehr gut,  du möchtest ein Brot kaufen. "],
     "llm_requests": ["Ich möchte ein Brot kaufen"],
-    "store_calls": 0
+    "store_calls": 0,
+    "final_mode": "listening"
   }
 }

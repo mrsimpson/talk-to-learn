@@ -1,0 +1,41 @@
+{
+  "description": "Scenario F2. The learner presses repeat-target while the LLM request is in flight. A command is not a barge-in: the drain takes turn-ends only, the command stays in the source, and the next pull delivers it. It reaches the machine after the answer has been processed (state event, tutor-text, speak). Nothing is dropped.",
+  "user": "learner-1",
+  "script": {
+    "inputs": [
+      {"advance_ms": 1000, "input": {"kind": "turn-end", "text": "Ich bin gehen nach Hause"}}
+    ],
+    "speak_ms": 300,
+    "llm": [
+      {
+        "advance_ms": 700,
+        "arrives_during_call": [
+          {"kind": "command", "command": "repeat-target"}
+        ],
+        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "reply": "Fast."}
+      }
+    ]
+  },
+  "expected": {
+    "events": [
+      {"kind": "transcript", "text": "Ich bin gehen nach Hause"},
+      {"kind": "timing", "stage": "listen", "duration_ms": 1000},
+      {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 700},
+      {"kind": "state", "mode": "correcting"},
+      {"kind": "tutor-text", "text": "Fast."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 300},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 300},
+      {"kind": "state", "mode": "correcting"},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 300}
+    ],
+    "port_calls": ["input.next", "llm.complete", "voice.speak", "voice.speak", "input.next", "voice.speak", "input.next"],
+    "spoken": ["Fast.", "Ich gehe nach Hause.", "Ich gehe nach Hause."],
+    "llm_requests": ["Ich bin gehen nach Hause"],
+    "store_calls": 0,
+    "final_mode": "correcting",
+    "final_expected": "Ich gehe nach Hause."
+  }
+}

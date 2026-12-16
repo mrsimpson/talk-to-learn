@@ -1,0 +1,39 @@
+{
+  "description": "Scenario A. A wrong sentence puts the machine into correcting. The learner then presses repeat-target. The session maps it to conversation.CommandRepeatTarget and steps the machine: a state event (unchanged mode, every step publishes one) comes FIRST, then the tutor-text of the expected sentence, then the speak timing. No transcript event and no listen timing for a command; the LLM is not asked again.",
+  "user": "learner-1",
+  "script": {
+    "inputs": [
+      {"advance_ms": 1000, "input": {"kind": "turn-end", "text": "Ich bin gehen nach Hause"}},
+      {"advance_ms": 2000, "input": {"kind": "command", "command": "repeat-target"}}
+    ],
+    "speak_ms": 400,
+    "llm": [
+      {
+        "advance_ms": 500,
+        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "reply": "Fast richtig."}
+      }
+    ]
+  },
+  "expected": {
+    "events": [
+      {"kind": "transcript", "text": "Ich bin gehen nach Hause"},
+      {"kind": "timing", "stage": "listen", "duration_ms": 1000},
+      {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 500},
+      {"kind": "state", "mode": "correcting"},
+      {"kind": "tutor-text", "text": "Fast richtig."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 400},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 400},
+      {"kind": "state", "mode": "correcting"},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 400}
+    ],
+    "port_calls": ["input.next", "llm.complete", "voice.speak", "voice.speak", "input.next", "voice.speak", "input.next"],
+    "spoken": ["Fast richtig.", "Ich gehe nach Hause.", "Ich gehe nach Hause."],
+    "llm_requests": ["Ich bin gehen nach Hause"],
+    "store_calls": 0,
+    "final_mode": "correcting",
+    "final_expected": "Ich gehe nach Hause."
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "description": "Scenario A2. repeat-target in listening: the machine has no target to repeat and does nothing, but it WAS stepped, so a state event is published (no-ops included; the conductor never diffs states). Nothing is spoken, no transcript, no timing.",
+  "user": "learner-1",
+  "script": {
+    "inputs": [
+      {"advance_ms": 3000, "input": {"kind": "command", "command": "repeat-target"}}
+    ],
+    "speak_ms": 400,
+    "llm": []
+  },
+  "expected": {
+    "events": [
+      {"kind": "state", "mode": "listening"}
+    ],
+    "port_calls": ["input.next", "input.next"],
+    "spoken": [],
+    "llm_requests": [],
+    "store_calls": 0,
+    "final_mode": "listening"
+  }
+}

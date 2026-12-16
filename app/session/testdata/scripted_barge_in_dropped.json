@@ -1,9 +1,9 @@
 {
-  "description": "A second transcript arrives while the LLM request is in flight (machine in awaiting-llm). The conductor drops it with a visible event; the machine never sees it; the first transcript's answer proceeds normally.",
+  "description": "A second transcript arrives while the LLM request is in flight (machine in awaiting-llm). After the answer is in, the conductor takes the pending turn-ends out of the source (DrainTurnEnds) and drops them with a visible event; the machine never sees the transcript and the source never delivers it again (no extra input.next); the first transcript's answer proceeds normally.",
   "user": "learner-1",
   "script": {
-    "voice": [
-      {"advance_ms": 900, "event": {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}}
+    "inputs": [
+      {"advance_ms": 900, "input": {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}}
     ],
     "speak_ms": 500,
     "llm": [
@@ -27,9 +27,10 @@
       {"kind": "tutor-text", "text": "Gern, ein Brot."},
       {"kind": "timing", "stage": "speak", "duration_ms": 500}
     ],
-    "port_calls": ["voice.next", "llm.complete", "voice.speak", "voice.next"],
+    "port_calls": ["input.next", "llm.complete", "voice.speak", "input.next"],
     "spoken": ["Gern, ein Brot."],
     "llm_requests": ["Ich möchte ein Brot kaufen"],
-    "store_calls": 0
+    "store_calls": 0,
+    "final_mode": "listening"
   }
 }

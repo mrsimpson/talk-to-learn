@@ -2,9 +2,9 @@
   "description": "The first LLM call fails. The conductor feeds the machine a malformed answer (empty verdict); the fallback ends the request cycle without a speak effect. A second turn then runs normally, which shows the machine is back in listening and not stuck.",
   "user": "learner-1",
   "script": {
-    "voice": [
-      {"advance_ms": 1000, "event": {"kind": "turn-end", "text": "Ich bin gehen nach Hause"}},
-      {"advance_ms": 1100, "event": {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}}
+    "inputs": [
+      {"advance_ms": 1000, "input": {"kind": "turn-end", "text": "Ich bin gehen nach Hause"}},
+      {"advance_ms": 1100, "input": {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}}
     ],
     "speak_ms": 450,
     "llm": [
@@ -31,9 +31,10 @@
       {"kind": "tutor-text", "text": "Sehr gut."},
       {"kind": "timing", "stage": "speak", "duration_ms": 450}
     ],
-    "port_calls": ["voice.next", "llm.complete", "voice.next", "llm.complete", "voice.speak", "voice.next"],
+    "port_calls": ["input.next", "llm.complete", "input.next", "llm.complete", "voice.speak", "input.next"],
     "spoken": ["Sehr gut."],
     "llm_requests": ["Ich bin gehen nach Hause", "Ich möchte ein Brot kaufen"],
-    "store_calls": 0
+    "store_calls": 0,
+    "final_mode": "listening"
   }
 }
