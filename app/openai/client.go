@@ -38,8 +38,7 @@ const systemPrompt = "You are a strict German tutor. Judge the learner's sentenc
 	"Respond with exactly one JSON object and nothing else — no prose, no code fences: " +
 	`{"verdict": "correct" or "wrong", "target": "the corrected sentence, empty when correct", ` +
 	`"reply": "your short message to the learner"}` +
-	` Inside the JSON strings, escape every double quote as \" (or use single quotes '); ` +
-	"no typographic quotes like „ or \"."
+	` Inside the JSON strings, escape every double quote as \" — never use typographic quotes like „ or ".`
 
 // WHY: a verdict reply is a few hundred bytes of JSON; a body beyond this cap is a runaway or
 // hostile payload, and a guessed answer from a half-read body is worse than a visible failure.
@@ -161,15 +160,37 @@ func extractAnswerStrict(content string) (session.LLMAnswer, bool) {
 		var raw rawAnswer
 		if err := json.Unmarshal([]byte(content[i:end+1]), &raw); err == nil && raw.Verdict != nil {
 			// WHY: an unescaped quote inside a string throws the quote tracking off, and the
-			// object then ends early while the reply lives on — a quote-brace sequence behind
-			// the object is that continuation, and the lenient whole-content scan owns it.
-			if !strings.Contains(content[end+1:], "\"}") {
+			// object then ends early while the reply lives on — a trailing continuation is that
+			// leftover, and the lenient whole-content scan owns it. Trailing content carrying a
+			// new object is no continuation: the first decodable answer must not be flipped.
+			if !looksLikeReplyContinuation(content[end+1:]) {
 				return session.LLMAnswer{Verdict: *raw.Verdict, Target: raw.Target, Reply: raw.Reply}, true
 			}
 		}
 		i++
 	}
 	return session.LLMAnswer{}, false
+}
+
+// WHY: the trailing text is the reply's continuation only when it ends the way the reply's own
+// string would — an unescaped quote closing into a brace — and carries no second object: an
+// escaped quote is prose, and a trailing "{...}" or another "verdict" key is a different answer
+// whose reading must not silently flip the first decodable object's verdict.
+func looksLikeReplyContinuation(trailing string) bool {
+	if strings.Contains(trailing, "{") || strings.Contains(trailing, `"verdict"`) {
+		return false
+	}
+	for i := 0; i < len(trailing); i++ {
+		switch trailing[i] {
+		case '\\':
+			i++ // WHY: the escaped character is neither a quote nor a brace, so it never counts
+		case '"':
+			if strings.HasPrefix(strings.TrimLeft(trailing[i+1:], " \t\n\r"), "}") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // WHY: braces and quotes inside JSON strings must not count toward the depth — a naive count
@@ -207,12 +228,19 @@ func extractAnswerLenient(content string) (session.LLMAnswer, bool) {
 	if match == nil {
 		return session.LLMAnswer{}, false
 	}
-	return session.LLMAnswer{Verdict: match[1], Target: lenientTarget(content), Reply: lenientReply(content)}, true
+	reply, ok := lenientReply(content)
+	if !ok {
+		return session.LLMAnswer{}, false
+	}
+	return session.LLMAnswer{Verdict: match[1], Target: lenientTarget(content), Reply: reply}, true
 }
 
-// WHY: the target ends where the reply key begins — the quote-comma-quote before "reply" —
-// because stray quotes inside the target must not end it. Without a reply key, the target's own
-// closing quote ends it at the object end.
+// WHY: the target ends where the reply key begins — the whitespace-tolerant quote-comma-quote
+// sequence before "reply" — because stray quotes inside the target must not end it and a compact
+// or spaced payload has exactly one reading. Without a reply key, the target's own closing quote
+// ends it at the object end.
+var targetReplyBoundary = regexp.MustCompile(`"\s*,\s*"reply"`)
+
 func lenientTarget(content string) string {
 	key := strings.Index(content, `"target"`)
 	if key < 0 {
@@ -224,32 +252,39 @@ func lenientTarget(content string) string {
 		return ""
 	}
 	value = value[open+1:]
-	end := strings.Index(value, `", "reply"`)
-	if end < 0 && !strings.Contains(content, `"reply"`) {
-		end = strings.LastIndexByte(value, '"')
+	if boundary := targetReplyBoundary.FindStringIndex(value); boundary != nil {
+		return value[:boundary[0]]
 	}
-	if end < 0 {
+	if strings.Contains(content, `"reply"`) {
 		return ""
 	}
-	return value[:end]
+	endQuote := strings.LastIndexByte(value, '"')
+	if endQuote < 0 {
+		return ""
+	}
+	return value[:endQuote]
 }
 
-// WHY: the reply is the object's last string, so it runs to the LAST quote-brace sequence of
-// the content — the first one would cut it short at a stray quote inside the reply.
-func lenientReply(content string) string {
+// WHY: the reply is the object's last string, so it runs to the LAST whitespace-tolerant
+// quote-brace of the content — the first one would cut it short at a stray quote inside the
+// reply. A reply key whose string never closes is a truncation, not an answer: the session must
+// fall back on a visible failure instead of a half-recovered success.
+var replyClosePattern = regexp.MustCompile(`"\s*}`)
+
+func lenientReply(content string) (string, bool) {
 	key := strings.Index(content, `"reply"`)
 	if key < 0 {
-		return ""
+		return "", true
 	}
 	value := content[key+len(`"reply"`):]
 	open := strings.IndexByte(value, '"')
 	if open < 0 {
-		return ""
+		return "", false
 	}
 	value = value[open+1:]
-	end := strings.LastIndex(value, "\"}")
-	if end < 0 {
-		return ""
+	closes := replyClosePattern.FindAllStringIndex(value, -1)
+	if len(closes) == 0 {
+		return "", false
 	}
-	return value[:end]
+	return value[:closes[len(closes)-1][0]], true
 }
