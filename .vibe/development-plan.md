@@ -200,6 +200,14 @@ Code tasks follow the milestones M0 to M9 of the Plan section; each milestone be
 - [x] One `doc.go` per package of chapter 5 (28 packages) and `app/main.go`; `scaffold.go` with blank imports in the 12 consumers so that the declared `requires` are imported until real code uses them (delete each import when it is used).
 - [x] Architecture test copied from agentic-office to `tests/architecture` (parallel-test rule dropped, build tags removed, doc comment adapted), with its violation fixture; `make arch` runs `arc42 validate --strict` (pinned 0.38.0) and the test. Verified: `make arch` and `make test` pass; a deliberate import of an adapter from the conversation fails `TestArchitecture`.
 
+### Known debt (from TDD judges, to be driven by RED cycles)
+- Conversation: a wrong verdict with an EMPTY target enters correcting (broken loop, nothing to compare against) — the malformed-answer cycle must guard `Target != ""` (ADR 0006 fallback: speak the reply, no verdict, no capability update).
+- Conversation: `Input.Answer` has no `omitempty`/`omitzero`; decide before any encoder (event stream, conductor) serializes inputs.
+- Conversation: decide whether an attempt counter belongs in `State` (bounded retries) in its own RED; the byte-equal defaults vectors would need the update in that commit.
+- Conversation: after the repeat-check passes, an effect to record judged evidence (adaptation loop) is not yet specified; the pinned `[speak(reply), speak(target)]` vector must then change in its own RED.
+- Learner: `Derive`'s collection copying is untested (aliasing in either direction); wrong evidence without an error pattern is silently dropped; known words stay known after errors; re-applied evidence accumulates (by design); the A1/6-word default has no product record yet (evidence file or design note when the level table arrives).
+- Spikes (user input pending): omlx API key for the local LLM; S1 needs German error sentences (record or synthesize); S2 latency measurement on this machine.
+
 - [x] Pre-commit (user request 2026-12-16): versioned `.githooks/pre-commit` runs `make pre-commit` = `lint` (gofmt check, `go vet`, golangci-lint if installed) + `docs` (arc42 validate --strict, pinned 0.38.0) + `test` (includes the architecture test); `make hooks` sets `core.hooksPath` to `.githooks` (done in this clone; each clone runs it once). Verified: an unformatted file and an unresolved arc42 reference both block the commit. Note: the hook checks the working tree; the arc42 path check resolves only git-tracked files, so new files must be staged; `.githooks` is listed in `.arc42ignore`.
 
 **M1 Spikes** (next; order and prerequisites agreed 2026-12-15 as proposal: S2 first, because the 3 s latency target is the biggest risk)
