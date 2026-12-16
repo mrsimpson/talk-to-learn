@@ -1,0 +1,32 @@
+{
+  "description": "Default of the machine in the mode 'correcting': an input it does not handle there never corrupts the state. Every case starts in 'correcting' with a non-empty 'expected' (the target the learner must repeat); the state stays byte-equal, including 'expected', and there are no effects. 'effects' is the empty list [], not absent. A transcript in this mode is deliberately not listed: the check of the repetition is its own behavior.",
+  "cases": [
+    {
+      "name": "timer while correcting keeps the target",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "timer" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": []
+      }
+    },
+    {
+      "name": "command while correcting keeps the target",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "command" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": []
+      }
+    },
+    {
+      "name": "unknown input kind while correcting keeps the target",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "no-such-kind" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": []
+      }
+    }
+  ]
+}
