@@ -36,14 +36,16 @@ const (
 const ReasonBargeIn = "barge-in"
 
 // Event is one entry of the session's event stream. It is plain data; its JSON encoding is the
-// language-neutral contract: kind, text, mode, stage, duration_ms, reason. Fields that do not
-// apply to a kind are omitted.
+// language-neutral contract: kind, text, mode, stage, duration_ms, reason. Text, mode, stage and
+// reason are omitted when empty. duration_ms is never omitted: a timing event always carries it,
+// even for 0 (a stage under a millisecond), so a client never has to read "missing" as "zero".
+// Events of other kinds carry "duration_ms":0, which clients ignore.
 type Event struct {
 	Kind       EventKind `json:"kind"`
 	Text       string    `json:"text,omitempty"`
 	Mode       string    `json:"mode,omitempty"`
 	Stage      Stage     `json:"stage,omitempty"`
-	DurationMS int64     `json:"duration_ms,omitempty"`
+	DurationMS int64     `json:"duration_ms"`
 	Reason     string    `json:"reason,omitempty"`
 }
 
