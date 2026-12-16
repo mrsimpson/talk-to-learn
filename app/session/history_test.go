@@ -120,10 +120,12 @@ func TestConductorFeedsHistoryToTheLLM(t *testing.T) {
 }
 
 // WHY: the correction loop speaks the reply and then the target — the tutor's log entry is ONE
-// assistant message with the two texts joined by a space, and the learner's repeat is stepped,
-// so it enters the log as a user message even though the machine decides it without any LLM
-// request. The repeat is pinned verbatim (punctuation included): the log carries the raw
-// transcript, never the normalized one.
+// assistant message with the two texts joined by a space, and the learner's repeat is stepped, so
+// it enters the log as a user message. The match that ends the loop stays a machine decision, but
+// it no longer ends the conversation in silence: the repeat flows back as a fresh turn, so its
+// request carries the pre-append snapshot and the reaction enters the log as an assistant message
+// before the next turn's request. The repeat is pinned verbatim (punctuation included): the log
+// carries the raw transcript, never the normalized one.
 func TestHistoryRecordsCorrectionLoopSpeech(t *testing.T) {
 	s, llm, _ := newHistorySession(t,
 		[]session.Input{
@@ -133,23 +135,39 @@ func TestHistoryRecordsCorrectionLoopSpeech(t *testing.T) {
 		},
 		[]fakeLLMStep{
 			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "wrong", Target: "Ich möchte ein Brot kaufen.", Reply: "Fast richtig."}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: "Sehr gut! Genau so."}},
 			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: ""}},
 		})
 	runToCompletion(t, s)
 
-	if len(llm.requests) != 2 {
-		t.Fatalf("LLM requests = %d, want 2: the repeat check is decided by the machine, never by the LLM", len(llm.requests))
+	if len(llm.requests) != 3 {
+		t.Fatalf("LLM requests = %d, want 3: the match-triggered request continues the conversation, while the match itself is never decided by the LLM", len(llm.requests))
 	}
-	want := []session.Message{
+	if got := llm.requests[1].Transcript; got != "Ich möchte ein Brot kaufen." {
+		t.Errorf("match-triggered request transcript = %q, want the repeat verbatim", got)
+	}
+	// WHY: the snapshot precedes the repeat — the current utterance travels in the transcript,
+	// never duplicated into the history.
+	wantSnapshot := []session.Message{
+		{Role: session.RoleUser, Content: "Ich möchte ein Brot kaufen"},
+		{Role: session.RoleAssistant, Content: "Fast richtig. Ich möchte ein Brot kaufen."},
+	}
+	if !reflect.DeepEqual(llm.requests[1].History, wantSnapshot) {
+		t.Errorf("match-triggered request history:\n got  %+v\n want %+v", llm.requests[1].History, wantSnapshot)
+	}
+	if got := llm.requests[2].Transcript; got != "Ich möchte einen Kaffee bestellen." {
+		t.Errorf("next turn transcript = %q, want %q", got, "Ich möchte einen Kaffee bestellen.")
+	}
+	// WHY: the reaction's assistant message is in the next turn's history — the loop's last
+	// exchange is remembered like every other one.
+	wantNext := []session.Message{
 		{Role: session.RoleUser, Content: "Ich möchte ein Brot kaufen"},
 		{Role: session.RoleAssistant, Content: "Fast richtig. Ich möchte ein Brot kaufen."},
 		{Role: session.RoleUser, Content: "Ich möchte ein Brot kaufen."},
+		{Role: session.RoleAssistant, Content: "Sehr gut! Genau so."},
 	}
-	if !reflect.DeepEqual(llm.requests[1].History, want) {
-		t.Errorf("second request history:\n got  %+v\n want %+v", llm.requests[1].History, want)
-	}
-	if got := llm.requests[1].Transcript; got != "Ich möchte einen Kaffee bestellen." {
-		t.Errorf("second request transcript = %q, want %q", got, "Ich möchte einen Kaffee bestellen.")
+	if !reflect.DeepEqual(llm.requests[2].History, wantNext) {
+		t.Errorf("next turn history:\n got  %+v\n want %+v", llm.requests[2].History, wantNext)
 	}
 }
 

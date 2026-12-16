@@ -482,11 +482,15 @@ func TestScriptedSessionRepeatTargetStepsTheMachineAndSpeaksTheTarget(t *testing
 	got := runScripted(t, v)
 	assertOutcome(t, v, got)
 
-	if n := countKind(got.events, "transcript"); n != 1 {
-		t.Errorf("transcript events = %d, want 1: a command is not a transcript", n)
+	// WHY: the command is neither a transcript nor a request — the two transcripts are the wrong
+	// sentence and the matching repeat, the two requests are the wrong verdict and the repeat's
+	// reaction: the repeat check itself stays a machine decision, its effect only continues the
+	// conversation.
+	if n := countKind(got.events, "transcript"); n != 2 {
+		t.Errorf("transcript events = %d, want 2: the wrong sentence and the matching repeat, none for the command", n)
 	}
-	if len(got.llm.requests) != 1 {
-		t.Errorf("LLM requests = %q: a command must not start a request", got.llm.requests)
+	if want := []string{"Ich bin gehen nach Hause", "Ich gehe nach Hause."}; !reflect.DeepEqual(got.llm.requests, want) {
+		t.Errorf("LLM requests = %q, want %q: a command must not start a request, the matching repeat does", got.llm.requests, want)
 	}
 }
 

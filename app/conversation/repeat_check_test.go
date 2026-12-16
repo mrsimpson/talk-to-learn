@@ -32,6 +32,13 @@ func loadCorrectingCases(t *testing.T, file string) defaultsVector {
 	return v
 }
 
+// WHY: a matching repetition still ends the correcting loop deterministically — the exit stays a
+// rule inside the machine, the LLM never decides it — but it must not end the conversation in
+// silence (the user's live run 2: after a correct repeat the tutor went quiet and the learner
+// waited). The repeat flows back as a fresh turn: awaiting-llm plus a request-llm effect carrying
+// the repeat verbatim, so the conductor logs it, requests the tutor's reaction and speaks it.
+// Accepted risk: at temperature 0 the LLM could judge the verified repeat wrong and correcting
+// re-enters with a new target — a wrong verdict like any other, never an LLM-decided exit.
 func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 	v := loadCorrectingCases(t, "testdata/repeat_matches_expected_ends_loop.json")
 
@@ -40,11 +47,13 @@ func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 			if c.Input.Kind != KindTranscript {
 				t.Fatalf("vector input kind = %q, want %q", c.Input.Kind, KindTranscript)
 			}
-			if c.Expected.State != New() {
-				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, New())
+			wantState := State{Mode: ModeAwaitingLLM}
+			if !reflect.DeepEqual(c.Expected.State, wantState) {
+				t.Fatalf("vector expected state = %+v, want %+v: the loop is over and the target cleared, the conversation continues", c.Expected.State, wantState)
 			}
-			if c.Expected.Effects == nil || len(c.Expected.Effects) != 0 {
-				t.Fatalf("vector expected effects = %#v, want the empty list", c.Expected.Effects)
+			wantEffects := []Effect{{Kind: EffectRequestLLM, Transcript: c.Input.Text}}
+			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
+				t.Fatalf("vector expected effects = %+v, want %+v: the repeat flows back as a fresh turn with its verbatim transcript", c.Expected.Effects, wantEffects)
 			}
 			start := c.Start
 
