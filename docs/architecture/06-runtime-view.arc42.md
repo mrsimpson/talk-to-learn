@@ -41,8 +41,10 @@ never decides whether the learner has met it.
    enters its verification mode and asks the session to speak.
 2. The learner's next sentence arrives as an input. The conversation compares it with the expected
    result by rules, without the LLM.
-3. The outcome becomes effects: show the difference and ask again, or leave the mode and record the
-   evidence in the learner model.
+3. The outcome becomes effects: a mismatch speaks the target again and keeps the mode; a match ends
+   the loop deterministically — the exit is never an LLM decision — and continues the conversation
+   as a fresh turn, so the tutor can react and advance the situation. Recording judged evidence
+   belongs to the adaptation loop.
 4. Commands from the user interface to manage the loop enter through the session, which routes them
    to the voice or the conversation.
 
