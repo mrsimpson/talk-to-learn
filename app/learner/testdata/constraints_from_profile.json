@@ -1,0 +1,35 @@
+{
+  "description": "Constraints derived from a profile. Each case applies its evidence to a new profile and derives constraints. A learner without a measured level starts at A1 with the A1 difficulty target.",
+  "cases": [
+    {
+      "name": "fresh learner gets the A1 default",
+      "evidence": [],
+      "expected": {
+        "level": "A1",
+        "known_vocabulary": [],
+        "error_patterns": {},
+        "max_sentence_words": 6
+      }
+    },
+    {
+      "name": "learner with evidence carries vocabulary and error patterns at a level-consistent target",
+      "evidence": [
+        { "word": "gato", "correct": true },
+        { "word": "perro", "correct": false, "error_pattern": "gender-agreement" },
+        { "word": "casa", "correct": true },
+        { "word": "libro", "correct": false, "error_pattern": "gender-agreement" },
+        { "word": "gato", "correct": true },
+        { "word": "hablo", "correct": false, "error_pattern": "verb-conjugation" }
+      ],
+      "expected": {
+        "level": "A1",
+        "known_vocabulary": ["casa", "gato"],
+        "error_patterns": {
+          "gender-agreement": 2,
+          "verb-conjugation": 1
+        },
+        "max_sentence_words": 6
+      }
+    }
+  ]
+}
