@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
@@ -96,7 +97,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	// never reach the screen: only a bounded excerpt of the body survives.
 	if resp.StatusCode != http.StatusOK {
 		return session.LLMAnswer{}, fmt.Errorf("openai: chat completions returned status %d: %s",
-			resp.StatusCode, errorBodyExcerpt(resp.Body))
+			resp.StatusCode, c.errorBodyExcerpt(resp.Body))
 	}
 
 	// WHY: reading one byte past the cap tells "exactly at the cap" apart from "over" without
@@ -129,13 +130,43 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 }
 
 // WHY: the excerpt is best-effort — a body that dies mid-read still leaves whatever arrived,
-// which diagnoses better than an error about the error body.
-func errorBodyExcerpt(body io.Reader) string {
+// which diagnoses better than an error about the error body. It is also the only path the
+// untrusted body takes onto the screen, so it sanitizes there: a gateway echoing the
+// Authorization header must not put the API key into the TUI, the byte cut must land on a
+// rune boundary, and control bytes must not reach the terminal.
+func (c *Client) errorBodyExcerpt(body io.Reader) string {
 	raw, _ := io.ReadAll(io.LimitReader(body, maxErrorBodyExcerpt+1))
-	if len(raw) > maxErrorBodyExcerpt {
-		return strings.TrimSpace(string(raw[:maxErrorBodyExcerpt])) + "…"
+	truncated := len(raw) > maxErrorBodyExcerpt
+	cut := len(raw)
+	if truncated {
+		// WHY: the cut is a byte cut, so a rune straddling the cap would split into a dangling
+		// lead byte — back off to the last rune boundary, judged on the first dropped byte:
+		// a continuation there means the cut landed mid-rune and the whole rune goes.
+		cut = maxErrorBodyExcerpt
+		for cut > 0 && !utf8.RuneStart(raw[cut]) {
+			cut--
+		}
 	}
-	return strings.TrimSpace(string(raw))
+	text := string(raw[:cut])
+	// WHY: redact before the control filter, so a key carrying control characters is still
+	// matchable in the raw text; an empty key would make ReplaceAll insert the marker between
+	// every rune, so it skips redaction entirely.
+	if c.cfg.APIKey != "" {
+		text = strings.ReplaceAll(text, c.cfg.APIKey, "[redacted]")
+	}
+	// WHY: control characters (newlines, NUL, ESC, …) from a hostile body must not drive the
+	// terminal; replacing them 1:1 with a space keeps the text length stable and the words
+	// apart, so the excerpt stays diagnosable.
+	text = strings.Map(func(r rune) rune {
+		if r < 0x20 {
+			return ' '
+		}
+		return r
+	}, text)
+	if truncated {
+		return strings.TrimSpace(text) + "…"
+	}
+	return strings.TrimSpace(text)
 }
 
 // WHY: the verdict key must be present — an object without it is not an answer, and the adapter
@@ -157,14 +188,37 @@ func extractAnswer(content string) (session.LLMAnswer, bool) {
 	return extractAnswerLenient(content)
 }
 
+// WHY: a verdict JSON is a few hundred bytes and a realistic prose prefix is short, so the
+// strict scan reads only this window — a generous margin over the 16 KiB the parser pins
+// demand, and the bound that keeps a pathological body of unmatched braces from making the
+// scan quadratic in the full content. Content beyond the window is not strictly scanned: the
+// lenient scan (linear regexp passes) owns it, so a verdict arbitrarily far in fails visibly
+// instead of the adapter hanging.
+const maxStrictScanWindow = 64 * 1024
+
+// WHY: every examined candidate costs at most a window scan, so the candidate count is
+// bounded too — a body of nothing but unmatched braces or declined objects stops the strict
+// scan after this many attempts instead of once per brace. Worst-case work stays at
+// window × candidates (a few MiB), which keeps the strict path in milliseconds.
+const maxStrictCandidates = 64
+
 func extractAnswerStrict(content string) (session.LLMAnswer, bool) {
-	for i := 0; i < len(content); {
-		offset := strings.IndexByte(content[i:], '{')
+	window := content
+	if len(window) > maxStrictScanWindow {
+		window = window[:maxStrictScanWindow]
+	}
+	candidates := 0
+	for i := 0; i < len(window); {
+		if candidates >= maxStrictCandidates {
+			return session.LLMAnswer{}, false
+		}
+		candidates++
+		offset := strings.IndexByte(window[i:], '{')
 		if offset < 0 {
 			return session.LLMAnswer{}, false
 		}
 		i += offset
-		end, ok := balancedObject(content, i)
+		end, ok := balancedObject(window, i)
 		if !ok {
 			// WHY: a chatty model can leak an unterminated brace before the real JSON; that
 			// brace can never close, so skip it and keep scanning for a later, balanced one.
@@ -177,6 +231,8 @@ func extractAnswerStrict(content string) (session.LLMAnswer, bool) {
 			// object then ends early while the reply lives on — a trailing continuation is that
 			// leftover, and the lenient whole-content scan owns it. Trailing content carrying a
 			// new object is no continuation: the first decodable answer must not be flipped.
+			// WHY: the trailing check reads the full content, not just the window — a second
+			// object behind the window edge must still decline the continuation reading.
 			if !looksLikeReplyContinuation(content[end+1:]) {
 				return session.LLMAnswer{Verdict: *raw.Verdict, Target: raw.Target, Reply: raw.Reply}, true
 			}
