@@ -203,7 +203,14 @@ Code tasks follow the milestones M0 to M9 of the Plan section; each milestone be
 ### Known debt (from TDD judges, to be driven by RED cycles)
 - ~~Conversation: a wrong verdict with an EMPTY target enters correcting~~ — PAID in cycle 7 (49fd50f): malformed now includes targets that normalize to "", fallback per ADR 0006.
 - Conversation: the correcting branch assumes `normalize(Expected) != ""`, which only holds for states reached through `Step`. If states are ever rehydrated from storage (event stream, ADR 0005), the rehydration must guard the assumption.
-- Conversation: an llm-answer with verdict "correct" is not yet handled (the machine stays in awaiting-llm); the verdict-correct cycle owns it.
+- ~~Conversation: an llm-answer with verdict "correct" is not yet handled (the machine stays in awaiting-llm)~~ — PAID in cycle 8 (056671c): correct ends the request cycle (reply spoken verbatim, target ignored, empty reply ends it silently); the fallback shares the endRequestCycle helper. When an evidence effect is added, include a correct-vs-malformed contrast case (today both are observably identical).
+- Conversation: the wrong-verdict path with an EMPTY reply emits `speak("")` (it does not use endRequestCycle). The machine should never emit a speak effect with empty text — a RED cycle removes it before the conductor fakes voice output.
+- Session conductor decisions to pin in its first RED cycles (from the cycle-8 judge, agreed 2026-12-16):
+  - An LLM failure or timeout is fed to the machine as a malformed llm-answer (empty verdict), so the fallback ends the request cycle; no new Input kind for the MVP.
+  - Barge-in (a transcript while awaiting-llm): the M2 conductor drops it and emits an event so it stays visible; full interruption semantics come with the real voice (M3+, ADR 0003 cancellation).
+  - The effect executor switches exhaustively on Effect.Kind with a defined reaction to unknown kinds; effect order is the order Step returned them.
+  - Event delivery between session and UI must respect design.md ("no engine types, channels or callbacks in a port contract"): decide the mechanism in the session cycle (an if-ui interface with plain-data methods is the established port pattern; a func field or channel in the contract is not).
+  - The event stream serializes Inputs: the Input.Answer omitempty/omitzero decision (debt above) must be made in the same cycle.
 - Conversation: `Input.Answer` has no `omitempty`/`omitzero`; decide before any encoder (event stream, conductor) serializes inputs.
 - Conversation: decide whether an attempt counter belongs in `State` (bounded retries) in its own RED; the byte-equal defaults vectors would need the update in that commit.
 - Conversation: after the repeat-check passes, an effect to record judged evidence (adaptation loop) is not yet specified; the pinned `[speak(reply), speak(target)]` vector must then change in its own RED.
