@@ -15,7 +15,9 @@ import (
 )
 
 // WHY: the fake answers with a fixed transcript or a fixed error and records what it received —
-// the contract's whole surface is data in and data out.
+// the contract's whole surface is data in and data out. Empty audio is rejected before the
+// script is consulted: the M3.1 judge found the real adapter panicking on nil, so the contract
+// carries the rule and every implementation answers it visibly.
 type fakeSTT struct {
 	result voice.Transcript
 	err    error
@@ -26,6 +28,9 @@ type fakeSTT struct {
 func (f *fakeSTT) Transcribe(_ context.Context, samples []float32) (voice.Transcript, error) {
 	f.calls++
 	f.last = samples
+	if len(samples) == 0 {
+		return voice.Transcript{}, errors.New("empty audio")
+	}
 	return f.result, f.err
 }
 
@@ -53,12 +58,28 @@ func TestSTTContractErrorsTravel(t *testing.T) {
 	boom := errors.New("model failed")
 	var stt voice.STT = &fakeSTT{err: boom}
 
-	got, err := stt.Transcribe(context.Background(), nil)
+	got, err := stt.Transcribe(context.Background(), []float32{0})
 	if !errors.Is(err, boom) {
 		t.Errorf("Transcribe error = %v, want the implementation's error: a failed transcription must be visible, never an empty success", err)
 	}
 	if got.Text != "" || len(got.Words) != 0 {
 		t.Errorf("Transcribe = %+v, want the zero transcript beside the error", got)
+	}
+}
+
+// WHY: empty audio is a caller bug — a VAD flush with no speech reaches a pump — and the M3.1
+// judge found the whisper adapter crashing on it inside the binding; the contract answers it
+// visibly with an error beside a zero transcript, so a pump logs and moves on.
+func TestSTTContractEmptyInputIsRejected(t *testing.T) {
+	var stt voice.STT = &fakeSTT{result: voice.Transcript{Text: "must not appear"}}
+	for name, in := range map[string][]float32{"nil": nil, "empty": {}} {
+		got, err := stt.Transcribe(context.Background(), in)
+		if err == nil {
+			t.Errorf("Transcribe(%s) = %+v, nil: want a visible rejection of empty audio", name, got)
+		}
+		if got.Text != "" || len(got.Words) != 0 {
+			t.Errorf("Transcribe(%s) = %+v, want the zero transcript beside the error", name, got)
+		}
 	}
 }
 
