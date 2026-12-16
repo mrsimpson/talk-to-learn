@@ -59,7 +59,7 @@ build: whisper
 run: build
 	$(BIN)/talk-to-learn
 
-vet:
+vet: whisper
 	$(GO) vet ./...
 
 # Formatting and static checks. golangci-lint runs too if it is installed.
@@ -75,7 +75,7 @@ arc42:
 
 # Architecture: the documents are valid, and the code follows the building blocks and interfaces of
 # docs/architecture/ (see .vibe/docs/design.md).
-arch: arc42
+arch: arc42 whisper
 	$(GO) test -count=1 ./tests/architecture/...
 
 test: whisper
