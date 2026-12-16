@@ -153,6 +153,20 @@ func (c *Client) errorBodyExcerpt(body io.Reader) string {
 	// it skips redaction entirely.
 	if c.cfg.APIKey != "" {
 		text = strings.ReplaceAll(text, c.cfg.APIKey, "[redacted]")
+		// WHY: an unmatched key occurrence always runs to the buffer's end — the bytes after it
+		// were never read — so when the read FILLED the window, a straddling key can sit at the
+		// text's tail as a proper prefix. Redacting an earlier whole copy shrinks the text and
+		// drags that fragment below the cut, where it would survive: strip the longest trailing
+		// proper prefix of the key first. A key shorter than two bytes has no proper prefix, and
+		// a body that ended inside the window leaves the text untouched.
+		if len(raw) == int(readCap) {
+			for k := len(c.cfg.APIKey) - 1; k >= 1; k-- {
+				if strings.HasSuffix(text, c.cfg.APIKey[:k]) {
+					text = text[:len(text)-k]
+					break
+				}
+			}
+		}
 	}
 	// WHY: redaction can expand the buffer — a short key turns every occurrence into the
 	// ten-byte marker — so the cut below restores the cap after it: the excerpt never exceeds
