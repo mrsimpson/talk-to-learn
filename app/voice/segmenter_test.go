@@ -357,6 +357,61 @@ func TestSegmenterFlushHandsTheOpenSentence(t *testing.T) {
 	}
 }
 
+// WHY: the M3.4b judge's P2 — the Flush order (open sentence, then marker) was unpinned:
+// swapping the two blocks kept the package green, though the WHY claimed the order. The
+// combination is reachable: a pause cuts the sentence and arms the turn, then the speaker
+// resumes — Flush must hand the sentence first and the marker behind it.
+func TestSegmenterFlushHandsTheSentenceBeforeTheMarker(t *testing.T) {
+	f := &fakeVAD{}
+	seg := voice.NewSegmenter(f, segmenterTestConfig())
+	at := time.Duration(0)
+
+	// WHY: speech, the cutting silence (sentence emitted, turn armed), then resumed speech —
+	// the open sentence at flush time.
+	if got := pushProbs(t, f, seg, &at, append(speech(10), silence(16)...)...); len(got) != 1 || got[0].TurnEnd {
+		t.Fatalf("push = %+v, want the sentence", got)
+	}
+	pushProbs(t, f, seg, &at, speech(10)...)
+
+	got := seg.Flush(at)
+	if len(got) != 2 {
+		t.Fatalf("Flush = %+v, want the open sentence and the marker", got)
+	}
+	sentence, marker := got[0], got[1]
+	if sentence.TurnEnd || sentence.Speech != 10*windowDur {
+		t.Errorf("first = %+v, want the open sentence with %v of speech", sentence, 10*windowDur)
+	}
+	if !marker.TurnEnd || len(marker.Samples) != 0 || marker.EndedAt != at {
+		t.Errorf("second = %+v, want the marker behind it, ended at the flush time %v", marker, at)
+	}
+}
+
+// WHY: the M3.4b judge's P3 — with the failure the LAST window of its batch, "drop only the
+// failed window" passes the error test: the two decisions differ only when windows follow
+// the failure. Drop-the-whole-backlog is the documented decision; this pins it — after the
+// error, only the next Push's windows are processed, and the batch's tail is gone.
+func TestSegmenterDropsTheWholeBacklogOnAMidBatchError(t *testing.T) {
+	f := &fakeVAD{
+		script: []float32{0.9, 0.9, 0.9, 0.1},
+		errs:   []error{nil, nil, errors.New("vad failed")},
+	}
+	seg := voice.NewSegmenter(f, segmenterTestConfig())
+
+	// WHY: window 3 fails after two voiced windows; window 4 is in the batch after it.
+	samples := make([]float32, 4*voice.VADWindowSamples)
+	if _, err := seg.Push(samples, 4*windowDur); !errors.Is(err, f.errs[2]) {
+		t.Fatalf("Push error = %v, want the failure on window 3", err)
+	}
+	// WHY: the next Push carries one silence window — the drop-whole-backlog decision
+	// processes exactly it; drop-only-the-failed would also re-feed window 4.
+	if _, err := seg.Push(make([]float32, voice.VADWindowSamples), 5*windowDur); err != nil {
+		t.Fatalf("second Push = %v", err)
+	}
+	if f.i != 4 {
+		t.Errorf("VAD calls = %d, want 4: the windows after the failed one are dropped with the backlog, not re-fed", f.i)
+	}
+}
+
 // WHY: the M3.4a judge's P3 — a stream ending between a cut sentence and its TurnSilence ended
 // without the marker, so the conductor never learned the turn was over. Stream end is turn end:
 // Flush hands the armed marker, behind any open sentence.
