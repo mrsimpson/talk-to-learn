@@ -19,13 +19,18 @@ type Clock interface {
 // WHY: what the voice block hands its consumer — a sentence transcribed, or the turn ended.
 // The events carry the stream's own clock (durations from the stream start), so they stay plain
 // data; the adapter to the conductor's input source maps them, and which text ends a turn is
-// the session's decision, not the voice block's.
+// the session's decision, not the voice block's. SpeechStart and SamplesStart anchor a
+// transcript: word times are relative to the sentence's Samples (pre-roll included), so the
+// adapter maps them to the stream through SamplesStart — the buffer's start, not a derivation
+// from EndedAt, which a dropped backlog would skew.
 type Event struct {
-	Kind       EventKind
-	Transcript Transcript
-	SpeechEnd  time.Duration
-	EndedAt    time.Duration
-	Took       time.Duration
+	Kind         EventKind
+	Transcript   Transcript
+	SpeechStart  time.Duration
+	SamplesStart time.Duration
+	SpeechEnd    time.Duration
+	EndedAt      time.Duration
+	Took         time.Duration
 }
 
 type EventKind string
@@ -132,10 +137,12 @@ func (p *Pipeline) enqueue(ctx context.Context, seg Segment) {
 		return
 	}
 	p.pending = append(p.pending, Event{
-		Kind:       EventTranscript,
-		Transcript: tr,
-		SpeechEnd:  seg.SpeechEnd,
-		EndedAt:    seg.EndedAt,
-		Took:       took,
+		Kind:         EventTranscript,
+		Transcript:   tr,
+		SpeechStart:  seg.SpeechStart,
+		SamplesStart: seg.SamplesStart,
+		SpeechEnd:    seg.SpeechEnd,
+		EndedAt:      seg.EndedAt,
+		Took:         took,
 	})
 }

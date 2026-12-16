@@ -11,15 +11,18 @@ const SampleRate = 16000
 // WHY: one result of the endpointing rules — a sentence, or the marker that a turn has ended.
 // A sentence carries its audio (pre-roll, speech and the silence up to the cut) and the
 // stream's own clock as durations from the stream start, so the events stay plain data for
-// the conductor and the UI; a turn-end marker carries no audio — its SpeechEnd is the last
-// voiced window and EndedAt the window where the turn silence ran out.
+// the conductor and the UI; SamplesStart anchors Samples[0] — the buffer starts before the
+// first voiced window (the pre-roll), so word times relative to Samples map to the stream
+// through it; a turn-end marker carries no audio — its SpeechEnd is the last voiced window
+// and EndedAt the window where the turn silence ran out.
 type Segment struct {
-	Samples     []float32
-	SpeechStart time.Duration
-	SpeechEnd   time.Duration
-	EndedAt     time.Duration
-	Speech      time.Duration
-	TurnEnd     bool
+	Samples      []float32
+	SamplesStart time.Duration
+	SpeechStart  time.Duration
+	SpeechEnd    time.Duration
+	EndedAt      time.Duration
+	Speech       time.Duration
+	TurnEnd      bool
 }
 
 // WHY: the endpointing knobs. The two thresholds carry the Silero rule — a window between
@@ -44,6 +47,7 @@ type Segmenter struct {
 	carry      []float32
 	pre        []float32
 	buf        []float32
+	bufStart   time.Duration
 	speaking   bool
 	silent     time.Duration
 	speech     time.Duration
@@ -119,6 +123,10 @@ func (s *Segmenter) window(w []float32, p float32, end time.Duration) (Segment, 
 		}
 		s.speaking, s.silent, s.speech = true, 0, windowDur
 		s.start, s.lastVoiced = end-windowDur, end
+		// WHY: the buffer starts before the first voiced window — the pre-roll — and the
+		// anchor travels with the segment, so word times relative to Samples map to the
+		// stream without deriving from EndedAt, which a dropped backlog would skew.
+		s.bufStart = s.start - time.Duration(len(s.pre))*time.Second/SampleRate
 		s.buf = append(append([]float32(nil), s.pre...), w...)
 		s.pre = s.pre[:0]
 		return Segment{}, false
@@ -137,15 +145,16 @@ func (s *Segmenter) window(w []float32, p float32, end time.Duration) (Segment, 
 		return Segment{}, false
 	}
 	seg := Segment{
-		Samples:     s.buf,
-		SpeechStart: s.start,
-		SpeechEnd:   s.lastVoiced,
-		EndedAt:     end,
-		Speech:      s.speech,
+		Samples:      s.buf,
+		SamplesStart: s.bufStart,
+		SpeechStart:  s.start,
+		SpeechEnd:    s.lastVoiced,
+		EndedAt:      end,
+		Speech:       s.speech,
 	}
 	if s.silent < s.cfg.EndSilence {
 		// WHY: too long — cut here and let the speaker go on; the state survives the cut.
-		s.buf, s.start, s.speech = nil, end, 0
+		s.buf, s.start, s.speech, s.bufStart = nil, end, 0, end
 		return seg, true
 	}
 	s.buf, s.speaking = nil, false
@@ -165,11 +174,12 @@ func (s *Segmenter) Flush(at time.Duration) []Segment {
 	var out []Segment
 	if s.speaking && s.speech >= s.cfg.MinSpeech {
 		out = append(out, Segment{
-			Samples:     s.buf,
-			SpeechStart: s.start,
-			SpeechEnd:   s.lastVoiced,
-			EndedAt:     at,
-			Speech:      s.speech,
+			Samples:      s.buf,
+			SamplesStart: s.bufStart,
+			SpeechStart:  s.start,
+			SpeechEnd:    s.lastVoiced,
+			EndedAt:      at,
+			Speech:       s.speech,
 		})
 	}
 	if s.inTurn {
