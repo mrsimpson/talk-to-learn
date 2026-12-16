@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/mrsimpson/talk-to-learn/app/session"
@@ -29,13 +30,16 @@ func New(cfg Config) *Client {
 }
 
 // WHY: the live model is a reasoning model that burns tokens thinking, so the prompt keeps the
-// instruction short and forbids everything except the one JSON object the machine reads.
+// instruction short and forbids everything except the one JSON object the machine reads. The
+// quote sentence exists because a live reply's unescaped German quotes broke the JSON.
 const systemPrompt = "You are a strict German tutor. Judge the learner's sentence: any grammar, " +
 	"article, word-choice or meaning error makes the verdict \"wrong\". " +
 	"Write the reply and, when the verdict is wrong, the corrected target in German. " +
 	"Respond with exactly one JSON object and nothing else — no prose, no code fences: " +
 	`{"verdict": "correct" or "wrong", "target": "the corrected sentence, empty when correct", ` +
-	`"reply": "your short message to the learner"}`
+	`"reply": "your short message to the learner"}` +
+	` Inside the JSON strings, escape every double quote as \" (or use single quotes '); ` +
+	"no typographic quotes like „ or \"."
 
 // WHY: a verdict reply is a few hundred bytes of JSON; a body beyond this cap is a runaway or
 // hostile payload, and a guessed answer from a half-read body is worse than a visible failure.
@@ -131,7 +135,16 @@ type rawAnswer struct {
 
 // WHY: real models wrap the answer in code fences or prose, so the adapter scans for the first
 // balanced object that decodes to an answer instead of trusting the payload to be pure JSON.
+// The lenient field scan runs only when this yields nothing — a well-formed payload must never
+// be rewritten by a looser reading.
 func extractAnswer(content string) (session.LLMAnswer, bool) {
+	if answer, ok := extractAnswerStrict(content); ok {
+		return answer, true
+	}
+	return extractAnswerLenient(content)
+}
+
+func extractAnswerStrict(content string) (session.LLMAnswer, bool) {
 	for i := 0; i < len(content); {
 		offset := strings.IndexByte(content[i:], '{')
 		if offset < 0 {
@@ -147,7 +160,12 @@ func extractAnswer(content string) (session.LLMAnswer, bool) {
 		}
 		var raw rawAnswer
 		if err := json.Unmarshal([]byte(content[i:end+1]), &raw); err == nil && raw.Verdict != nil {
-			return session.LLMAnswer{Verdict: *raw.Verdict, Target: raw.Target, Reply: raw.Reply}, true
+			// WHY: an unescaped quote inside a string throws the quote tracking off, and the
+			// object then ends early while the reply lives on — a quote-brace sequence behind
+			// the object is that continuation, and the lenient whole-content scan owns it.
+			if !strings.Contains(content[end+1:], "\"}") {
+				return session.LLMAnswer{Verdict: *raw.Verdict, Target: raw.Target, Reply: raw.Reply}, true
+			}
 		}
 		i++
 	}
@@ -177,4 +195,61 @@ func balancedObject(s string, start int) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// WHY: the schema is fixed at three keys, so malformed-but-recoverable content still has one
+// reading — but the verdict comes only from this pattern: a payload without "verdict": "correct"
+// or "wrong" is no answer, and leniency must never guess one.
+var verdictPattern = regexp.MustCompile(`"verdict"\s*:\s*"(correct|wrong)"`)
+
+func extractAnswerLenient(content string) (session.LLMAnswer, bool) {
+	match := verdictPattern.FindStringSubmatch(content)
+	if match == nil {
+		return session.LLMAnswer{}, false
+	}
+	return session.LLMAnswer{Verdict: match[1], Target: lenientTarget(content), Reply: lenientReply(content)}, true
+}
+
+// WHY: the target ends where the reply key begins — the quote-comma-quote before "reply" —
+// because stray quotes inside the target must not end it. Without a reply key, the target's own
+// closing quote ends it at the object end.
+func lenientTarget(content string) string {
+	key := strings.Index(content, `"target"`)
+	if key < 0 {
+		return ""
+	}
+	value := content[key+len(`"target"`):]
+	open := strings.IndexByte(value, '"')
+	if open < 0 {
+		return ""
+	}
+	value = value[open+1:]
+	end := strings.Index(value, `", "reply"`)
+	if end < 0 && !strings.Contains(content, `"reply"`) {
+		end = strings.LastIndexByte(value, '"')
+	}
+	if end < 0 {
+		return ""
+	}
+	return value[:end]
+}
+
+// WHY: the reply is the object's last string, so it runs to the LAST quote-brace sequence of
+// the content — the first one would cut it short at a stray quote inside the reply.
+func lenientReply(content string) string {
+	key := strings.Index(content, `"reply"`)
+	if key < 0 {
+		return ""
+	}
+	value := content[key+len(`"reply"`):]
+	open := strings.IndexByte(value, '"')
+	if open < 0 {
+		return ""
+	}
+	value = value[open+1:]
+	end := strings.LastIndex(value, "\"}")
+	if end < 0 {
+		return ""
+	}
+	return value[:end]
 }
