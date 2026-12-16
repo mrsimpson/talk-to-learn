@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 	"github.com/mrsimpson/talk-to-learn/app/whisper"
@@ -76,6 +77,23 @@ func TestTranscribeRealModelTurnsTheFixtureSentenceIntoWords(t *testing.T) {
 		}
 		if i > 0 && w.Start < got.Words[i-1].Start {
 			t.Errorf("word %q starts (%v) before its predecessor (%v): the timestamps must not go backwards", w.Text, w.Start, got.Words[i-1].Start)
+		}
+	}
+	// WHY: the merge rule's two observable choices need their own pins — the M3.1b re-judge
+	// reconstructed mutants that dropped the last-piece end update or overwrote the confidence
+	// with the last piece, and both survived the loop above. Measured: Brot spans 880 ms–1.18 s
+	// (the end of its last piece "ot") and its confidence is min(0.979, 0.993) = 0.979. The
+	// thresholds leave drift room and kill the mutants: the end mutant measures 1.01 s (the
+	// first piece's end), the confidence mutant 0.993.
+	for _, w := range got.Words {
+		if w.Text != "Brot" {
+			continue
+		}
+		if w.End < 1100*time.Millisecond {
+			t.Errorf("word %q ends at %v, want >= 1.1s: the merged word spans to the end of its LAST piece, not the first (measured 1.18 s; the mutant keeping the first piece's end measures 1.01 s)", w.Text, w.End)
+		}
+		if w.Confidence >= 0.99 {
+			t.Errorf("word %q confidence = %v, want < 0.99: the merged word takes the MINIMUM of its pieces, not the last one (measured 0.979; the mutant taking the last piece measures 0.993)", w.Text, w.Confidence)
 		}
 	}
 }
