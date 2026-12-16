@@ -233,6 +233,19 @@ func TestSegmenterMaxSpeechCutsWhileTheSpeakerGoesOn(t *testing.T) {
 	if second.SpeechStart != 10*windowDur || second.SpeechEnd != 20*windowDur {
 		t.Errorf("second piece = %+v, want it to continue at %v", second, 10*windowDur)
 	}
+	// WHY: the anchor must survive the cut — the second piece's buffer starts at the cut
+	// (10*windowDur), equal to its SpeechStart (no pre-roll after a cut). A stale anchor (the
+	// first piece's 0) or an off-by-one-window anchor would misplace every word time after the
+	// cut by the first piece's length.
+	if first.SamplesStart != 0 {
+		t.Errorf("first piece SamplesStart = %v, want 0: speech from the stream start, no pre-roll", first.SamplesStart)
+	}
+	if second.SamplesStart != 10*windowDur {
+		t.Errorf("second piece SamplesStart = %v, want %v: the buffer restarts at the cut, not at the first piece's start", second.SamplesStart, 10*windowDur)
+	}
+	if second.SamplesStart != second.SpeechStart {
+		t.Errorf("second piece SamplesStart = %v, want it to equal SpeechStart %v: no pre-roll after a max-speech cut", second.SamplesStart, second.SpeechStart)
+	}
 	if f.resets != 0 {
 		t.Errorf("VAD resets = %d, want 0: the speaker never stopped, the state must survive the cut", f.resets)
 	}
@@ -360,6 +373,34 @@ func TestSegmenterFlushHandsTheOpenSentence(t *testing.T) {
 	idleSeg := voice.NewSegmenter(idle, segmenterTestConfig())
 	if got := idleSeg.Flush(0); len(got) != 0 {
 		t.Errorf("Flush of nothing = %+v, want nothing", got)
+	}
+}
+
+// WHY: the anchor must be the BUFFER's start (the pre-roll), not the first voiced window and
+// not the configured PreRoll cap. A short pre-roll — speech at window 2, so the buffer is 64 ms
+// but the cap is 300 ms — makes SamplesStart (0) differ from SpeechStart (64 ms): a Flush that
+// used SpeechStart, or that subtracted the cap instead of the actual pre-roll length, would
+// misplace every word time. The M3.5a-c bridge judge's folded verification found the Flush
+// anchor mutant (using s.start) survived the no-pre-roll flush test, where both give 0.
+func TestSegmenterFlushAnchorsAtTheBufferStartNotTheSpeech(t *testing.T) {
+	f := &fakeVAD{}
+	seg := voice.NewSegmenter(f, segmenterTestConfig())
+	at := time.Duration(0)
+
+	pushProbs(t, f, seg, &at, append(silence(2), speech(10)...)...)
+	got := seg.Flush(at)
+	if len(got) != 1 {
+		t.Fatalf("Flush = %+v, want the open sentence", got)
+	}
+	s := got[0]
+	if s.SpeechStart != 2*windowDur {
+		t.Errorf("SpeechStart = %v, want %v: the first voiced window is window 2", s.SpeechStart, 2*windowDur)
+	}
+	if s.SamplesStart != 0 {
+		t.Errorf("SamplesStart = %v, want 0: the buffer starts at the pre-roll (the stream start), not at the speech and not at the cap", s.SamplesStart)
+	}
+	if s.SamplesStart == s.SpeechStart {
+		t.Errorf("SamplesStart == SpeechStart == %v: with a pre-roll the two must differ, or the pin proves nothing", s.SpeechStart)
 	}
 }
 

@@ -110,6 +110,31 @@ func TestVoiceBridgeBuffersSentencesUntilTheTurn(t *testing.T) {
 	}
 }
 
+func TestVoiceBridgeResetsTheBufferBetweenTurns(t *testing.T) {
+	// WHY: the buffer must reset after each delivered turn — a missing reset glues turn N's
+	// text onto turn N+1, repeating every earlier sentence in each later turn. The M3.5a-c
+	// bridge judge deleted the Reset and all six tests still passed: every test had at most
+	// one turn-end that delivers text.
+	events := &fakeEvents{steps: []any{
+		transcriptEvent("Eins."),
+		turnEndEvent(),
+		transcriptEvent("Zwei."),
+		turnEndEvent(),
+	}}
+	pump := tui.NewPump()
+	logf, _ := captureLog()
+	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b.run(context.Background())
+
+	got := drainPump(t, pump)
+	if len(got) != 2 {
+		t.Fatalf("inputs = %+v, want two turn-ends", got)
+	}
+	if got[0].Text != "Eins." || got[1].Text != "Zwei." {
+		t.Errorf("inputs = %q and %q, want %q and %q: the buffer resets between turns", got[0].Text, got[1].Text, "Eins.", "Zwei.")
+	}
+}
+
 func TestVoiceBridgeTurnEvaporatesWhenNoSentenceMadeIt(t *testing.T) {
 	events := &fakeEvents{steps: []any{turnEndEvent()}}
 	pump := tui.NewPump()
