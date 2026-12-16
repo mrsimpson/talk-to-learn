@@ -90,6 +90,14 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 // requestLLM runs one LLM request and feeds the answer back into the machine. An LLM error is
 // published as a failure and answered with a malformed (empty) answer, so the machine's fallback
 // ends the request cycle. Transcripts that arrived meanwhile are dropped, visibly.
+//
+// LIMITATION (M2, documented per the development plan): the conductor is synchronous, so a
+// barge-in is only seen after Complete returns, via Voice.Pending. A transcript that arrives
+// during Speak, or after a fallback, is not dropped here: it comes back through Next as a fresh
+// input (a new turn in listening, a repeat attempt in correcting). Because Complete and Speak
+// are synchronous calls, nothing can cancel them while the learner speaks — the cancellation the
+// turn pipeline needs (ADR 0003) arrives with the real voice in M3, as a conductor-internal pump
+// behind the same port.
 func (s *Session) requestLLM(ctx context.Context, transcript string) error {
 	start := s.deps.Clock.Now()
 	answer, err := s.deps.LLM.Complete(ctx, LLMRequest{Transcript: transcript})
