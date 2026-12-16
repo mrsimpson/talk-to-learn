@@ -2,6 +2,8 @@
 // positions, timings) and commands to it. Plain data with a documented, language-neutral encoding.
 package session
 
+import "context"
+
 // EventKind names what a session event is.
 type EventKind string
 
@@ -63,4 +65,11 @@ type Event struct {
 // session calls it synchronously.
 type Listener interface {
 	Publish(Event)
+}
+
+// CommandSink is the inbound command path of if-ui: a user interface sends commands of the
+// session's vocabulary to the session. A plain interface — no channels and no func fields, so the
+// transport stays out of the contract (ADR 0001 §6); the composition root wires the real sink.
+type CommandSink interface {
+	Send(ctx context.Context, c Command) error
 }
