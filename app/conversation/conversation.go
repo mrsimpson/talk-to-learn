@@ -79,7 +79,11 @@ func Step(s State, in Input) (State, []Effect) {
 		// asked, so it can never end or change the loop. Only a normalized match leaves the
 		// loop; a mismatch re-speaks the target, never the learner's transcript.
 		if normalize(in.Text) == normalize(s.Expected) {
-			return New(), []Effect{}
+			// WHY: a correct repetition still ends the correcting loop here, by rule — the
+			// exit is never an LLM decision — but it must not end the conversation in
+			// silence either: the request is a fresh turn carrying the verified repetition
+			// verbatim, so the tutor can react and continue the scenario.
+			return State{Mode: ModeAwaitingLLM}, []Effect{{Kind: EffectRequestLLM, Transcript: in.Text}}
 		}
 		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
 	}
