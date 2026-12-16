@@ -54,6 +54,10 @@ func (s *Shell) Line() string {
 	return s.input
 }
 
+func (s *Shell) Width() int {
+	return s.width
+}
+
 // WHY: backspace removes the last RUNE, not the last byte — the line is full of umlauts and a
 // byte cut would leave a broken rune on screen.
 func (s *Shell) Backspace() {
@@ -64,8 +68,9 @@ func (s *Shell) Backspace() {
 	s.input = string(runes[:len(runes)-1])
 }
 
-// WHY: the resize seam exists from day one, but Render ignores width until wrapping lands — a
-// resize leaves the view unchanged today.
+// WHY: the resize seam is two-part — the shell records the width, but its own view stays
+// verbatim: the wrapping happens at the tea boundary, where the Model wraps the shell's lines at
+// the width it received (see Model.View), and Render keeps rendering the semantic lines.
 func (s *Shell) Resize(width int) {
 	s.width = width
 }

@@ -21,10 +21,11 @@ type EventMsg struct {
 // mutates the shell in place, so Update always returns the same model and C1 starts no tea.Cmd.
 type Model struct {
 	shell *Shell
+	width int
 }
 
 func NewModel(shell *Shell) *Model {
-	return &Model{shell: shell}
+	return &Model{shell: shell, width: shell.Width()}
 }
 
 func (m *Model) Init() tea.Cmd {
@@ -41,12 +42,57 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.press(tea.Key(msg))
 	case tea.WindowSizeMsg:
 		m.shell.Resize(msg.Width)
+		m.width = msg.Width
 	}
 	return m, nil
 }
 
+// WHY: the wrapping lives at the tea boundary — Shell.View stays the semantic one-line-per-event
+// stream, and the view wraps every line at the window width: the width the shell was constructed
+// with until the first WindowSizeMsg sets a new one; width <= 0 disables wrapping.
 func (m *Model) View() tea.View {
-	return tea.View{Content: strings.Join(m.shell.View(), "\n")}
+	lines := m.shell.View()
+	wrapped := make([]string, 0, len(lines))
+	for _, line := range lines {
+		wrapped = append(wrapped, wrapLine(line, m.width)...)
+	}
+	return tea.View{Content: strings.Join(wrapped, "\n")}
+}
+
+// WHY: the wrap counts RUNES — the screen counts columns, not bytes, and German umlauts make the
+// two differ by one per umlaut. Greedy: a line ends at the last space that fits within the width,
+// and the break consumes that one space, so the lines rejoin with one space each to the original
+// line — no character is lost or reordered. A word with no space to break at is hard-broken at
+// exactly the width; a line at or under the width stays verbatim, double spaces included.
+func wrapLine(line string, width int) []string {
+	if width <= 0 {
+		return []string{line}
+	}
+	runes := []rune(line)
+	if len(runes) <= width {
+		return []string{line}
+	}
+
+	var lines []string
+	for len(runes) > width {
+		lastSpace := -1
+		for i := width - 1; i >= 0; i-- {
+			if runes[i] == ' ' {
+				lastSpace = i
+				break
+			}
+		}
+		if lastSpace > 0 {
+			lines = append(lines, string(runes[:lastSpace]))
+			runes = runes[lastSpace+1:]
+			continue
+		}
+		// WHY: no space to break at within the width (or none but the first rune): the word
+		// continues on the next line, hard-broken at exactly the width.
+		lines = append(lines, string(runes[:width]))
+		runes = runes[width:]
+	}
+	return append(lines, string(runes))
 }
 
 // WHY: the key policy lives in the adapter, not the shell — Shell.KeyPress and HandleKey stay the

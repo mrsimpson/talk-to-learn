@@ -7,8 +7,9 @@ import (
 )
 
 // WHY: one line per event, in stream order, so nothing — a timing, a drop, a failure — can
-// vanish silently. Width is part of the contract from the start though currently unused: every
-// line is verbatim; wrapping comes with the Bubble Tea wiring and callers must not change then.
+// vanish silently. Width is part of the contract but stays unused here: the wrapping landed at
+// the tea boundary instead (see Model.View) — Render renders the semantic lines, the VIEW wraps
+// them, and this verbatim one-line-per-event output is what every render pin holds.
 func Render(events []session.Event, width int) []string {
 	lines := make([]string, 0, len(events))
 	for _, e := range events {
