@@ -294,9 +294,12 @@ func serve(t *testing.T, status int, body string) *httptest.Server {
 
 // WHY: the handler parks until the client gives up — that is the only way to observe what the
 // adapter does when the server never responds; r.Context() ends when the client disconnects,
-// so the server never leaks the request.
+// so the server never leaks the request. The body must be drained first, though: Go's server
+// only detects a disconnect after the request body was consumed, and an undrained handler
+// parks forever — hanging the deferred httptest.Server.Close() and the whole suite.
 func blockingServer(arrived chan struct{}) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
 		close(arrived)
 		<-r.Context().Done()
 	}))
