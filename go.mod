@@ -2,7 +2,14 @@ module github.com/mrsimpson/talk-to-learn
 
 go 1.27
 
-require charm.land/bubbletea/v2 v2.4.1
+require (
+	charm.land/bubbletea/v2 v2.4.1
+	github.com/ggerganov/whisper.cpp/bindings/go v0.0.0-00010101000000-000000000000
+)
+
+// WHY: the bindings are not a released module; they live in the pinned whisper.cpp checkout the
+// Makefile builds (WHISPER_REF), so the replace points the import at that tree.
+replace github.com/ggerganov/whisper.cpp/bindings/go => ./third_party/whisper.cpp/bindings/go
 
 require (
 	github.com/bits-and-blooms/bitset v1.24.6 // indirect
