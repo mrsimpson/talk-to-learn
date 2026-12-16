@@ -1,0 +1,41 @@
+{
+  "description": "Default of the machine: an input it does not handle in the current mode never corrupts the state. The state stays exactly as it was and there are no effects. 'effects' is the empty list [], not absent. Each case has a name, a start state, an input and the expected state and effects.",
+  "cases": [
+    {
+      "name": "unknown input kind in listening mode",
+      "start": { "mode": "listening" },
+      "input": { "kind": "no-such-kind" },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": []
+      }
+    },
+    {
+      "name": "learner speaks again while awaiting the LLM",
+      "start": { "mode": "awaiting-llm" },
+      "input": { "kind": "transcript", "text": "Noch ein Brot bitte" },
+      "expected": {
+        "state": { "mode": "awaiting-llm" },
+        "effects": []
+      }
+    },
+    {
+      "name": "command in listening mode",
+      "start": { "mode": "listening" },
+      "input": { "kind": "command" },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": []
+      }
+    },
+    {
+      "name": "timer in listening mode",
+      "start": { "mode": "listening" },
+      "input": { "kind": "timer" },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": []
+      }
+    }
+  ]
+}
