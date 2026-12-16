@@ -180,8 +180,10 @@ end, turn end, adaptive timeout), transcription of each sentence. Outbound: spli
 into sentences, synthesis, word timings and playback. It cancels work when the learner speaks
 again, and it emits a timing event for every stage. It knows nothing about pedagogy.
 
-The voice provides its contracts as files inside its package: the commands and events of the block
-(`if-voice`) and the six engine ports it consumes.
+The voice provides its contracts as files inside its package: the speak commands of the block
+(`if-voice` — the voice is the OUTPUT side; its turn-end events reach the conductor through the
+merged input source, `if-input`, which a production adapter feeds from the voice engine) and the
+six engine ports it consumes.
 
 ```arc42
 :::building-block
@@ -196,7 +198,9 @@ path: app/voice
 
 ### Voice Interface
 
-Commands to the voice and events from it, as typed messages.
+Speak commands to the voice, as typed messages. The voice is the output side of the program: the
+turn-end events it produces reach the conductor through the merged input source (`if-input`), which
+a production adapter feeds from the voice engine.
 
 ```arc42
 :::interface
@@ -301,8 +305,9 @@ interface. It executes the streaming of the reply and the adaptation loop. All t
 here and in the voice.
 
 It requires the conversation and the learner through their interfaces, which are the packages
-themselves, and the voice through its interface. It provides the contracts its clients use: the
-event stream (`if-ui`), the LLM port (`if-llm`) and the repository port (`if-store`).
+themselves, and the voice through its interface. It provides the contracts its clients and engines
+use: the event stream (`if-ui`), the merged input source (`if-input`), the LLM port (`if-llm`) and
+the repository port (`if-store`).
 
 ```arc42
 :::building-block
@@ -313,6 +318,24 @@ technology: Go
 requires: if-conversation, if-learner, if-voice
 implements: concept-event-stream, concept-turn-pipeline, concept-adaptation-loop
 path: app/session
+:::
+```
+
+### Merged Input Source
+
+The conductor reads everything that enters it as tagged plain data from one stream: voice turn-ends
+and learner commands. In production an adapter merges the voice engine's events and the command
+queue of the user interface into this stream; the merge of goroutines happens inside the adapter, so
+channels never appear in the contract. The drain method is provisional: it exists for the
+synchronous M2 conductor and is retired with the M3 pump.
+
+```arc42
+:::interface
+id: if-input
+title: Merged Input Source
+provider: bb-session
+protocol: In-process Go API, typed messages
+path: app/session/input.go
 :::
 ```
 
