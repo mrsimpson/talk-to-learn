@@ -24,8 +24,8 @@ import (
 //     returns to listening.
 //   - The target of a malformed answer is ignored.
 //
-// Not pinned here: the verdict "correct" (not handled yet; it falls to the default today: state
-// unchanged, no effects; the next cycle decides it), evidence effects, attempt counters.
+// Not pinned here: the verdict "correct" (a well-formed verdict with its own rule, pinned in
+// correct_verdict_test.go; it is not malformed), evidence effects, attempt counters.
 
 func TestMalformedAnswerFallsBackToSpeakingTheReply(t *testing.T) {
 	raw, err := os.ReadFile("testdata/malformed_answer_fallback.json")

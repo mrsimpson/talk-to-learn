@@ -1,0 +1,53 @@
+{
+  "description": "A well-formed correct verdict ends the request cycle (ADR 0006). In the mode 'awaiting-llm', an llm-answer with verdict 'correct' and a non-empty reply returns the machine to 'listening' with no 'expected' (equal to a fresh conversation) and asks to speak the reply, and nothing else. The target is IRRELEVANT for this verdict: it is never spoken and never becomes the expected sentence, so a non-empty target is ignored. There is no 'replying' mode: speaking is an effect the session executes, the machine is back in listening at once. A correct verdict with an EMPTY reply leaves nothing to speak, by analogy to the malformed fallback: the machine still returns to 'listening' and the effects are the empty list []. Neither case may stay stuck in 'awaiting-llm' (the old default for 'correct'). 'effects' is the empty list [], not absent. Each case has a name, a start state in 'awaiting-llm', an llm-answer input and the expected state and effects.",
+  "cases": [
+    {
+      "name": "correct verdict with a reply speaks the reply and returns to listening",
+      "start": { "mode": "awaiting-llm" },
+      "input": {
+        "kind": "llm-answer",
+        "answer": { "verdict": "correct", "target": "", "reply": "Genau, das ist richtig. Was möchtest du noch kaufen?" }
+      },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": [ { "kind": "speak", "text": "Genau, das ist richtig. Was möchtest du noch kaufen?" } ]
+      }
+    },
+    {
+      "name": "correct verdict ignores a non-empty target and speaks only the reply",
+      "start": { "mode": "awaiting-llm" },
+      "input": {
+        "kind": "llm-answer",
+        "answer": { "verdict": "correct", "target": "Ich möchte ein Brot kaufen", "reply": "Sehr gut, das war richtig." }
+      },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": [ { "kind": "speak", "text": "Sehr gut, das war richtig." } ]
+      }
+    },
+    {
+      "name": "correct verdict with an empty reply returns to listening and speaks nothing",
+      "start": { "mode": "awaiting-llm" },
+      "input": {
+        "kind": "llm-answer",
+        "answer": { "verdict": "correct", "target": "", "reply": "" }
+      },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": []
+      }
+    },
+    {
+      "name": "correct verdict with a target and an empty reply returns to listening and speaks nothing",
+      "start": { "mode": "awaiting-llm" },
+      "input": {
+        "kind": "llm-answer",
+        "answer": { "verdict": "correct", "target": "Ich möchte ein Brot kaufen", "reply": "" }
+      },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": []
+      }
+    }
+  ]
+}
