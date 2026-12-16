@@ -1,0 +1,336 @@
+package openai_test
+
+// WHY: an external test package on purpose — the tests use only the public API of the block
+// (openai.New, openai.Config, Complete) and the session.LLM contract. The wire format is
+// spoken as JSON here, not through wire.go's Go types, so the tests pin the HTTP contract
+// (if-openai-api) without tying themselves to one implementation's type names.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mrsimpson/talk-to-learn/app/openai"
+	"github.com/mrsimpson/talk-to-learn/app/session"
+)
+
+// WHY: the whole point of this block — *Client must satisfy the session's LLM port, so the
+// tree fails to build the moment the adapter drifts from the contract.
+var _ session.LLM = (*openai.Client)(nil)
+
+const transcript = "Ich möchte ein Brot kaufen"
+
+const answer = `{"verdict":"wrong","target":"Ich möchte ein Brot kaufen.","reply":"Fast richtig."}`
+
+var wantAnswer = session.LLMAnswer{
+	Verdict: "wrong",
+	Target:  "Ich möchte ein Brot kaufen.",
+	Reply:   "Fast richtig.",
+}
+
+// WHY: the test-side mirror of the wire vocabulary it needs — minimal on purpose, and it
+// doubles as the decoder for the captured request, so the request is asserted as JSON the
+// server really receives.
+type wireChatMessage struct {
+	Role             string `json:"role"`
+	Content          string `json:"content"`
+	ReasoningContent string `json:"reasoning_content,omitempty"`
+}
+
+type wireChatRequest struct {
+	Model       string            `json:"model"`
+	Messages    []wireChatMessage `json:"messages"`
+	Temperature *float64          `json:"temperature"`
+}
+
+type wireChatResponse struct {
+	Choices []struct {
+		Index        int             `json:"index"`
+		Message      wireChatMessage `json:"message"`
+		FinishReason string          `json:"finish_reason"`
+	} `json:"choices"`
+}
+
+// WHY: temperature is a pointer so the test can tell "sent as 0" apart from "not sent" — an
+// omitted field decodes to 0 too, and the D7 decision (temperature 0) requires the former.
+func TestCompleteSendsAnOpenAICompatibleRequest(t *testing.T) {
+	var got wireChatRequest
+	var gotMethod, gotPath, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+
+	if gotMethod != http.MethodPost {
+		t.Errorf("method = %s, want POST", gotMethod)
+	}
+	if gotPath != "/chat/completions" {
+		t.Errorf("path = %q, want %q", gotPath, "/chat/completions")
+	}
+	if gotAuth != "Bearer test-key" {
+		t.Errorf("Authorization = %q, want %q", gotAuth, "Bearer test-key")
+	}
+	if got.Model != "test-model" {
+		t.Errorf("model = %q, want the configured %q", got.Model, "test-model")
+	}
+	if got.Temperature == nil {
+		t.Error("temperature was not sent: D7 requires temperature 0, not the server default")
+	} else if *got.Temperature != 0 {
+		t.Errorf("temperature = %v, want 0", *got.Temperature)
+	}
+	if len(got.Messages) != 2 {
+		t.Fatalf("messages = %+v, want exactly a system and a user message", got.Messages)
+	}
+	sys, user := got.Messages[0], got.Messages[1]
+	if sys.Role != "system" || user.Role != "user" {
+		t.Errorf("message roles = %q, %q, want \"system\" then \"user\"", sys.Role, user.Role)
+	}
+	if !strings.Contains(sys.Content, "verdict") {
+		t.Errorf("system message = %q, want it to request the structured verdict JSON", sys.Content)
+	}
+	if !strings.Contains(user.Content, transcript) {
+		t.Errorf("user message = %q, want it to carry the transcript %q", user.Content, transcript)
+	}
+}
+
+func TestCompleteParsesTheStructuredAnswer(t *testing.T) {
+	srv := serve(t, http.StatusOK, chatResponseBody(t, answer, ""))
+	client := openai.New(testConfig(srv.URL))
+
+	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	if err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+	if got != wantAnswer {
+		t.Errorf("Complete = %+v, want %+v", got, wantAnswer)
+	}
+}
+
+// WHY: a real thinking model wraps the answer, hides it in prose, fills the token budget with
+// reasoning or returns nothing at all — every variant that still carries the JSON must parse,
+// every variant that carries no JSON must fail visibly and never guess a verdict.
+func TestCompleteToleratesWhatRealModelsSend(t *testing.T) {
+	tests := []struct {
+		name      string
+		content   string
+		reasoning string
+		wantErr   bool
+	}{
+		{"plain json", answer, "", false},
+		{"markdown fenced", "```json\n" + answer + "\n```", "", false},
+		{"json in prose", "Sure — the learner was close. " + answer + " Keep practicing.", "", false},
+		{"reasoning content ignored", answer, "First the article, then the verb, then the dative case...", false},
+		{"empty content", "", "", true},
+		{"unparseable prose", "I think the learner was almost right, but I am not sure.", "", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := serve(t, http.StatusOK, chatResponseBody(t, tc.content, tc.reasoning))
+			client := openai.New(testConfig(srv.URL))
+
+			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("Complete = %+v, nil: this content carries no structured answer; the failure must be visible, never a guessed verdict", got)
+				}
+				if got != (session.LLMAnswer{}) {
+					t.Errorf("answer = %+v, want the zero answer: on error the session falls back, a partial answer would confuse it", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Complete = %v, want the parsed answer", err)
+			}
+			if got != wantAnswer {
+				t.Errorf("Complete = %+v, want %+v", got, wantAnswer)
+			}
+		})
+	}
+}
+
+// WHY: the adapter does not judge — the machine owns the rules and treats an unknown verdict
+// as malformed, so an unexpected verdict string passes through untouched.
+func TestCompletePassesAnUnknownVerdictThroughUnjudged(t *testing.T) {
+	content := `{"verdict":"maybe","target":"Ich möchte ein Brot kaufen.","reply":"Fast richtig."}`
+	srv := serve(t, http.StatusOK, chatResponseBody(t, content, ""))
+	client := openai.New(testConfig(srv.URL))
+
+	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	if err != nil {
+		t.Fatalf("Complete = %v, want no error: judging the verdict is the machine's job", err)
+	}
+	want := wantAnswer
+	want.Verdict = "maybe"
+	if got != want {
+		t.Errorf("Complete = %+v, want %+v", got, want)
+	}
+}
+
+func TestCompleteFailsWithTheHTTPStatus(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+	}{
+		{"unauthorized", http.StatusUnauthorized},
+		{"server error", http.StatusInternalServerError},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := serve(t, tc.status, `{"error":"boom"}`)
+			client := openai.New(testConfig(srv.URL))
+
+			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			if err == nil {
+				t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, tc.status)
+			}
+			if !strings.Contains(err.Error(), fmt.Sprintf("%d", tc.status)) {
+				t.Errorf("error = %q, want it to carry the status %d", err, tc.status)
+			}
+			if got != (session.LLMAnswer{}) {
+				t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
+			}
+		})
+	}
+}
+
+func TestCompleteStopsWhenTheContextIsDone(t *testing.T) {
+	t.Run("cancelled", func(t *testing.T) {
+		arrived := make(chan struct{})
+		srv := blockingServer(arrived)
+		defer srv.Close()
+		client := openai.New(testConfig(srv.URL))
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			_, err := client.Complete(ctx, session.LLMRequest{Transcript: transcript})
+			done <- err
+		}()
+
+		select {
+		case <-arrived:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the server never saw the request")
+		}
+		cancel()
+
+		if err := awaitDone(t, done); !errors.Is(err, context.Canceled) {
+			t.Errorf("Complete = %v, want the context error (context.Canceled)", err)
+		}
+	})
+
+	t.Run("deadline", func(t *testing.T) {
+		arrived := make(chan struct{})
+		srv := blockingServer(arrived)
+		defer srv.Close()
+		client := openai.New(testConfig(srv.URL))
+
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			_, err := client.Complete(ctx, session.LLMRequest{Transcript: transcript})
+			done <- err
+		}()
+
+		if err := awaitDone(t, done); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Complete = %v, want the context error (context.DeadlineExceeded)", err)
+		}
+	})
+}
+
+// WHY: the config is plain data (design rule: no engine types, channels or callbacks in a
+// contract), so every field must stay a simple string.
+func TestConfigIsPlainData(t *testing.T) {
+	ct := reflect.TypeOf(openai.Config{})
+	if ct.Kind() != reflect.Struct {
+		t.Fatalf("Config is %s, want a struct", ct.Kind())
+	}
+	for i := range ct.NumField() {
+		f := ct.Field(i)
+		if f.Type.Kind() != reflect.String {
+			t.Errorf("Config.%s has kind %s, want string: the config is plain data", f.Name, f.Type.Kind())
+		}
+	}
+	cfg := openai.Config{BaseURL: "http://127.0.0.1:8000/v1", Model: "test-model", APIKey: "test-key"}
+	if cfg.BaseURL == "" || cfg.Model == "" || cfg.APIKey == "" {
+		t.Errorf("Config = %+v, want the BaseURL, Model and APIKey fields to be usable", cfg)
+	}
+}
+
+func testConfig(baseURL string) openai.Config {
+	return openai.Config{BaseURL: baseURL, Model: "test-model", APIKey: "test-key"}
+}
+
+func serve(t *testing.T, status int, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// WHY: the handler parks until the client gives up — that is the only way to observe what the
+// adapter does when the server never responds; r.Context() ends when the client disconnects,
+// so the server never leaks the request.
+func blockingServer(arrived chan struct{}) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(arrived)
+		<-r.Context().Done()
+	}))
+	return srv
+}
+
+func chatResponseBody(t *testing.T, content, reasoning string) string {
+	t.Helper()
+	resp := wireChatResponse{
+		Choices: []struct {
+			Index        int             `json:"index"`
+			Message      wireChatMessage `json:"message"`
+			FinishReason string          `json:"finish_reason"`
+		}{{
+			Index:        0,
+			Message:      wireChatMessage{Role: "assistant", Content: content, ReasoningContent: reasoning},
+			FinishReason: "stop",
+		}},
+	}
+	raw, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("build fake response: %v", err)
+	}
+	return string(raw)
+}
+
+// WHY: the watchdog only turns a hang into a test failure instead of hanging the suite.
+func awaitDone(t *testing.T, done <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("Complete did not return: the adapter hangs")
+		return nil
+	}
+}
