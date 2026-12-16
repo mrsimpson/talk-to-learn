@@ -8,11 +8,16 @@ const (
 	ModeListening Mode = "listening"
 	// ModeAwaitingLLM: the machine has requested an LLM answer and waits for it.
 	ModeAwaitingLLM Mode = "awaiting-llm"
+	// ModeCorrecting: the LLM judged the learner's sentence wrong; the learner has to repeat the
+	// target sentence, which the state carries as Expected.
+	ModeCorrecting Mode = "correcting"
 )
 
 // State is the state of a conversation. It is a plain value; Step never modifies it in place.
+// Expected is the target sentence the learner has to repeat; it is set in ModeCorrecting.
 type State struct {
-	Mode Mode `json:"mode"`
+	Mode     Mode   `json:"mode"`
+	Expected string `json:"expected,omitempty"`
 }
 
 // New returns the state of a conversation that has just begun.
@@ -34,11 +39,29 @@ const (
 	KindTimer Kind = "timer"
 )
 
+// Verdict is the LLM's judgement of what the learner said.
+type Verdict string
+
+const (
+	// VerdictWrong: the learner's sentence is wrong; the answer carries the corrected target.
+	VerdictWrong Verdict = "wrong"
+)
+
+// Answer is what the LLM answered. The LLM supplies the verdict and the target; the machine
+// decides what happens next.
+// Target is the corrected sentence the learner has to repeat; Reply is the text for the learner.
+type Answer struct {
+	Verdict Verdict `json:"verdict"`
+	Target  string  `json:"target"`
+	Reply   string  `json:"reply"`
+}
+
 // Input is something that happened and that the machine reacts to.
-// Text is set for KindTranscript.
+// Text is set for KindTranscript, Answer for KindLLMAnswer.
 type Input struct {
-	Kind Kind   `json:"kind"`
-	Text string `json:"text,omitempty"`
+	Kind   Kind   `json:"kind"`
+	Text   string `json:"text,omitempty"`
+	Answer Answer `json:"answer"`
 }
 
 // EffectKind names what the conductor is asked to do.
@@ -47,13 +70,16 @@ type EffectKind string
 const (
 	// EffectRequestLLM: ask the LLM for an answer to Transcript.
 	EffectRequestLLM EffectKind = "request-llm"
+	// EffectSpeak: say Text to the learner.
+	EffectSpeak EffectKind = "speak"
 )
 
 // Effect is something the conductor has to do for the machine.
-// Transcript is set for EffectRequestLLM.
+// Transcript is set for EffectRequestLLM, Text for EffectSpeak.
 type Effect struct {
 	Kind       EffectKind `json:"kind"`
 	Transcript string     `json:"transcript,omitempty"`
+	Text       string     `json:"text,omitempty"`
 }
 
 // Step is the conversation machine: from a state and an input it returns the new state and the
@@ -61,6 +87,9 @@ type Effect struct {
 // state is not modified.
 //
 // A transcript in the listening mode requests the LLM and waits for the answer.
+// An LLM answer with the verdict wrong, while the machine awaits the LLM, enters the correcting
+// mode with the answer's target as the expected sentence. The learner hears the reply first, then
+// the target sentence, so that they always hear what to repeat; the reply is not kept in the state.
 // Every other combination of mode and input kind is not handled yet: the state stays as it is
 // and there are no effects, so an input the machine does not know never corrupts the state.
 // "No effects" is always the empty list, never nil, so that equal results compare equal.
@@ -68,6 +97,12 @@ func Step(s State, in Input) (State, []Effect) {
 	if s.Mode == ModeListening && in.Kind == KindTranscript {
 		return State{Mode: ModeAwaitingLLM}, []Effect{
 			{Kind: EffectRequestLLM, Transcript: in.Text},
+		}
+	}
+	if s.Mode == ModeAwaitingLLM && in.Kind == KindLLMAnswer && in.Answer.Verdict == VerdictWrong {
+		return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, []Effect{
+			{Kind: EffectSpeak, Text: in.Answer.Reply},
+			{Kind: EffectSpeak, Text: in.Answer.Target},
 		}
 	}
 	return s, []Effect{}
