@@ -301,7 +301,7 @@ func TestSegmenterClampsTurnSilenceToAtLeastEndSilence(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("segments = %+v, want the sentence and the clamped turn-end", got)
 	}
-	if !got[0].TurnEnd || got[0].Speech != 10*windowDur {
+	if got[0].TurnEnd || got[0].Speech != 10*windowDur {
 		t.Errorf("first segment = %+v, want the sentence first", got[0])
 	}
 	if !got[1].TurnEnd || got[1].EndedAt != 26*windowDur || len(got[1].Samples) != 0 {
