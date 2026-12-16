@@ -50,6 +50,8 @@ type Verdict string
 const (
 	// VerdictWrong: the learner's sentence is wrong; the answer carries the corrected target.
 	VerdictWrong Verdict = "wrong"
+	// VerdictCorrect: the learner's sentence is right. Not handled by the machine yet.
+	VerdictCorrect Verdict = "correct"
 )
 
 // Answer is what the LLM answered. The LLM supplies the verdict and the target; the machine
@@ -92,9 +94,16 @@ type Effect struct {
 // state is not modified.
 //
 // A transcript in the listening mode requests the LLM and waits for the answer.
-// An LLM answer with the verdict wrong, while the machine awaits the LLM, enters the correcting
-// mode with the answer's target as the expected sentence. The learner hears the reply first, then
-// the target sentence, so that they always hear what to repeat; the reply is not kept in the state.
+// An LLM answer with the verdict wrong and a usable target, while the machine awaits the LLM,
+// enters the correcting mode with the answer's target as the expected sentence. A target is usable
+// if it is not empty after normalization. The learner hears the reply first, then the target
+// sentence, so that they always hear what to repeat; the reply is not kept in the state.
+// A malformed LLM answer in the awaiting mode is an empty or unknown verdict, or the verdict wrong
+// with an unusable target. It falls back (ADR 0006): the machine returns to the listening mode
+// with no expected sentence and speaks the reply only, or does nothing if the reply is empty. The
+// target is ignored, there is no verdict and no capability update, and the correcting mode is not
+// entered; so the correcting mode can assume that the expected sentence is not empty after
+// normalization. The verdict correct is not handled yet and falls to the default below.
 // A transcript in the correcting mode is the repeat check, decided by rules inside the machine:
 // the LLM is not asked and can never end the loop. If the transcript matches the expected sentence
 // after normalization, the machine returns to the listening mode with the expected sentence
@@ -118,13 +127,35 @@ func Step(s State, in Input) (State, []Effect) {
 			{Kind: EffectRequestLLM, Transcript: in.Text},
 		}
 	}
-	if s.Mode == ModeAwaitingLLM && in.Kind == KindLLMAnswer && in.Answer.Verdict == VerdictWrong {
-		return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, []Effect{
-			{Kind: EffectSpeak, Text: in.Answer.Reply},
-			{Kind: EffectSpeak, Text: in.Answer.Target},
+	if s.Mode == ModeAwaitingLLM && in.Kind == KindLLMAnswer {
+		switch in.Answer.Verdict {
+		case VerdictWrong:
+			if normalize(in.Answer.Target) != "" {
+				return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, []Effect{
+					{Kind: EffectSpeak, Text: in.Answer.Reply},
+					{Kind: EffectSpeak, Text: in.Answer.Target},
+				}
+			}
+			// A wrong verdict without a usable target is malformed.
+			return fallback(in.Answer)
+		case VerdictCorrect:
+			// Not handled yet: falls to the default below.
+		default:
+			return fallback(in.Answer)
 		}
 	}
 	return s, []Effect{}
+}
+
+// fallback is the defined reaction to a malformed LLM answer (ADR 0006): the request cycle ends,
+// the machine returns to listening, and only the reply is spoken. The target is ignored; there is
+// no verdict, no capability update, and the correcting mode is not entered. An empty reply leaves
+// nothing to speak, so the effects are the empty list.
+func fallback(a Answer) (State, []Effect) {
+	if a.Reply == "" {
+		return New(), []Effect{}
+	}
+	return New(), []Effect{{Kind: EffectSpeak, Text: a.Reply}}
 }
 
 // normalize reduces a sentence to what the repeat check compares: lower case, without punctuation
