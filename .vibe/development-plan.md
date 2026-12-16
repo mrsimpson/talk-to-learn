@@ -201,7 +201,7 @@ Code tasks follow the milestones M0 to M9 of the Plan section; each milestone be
 - [x] Architecture test copied from agentic-office to `tests/architecture` (parallel-test rule dropped, build tags removed, doc comment adapted), with its violation fixture; `make arch` runs `arc42 validate --strict` (pinned 0.38.0) and the test. Verified: `make arch` and `make test` pass; a deliberate import of an adapter from the conversation fails `TestArchitecture`.
 
 ### Known debt (from TDD judges, to be driven by RED cycles)
-- Conversation: a wrong verdict with an EMPTY target enters correcting (broken loop, nothing to compare against) — the malformed-answer cycle must guard `Target != ""` (ADR 0006 fallback: speak the reply, no verdict, no capability update).
+- ~~Conversation: a wrong verdict with an EMPTY target enters correcting~~ — PAID in cycle 7 (49fd50f): malformed now includes targets that normalize to "", fallback per ADR 0006.
 - Conversation: `Input.Answer` has no `omitempty`/`omitzero`; decide before any encoder (event stream, conductor) serializes inputs.
 - Conversation: decide whether an attempt counter belongs in `State` (bounded retries) in its own RED; the byte-equal defaults vectors would need the update in that commit.
 - Conversation: after the repeat-check passes, an effect to record judged evidence (adaptation loop) is not yet specified; the pinned `[speak(reply), speak(target)]` vector must then change in its own RED.
