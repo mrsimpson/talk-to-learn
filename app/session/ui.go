@@ -1,3 +1,54 @@
 // The contract of if-ui is defined here: events from the session (state, transcripts, highlight
 // positions, timings) and commands to it. Plain data with a documented, language-neutral encoding.
 package session
+
+// EventKind names what a session event is.
+type EventKind string
+
+const (
+	// KindTranscript: the learner said something; Text is the transcript.
+	KindTranscript EventKind = "transcript"
+	// KindState: the machine entered Mode.
+	KindState EventKind = "state"
+	// KindTiming: a stage took DurationMS milliseconds.
+	KindTiming EventKind = "timing"
+	// KindTutorText: the text that is about to be spoken to the learner.
+	KindTutorText EventKind = "tutor-text"
+	// KindDropped: an input was dropped; Text is the input, Reason says why.
+	KindDropped EventKind = "dropped"
+	// KindFailure: a stage failed; Text is the error text.
+	KindFailure EventKind = "failure"
+)
+
+// Stage names a measured step of a turn.
+type Stage string
+
+const (
+	// StageListen: from asking the voice for the next event until the transcript arrived.
+	StageListen Stage = "listen"
+	// StageLLM: the duration of an LLM request.
+	StageLLM Stage = "llm"
+	// StageSpeak: the duration of speaking one text.
+	StageSpeak Stage = "speak"
+)
+
+// ReasonBargeIn is the Reason of a transcript that arrived while the LLM request was in flight.
+const ReasonBargeIn = "barge-in"
+
+// Event is one entry of the session's event stream. It is plain data; its JSON encoding is the
+// language-neutral contract: kind, text, mode, stage, duration_ms, reason. Fields that do not
+// apply to a kind are omitted.
+type Event struct {
+	Kind       EventKind `json:"kind"`
+	Text       string    `json:"text,omitempty"`
+	Mode       string    `json:"mode,omitempty"`
+	Stage      Stage     `json:"stage,omitempty"`
+	DurationMS int64     `json:"duration_ms,omitempty"`
+	Reason     string    `json:"reason,omitempty"`
+}
+
+// Listener receives the events of a session, in order. Publish must not block for long: the
+// session calls it synchronously.
+type Listener interface {
+	Publish(Event)
+}
