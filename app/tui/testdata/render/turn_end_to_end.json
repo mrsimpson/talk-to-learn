@@ -1,0 +1,22 @@
+{
+  "description": "One full turn, transcribed from the scripted session vector app/session/testdata/scripted_turn_end_to_end.json (expected events): transcript, stage timings, state changes and the tutor text verbatim — the double space after the comma and the trailing space are part of the text and must reach the screen unchanged.",
+  "width": 120,
+  "events": [
+    {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
+    {"kind": "timing", "stage": "listen", "duration_ms": 1200},
+    {"kind": "state", "mode": "awaiting-llm"},
+    {"kind": "timing", "stage": "llm", "duration_ms": 800},
+    {"kind": "state", "mode": "listening"},
+    {"kind": "tutor-text", "text": "Sehr gut,  du möchtest ein Brot kaufen. "},
+    {"kind": "timing", "stage": "speak", "duration_ms": 600}
+  ],
+  "lines": [
+    "> Ich möchte ein Brot kaufen",
+    "(listen 1200ms)",
+    "[awaiting-llm]",
+    "(llm 800ms)",
+    "[listening]",
+    "< Sehr gut,  du möchtest ein Brot kaufen. ",
+    "(speak 600ms)"
+  ]
+}

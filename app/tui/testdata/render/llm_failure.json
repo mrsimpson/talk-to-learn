@@ -1,0 +1,34 @@
+{
+  "description": "A failed turn and the turn after it, transcribed from the scripted session vector app/session/testdata/scripted_llm_failure.json (expected events): the failure names its stage and carries the error text; the next turn runs normally, so the screen shows the machine recovering.",
+  "width": 120,
+  "events": [
+    {"kind": "transcript", "text": "Ich bin gehen nach Hause"},
+    {"kind": "timing", "stage": "listen", "duration_ms": 1000},
+    {"kind": "state", "mode": "awaiting-llm"},
+    {"kind": "timing", "stage": "llm", "duration_ms": 400},
+    {"kind": "failure", "stage": "llm", "text": "llm unavailable"},
+    {"kind": "state", "mode": "listening"},
+    {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
+    {"kind": "timing", "stage": "listen", "duration_ms": 1100},
+    {"kind": "state", "mode": "awaiting-llm"},
+    {"kind": "timing", "stage": "llm", "duration_ms": 650},
+    {"kind": "state", "mode": "listening"},
+    {"kind": "tutor-text", "text": "Sehr gut."},
+    {"kind": "timing", "stage": "speak", "duration_ms": 450}
+  ],
+  "lines": [
+    "> Ich bin gehen nach Hause",
+    "(listen 1000ms)",
+    "[awaiting-llm]",
+    "(llm 400ms)",
+    "! failure llm: llm unavailable",
+    "[listening]",
+    "> Ich möchte ein Brot kaufen",
+    "(listen 1100ms)",
+    "[awaiting-llm]",
+    "(llm 650ms)",
+    "[listening]",
+    "< Sehr gut.",
+    "(speak 450ms)"
+  ]
+}

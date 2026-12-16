@@ -1,0 +1,38 @@
+{
+  "description": "The command paths, combining the event sequences of two scripted session vectors: app/session/testdata/scripted_command_unknown.json (unknown commands in correcting, the empty command included) and app/session/testdata/scripted_command_listen_again_nothing_spoken.json (listen-again before anything was spoken). Every drop carries its text (as sent; empty for the empty command) and its reason.",
+  "width": 120,
+  "events": [
+    {"kind": "dropped", "text": "listen-again", "reason": "nothing-spoken"},
+    {"kind": "transcript", "text": "Ich bin gehen nach Hause"},
+    {"kind": "timing", "stage": "listen", "duration_ms": 1000},
+    {"kind": "state", "mode": "awaiting-llm"},
+    {"kind": "timing", "stage": "llm", "duration_ms": 500},
+    {"kind": "state", "mode": "correcting"},
+    {"kind": "tutor-text", "text": "Fast richtig."},
+    {"kind": "timing", "stage": "speak", "duration_ms": 400},
+    {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+    {"kind": "timing", "stage": "speak", "duration_ms": 400},
+    {"kind": "dropped", "text": "rewind", "reason": "unknown-command"},
+    {"kind": "dropped", "reason": "unknown-command"},
+    {"kind": "transcript", "text": "Ich gehe nach Hause"},
+    {"kind": "timing", "stage": "listen", "duration_ms": 1500},
+    {"kind": "state", "mode": "listening"}
+  ],
+  "lines": [
+    "! dropped listen-again (nothing-spoken)",
+    "> Ich bin gehen nach Hause",
+    "(listen 1000ms)",
+    "[awaiting-llm]",
+    "(llm 500ms)",
+    "[correcting]",
+    "< Fast richtig.",
+    "(speak 400ms)",
+    "< Ich gehe nach Hause.",
+    "(speak 400ms)",
+    "! dropped rewind (unknown-command)",
+    "! dropped (unknown-command)",
+    "> Ich gehe nach Hause",
+    "(listen 1500ms)",
+    "[listening]"
+  ]
+}

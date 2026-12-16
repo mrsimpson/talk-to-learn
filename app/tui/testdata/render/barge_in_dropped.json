@@ -1,0 +1,24 @@
+{
+  "description": "A barge-in transcript, transcribed from the scripted session vector app/session/testdata/scripted_barge_in_dropped.json (expected events): a transcript that arrived during the LLM request is dropped, and the drop is visible on screen with its text and its reason.",
+  "width": 120,
+  "events": [
+    {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
+    {"kind": "timing", "stage": "listen", "duration_ms": 900},
+    {"kind": "state", "mode": "awaiting-llm"},
+    {"kind": "timing", "stage": "llm", "duration_ms": 700},
+    {"kind": "dropped", "text": "Moment, ich meine ein Brötchen", "reason": "barge-in"},
+    {"kind": "state", "mode": "listening"},
+    {"kind": "tutor-text", "text": "Gern, ein Brot."},
+    {"kind": "timing", "stage": "speak", "duration_ms": 500}
+  ],
+  "lines": [
+    "> Ich möchte ein Brot kaufen",
+    "(listen 900ms)",
+    "[awaiting-llm]",
+    "(llm 700ms)",
+    "! dropped Moment, ich meine ein Brötchen (barge-in)",
+    "[listening]",
+    "< Gern, ein Brot.",
+    "(speak 500ms)"
+  ]
+}
