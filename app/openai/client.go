@@ -32,7 +32,9 @@ func New(cfg Config) *Client {
 // WHY: the live model is a reasoning model that burns tokens thinking, so the prompt keeps the
 // instruction short and forbids everything except the one JSON object the machine reads. The
 // quote sentence exists because a live reply's unescaped German quotes broke the JSON; the
-// scenario sentences exist because judging isolated sentences cannot lead a conversation (F1).
+// scenario sentences exist because judging isolated sentences cannot lead a conversation (F1);
+// the no-question sentence exists because a live reply ended in a new question that competed
+// with the target on a wrong verdict (D2 P3 #4).
 const systemPrompt = "You are a strict German tutor conducting a spoken practice scenario. " +
 	"On the learner's first message, adopt the situation they name or establish a simple everyday " +
 	"situation and state it in your reply; keep the scenario consistent across turns — every reply " +
@@ -41,6 +43,8 @@ const systemPrompt = "You are a strict German tutor conducting a spoken practice
 	"Judge every learner sentence strictly: any grammar, article, word-choice or meaning error " +
 	`makes the verdict "wrong". Write the reply and, when the verdict is wrong, the corrected ` +
 	"target in German; the target is the sentence the learner must repeat. " +
+	"When the verdict is wrong, do not ask a new question in the reply — the learner must repeat " +
+	"the target, so the reply only explains the error. " +
 	"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code " +
 	"fences, no second object, no examples: " +
 	`{"verdict": "correct" or "wrong", "target": "the sentence the learner must repeat, empty when ` +
