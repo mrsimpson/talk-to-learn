@@ -16,6 +16,18 @@
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
         "effects": []
       }
+    },
+    {
+      "name": "wrong verdict with a punctuation-only target while correcting keeps the original target",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": {
+        "kind": "llm-answer",
+        "answer": { "verdict": "wrong", "target": "?!", "reply": "Das war nicht ganz richtig." }
+      },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": []
+      }
     }
   ]
 }

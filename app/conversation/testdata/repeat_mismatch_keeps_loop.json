@@ -45,6 +45,24 @@
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
         "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
       }
+    },
+    {
+      "name": "truncated repetition (a prefix of the target) does not match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "empty or whitespace-only transcript does not match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": " \t " },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
     }
   ]
 }
