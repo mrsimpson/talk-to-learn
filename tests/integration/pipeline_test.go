@@ -21,10 +21,6 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/whisper"
 )
 
-type realClock struct{}
-
-func (realClock) Now() time.Time { return time.Now() }
-
 // WHY: the silence after the sentence is what lets the cut and the turn rules fire, and a
 // real microphone never stops — the source keeps serving zero frames after its inner source
 // is done, then ends.
@@ -81,7 +77,7 @@ func TestPipelineRealModelProducesTheSentenceAndTheTurn(t *testing.T) {
 	}
 	defer stt.Close()
 
-	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "app", "voice", "testdata", "brot.wav"))
+	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "whisper", "testdata", "brot.wav"))
 	if err != nil {
 		t.Fatalf("NewWAVSource = %v", err)
 	}

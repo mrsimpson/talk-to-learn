@@ -91,7 +91,7 @@ func TestPipelineTurnsFramesIntoEvents(t *testing.T) {
 // file's own tail is silence too — so the sentence cuts at window 45 and the transcript event
 // carries the STT's text.
 func TestPipelineWAVDrivenProducesSentenceEvents(t *testing.T) {
-	src, err := voice.NewWAVSource(filepath.Join("testdata", "brot.wav"))
+	src, err := voice.NewWAVSource(filepath.Join("..", "whisper", "testdata", "brot.wav"))
 	if err != nil {
 		t.Fatalf("NewWAVSource = %v", err)
 	}
@@ -117,10 +117,21 @@ func TestPipelineWAVDrivenProducesSentenceEvents(t *testing.T) {
 	if len(stt.last) != 46*voice.VADWindowSamples {
 		t.Errorf("STT received %d samples, want %d", len(stt.last), 46*voice.VADWindowSamples)
 	}
-	// WHY: the file's silence tail is shorter than the turn silence, so the stream ends with
-	// the transcript handed over and nothing else.
+	// WHY: the file's silence tail is shorter than the turn silence, so the turn is still
+	// armed when the stream ends — and stream end IS turn end: the flush hands the marker
+	// (the rule pinned by the segmenter's own tests), and only then io.EOF.
+	ev, err = p.Next(context.Background())
+	if err != nil {
+		t.Fatalf("next Next = %v", err)
+	}
+	if ev.Kind != voice.EventTurnEnd {
+		t.Fatalf("second event Kind = %q, want %q: the flush ends the armed turn", ev.Kind, voice.EventTurnEnd)
+	}
+	if ev.SpeechEnd != 30*windowDur || ev.EndedAt <= 46*windowDur {
+		t.Errorf("flush marker = SpeechEnd %v (want %v), EndedAt %v (want past the cut at %v)", ev.SpeechEnd, 30*windowDur, ev.EndedAt, 46*windowDur)
+	}
 	if _, err := p.Next(context.Background()); !errors.Is(err, io.EOF) {
-		t.Errorf("next Next = %v, want io.EOF", err)
+		t.Errorf("third Next = %v, want io.EOF", err)
 	}
 }
 
