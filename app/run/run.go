@@ -22,6 +22,10 @@ type Config struct {
 	APIKey       string
 	Timeout      time.Duration
 	InitialWidth int
+
+	// WHY: the S2-lite probes measured the reasoning-effort knob as the latency lever that holds
+	// the schema and the verdicts; empty leaves the server's own default in charge.
+	ReasoningEffort string
 }
 
 func Run(cfg Config, progOpts ...tea.ProgramOption) error {
@@ -42,7 +46,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		User:   cfg.User,
 		Inputs: pump,
 		LLM: timeoutLLM{
-			inner:   openai.New(openai.Config{BaseURL: cfg.BaseURL, Model: cfg.Model, APIKey: cfg.APIKey}),
+			inner:   openai.New(openai.Config{BaseURL: cfg.BaseURL, Model: cfg.Model, APIKey: cfg.APIKey, ReasoningEffort: cfg.ReasoningEffort}),
 			timeout: cfg.Timeout,
 		},
 		Voice:    silentVoice{},

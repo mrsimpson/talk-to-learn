@@ -7,10 +7,13 @@ type chatMessage struct {
 
 // WHY: D7 demands temperature 0, so the field is always marshalled — a plain float64 without
 // omitempty sends it even as 0, while an omitted field would fall back to the server's default.
+// The reasoning effort is the opposite: omitempty keeps the field off the wire when nothing is
+// configured, so the server's own default stays in charge.
 type chatRequest struct {
-	Model       string        `json:"model"`
-	Messages    []chatMessage `json:"messages"`
-	Temperature float64       `json:"temperature"`
+	Model           string        `json:"model"`
+	Messages        []chatMessage `json:"messages"`
+	Temperature     float64       `json:"temperature"`
+	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
 }
 
 type chatChoice struct {

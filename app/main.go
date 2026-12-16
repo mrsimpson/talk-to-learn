@@ -33,6 +33,7 @@ func start() error {
 	llmBase := flag.String("llm-base", "http://127.0.0.1:8000/v1", "base URL of the OpenAI-compatible LLM server")
 	llmModel := flag.String("llm-model", "Qwen4-35B-A3B-oQ6e-mtp", "model name the LLM server serves")
 	llmTimeout := flag.Duration("llm-timeout", defaultLLMTimeout, "deadline for a single LLM request")
+	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact)`)
 	flag.Parse()
 
 	if *showVersion {
@@ -50,11 +51,12 @@ func start() error {
 	// WHY: main does not validate the timeout — run.Run owns that check, so the binary and the
 	// tests cannot diverge on it.
 	return run.Run(run.Config{
-		User:         "learner-1",
-		BaseURL:      *llmBase,
-		Model:        *llmModel,
-		APIKey:       apiKey,
-		Timeout:      *llmTimeout,
-		InitialWidth: initialWidth,
+		User:            "learner-1",
+		BaseURL:         *llmBase,
+		Model:           *llmModel,
+		APIKey:          apiKey,
+		Timeout:         *llmTimeout,
+		InitialWidth:    initialWidth,
+		ReasoningEffort: *llmEffort,
 	})
 }

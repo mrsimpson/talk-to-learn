@@ -20,6 +20,9 @@ type Config struct {
 	BaseURL string
 	Model   string
 	APIKey  string
+	// WHY: the S2-lite probes showed reasoning volume dominates the turn's latency; the effort
+	// knob is passed through verbatim and left empty to defer to the server's default.
+	ReasoningEffort string
 }
 
 type Client struct {
@@ -69,9 +72,10 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	}
 	messages = append(messages, chatMessage{Role: "user", Content: req.Transcript})
 	body, err := json.Marshal(chatRequest{
-		Model:       c.cfg.Model,
-		Messages:    messages,
-		Temperature: 0,
+		Model:           c.cfg.Model,
+		Messages:        messages,
+		Temperature:     0,
+		ReasoningEffort: c.cfg.ReasoningEffort,
 	})
 	if err != nil {
 		return session.LLMAnswer{}, fmt.Errorf("openai: encode request: %w", err)
@@ -171,9 +175,12 @@ func (c *Client) errorBodyExcerpt(body io.Reader) string {
 	// WHY: redaction can expand the buffer — a short key turns every occurrence into the
 	// ten-byte marker — so the cut below restores the cap after it: the excerpt never exceeds
 	// the cap plus the ellipsis, whatever the key length.
-	truncated := len(text) > maxErrorBodyExcerpt
+	// WHY: a read that filled the window means the body continued past the excerpt, so the
+	// ellipsis marks a truncated excerpt even when redaction or the window-edge strip pulled the
+	// text back under the cap — the marker must not vanish into the stripped case.
+	truncated := len(text) > maxErrorBodyExcerpt || len(raw) == int(readCap)
 	cut := len(text)
-	if truncated {
+	if len(text) > maxErrorBodyExcerpt {
 		// WHY: the cut is a byte cut, so a rune straddling the cap would split into a dangling
 		// lead byte — back off to the last rune boundary, judged on the first dropped byte:
 		// a continuation there means the cut landed mid-rune and the whole rune goes.
