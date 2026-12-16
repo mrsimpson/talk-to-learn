@@ -8,12 +8,10 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// The event stream is a language-neutral contract: a client must never have to guess. A timing
-// event therefore ALWAYS carries duration_ms on the wire, also when the stage took less than a
-// millisecond (or a fake reports 0). "Missing" must never have to mean "zero".
+// WHY: a client must never have to guess — a timing event ALWAYS carries duration_ms on the
+// wire, also below a millisecond: "missing" must never have to mean "zero".
 func TestTimingEventAlwaysCarriesDurationOnTheWire(t *testing.T) {
-	// wireEvent mirrors the documented encoding. DurationMS is a pointer so that an absent key
-	// (nil) can be told apart from a present zero.
+	// WHY: DurationMS is a pointer so an absent key (nil) can be told apart from a present zero.
 	type wireEvent struct {
 		Kind       string `json:"kind"`
 		Stage      string `json:"stage"`

@@ -1,4 +1,4 @@
-// Package alpha is the building block bb-alpha. It uses its own inside, which is allowed.
+// WHY: bb-alpha itself — using its own inside is allowed; the target of the violation fixtures.
 package alpha
 
 import _ "example.com/violations/alpha/inner"

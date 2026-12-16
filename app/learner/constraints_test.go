@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// constraintsVector is the language-neutral test vector format for Derive.
 type constraintsVector struct {
 	Cases []struct {
 		Name     string      `json:"name"`
@@ -16,10 +15,8 @@ type constraintsVector struct {
 	} `json:"cases"`
 }
 
-// Default choice: the profile carries no measured level yet, so a learner
-// without evidence is treated as CEFR A1 (a first session starts at the
-// easiest level). The A1 difficulty target is replies of at most 6 words per
-// sentence. Both are stated in the vector and checked here.
+// WHY: without measured evidence a learner is treated as CEFR A1 — a first session starts at
+// the easiest level; the vector states and pins both defaults.
 func TestDeriveConstraintsFromProfile(t *testing.T) {
 	raw, err := os.ReadFile("testdata/constraints_from_profile.json")
 	if err != nil {
@@ -43,11 +40,9 @@ func TestDeriveConstraintsFromProfile(t *testing.T) {
 			if !reflect.DeepEqual(got, c.Expected) {
 				t.Errorf("constraints = %+v, want %+v", got, c.Expected)
 			}
-			// Reproducible: the same profile gives the same constraints.
 			if again := Derive(profile); !reflect.DeepEqual(got, again) {
 				t.Errorf("derive is not reproducible: %+v vs %+v", got, again)
 			}
-			// Pure: the input profile is not modified.
 			if !reflect.DeepEqual(profile, before) {
 				t.Errorf("input profile was modified: %+v", profile)
 			}

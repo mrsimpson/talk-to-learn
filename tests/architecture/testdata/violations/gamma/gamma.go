@@ -1,5 +1,5 @@
-// Package gamma (bb-gamma) uses the package of alpha without requiring it (violation), and the
-// package that holds the contract of if-omega, which it requires (allowed).
+// WHY: violation fixture — bb-gamma uses alpha's package without requiring it; the contract
+// package of the if-omega it requires is allowed.
 package gamma
 
 import (

@@ -17,7 +17,7 @@ func TestWrongVerdictEntersCorrectingModeWithTheTarget(t *testing.T) {
 		t.Fatalf("decode test vector: %v", err)
 	}
 
-	// The vector speaks the vocabulary of the package: the contract names must match it.
+	// WHY: the vectors speak the package's vocabulary — the contract names must match them.
 	if v.Start.Mode != ModeAwaitingLLM {
 		t.Fatalf("vector start mode = %q, want %q", v.Start.Mode, ModeAwaitingLLM)
 	}
@@ -47,12 +47,10 @@ func TestWrongVerdictEntersCorrectingModeWithTheTarget(t *testing.T) {
 		t.Errorf("effects = %+v, want %+v", gotEffects, v.Expected.Effects)
 	}
 
-	// Reproducible: the same state and input give the same result.
 	againState, againEffects := Step(start, v.Input)
 	if !reflect.DeepEqual(gotState, againState) || !reflect.DeepEqual(gotEffects, againEffects) {
 		t.Errorf("step is not reproducible: %+v %+v vs %+v %+v", gotState, gotEffects, againState, againEffects)
 	}
-	// Pure: the input state is not modified.
 	if !reflect.DeepEqual(start, v.Start) {
 		t.Errorf("input state was modified: %+v", start)
 	}
@@ -73,7 +71,7 @@ func TestUnhandledInputInCorrectingModeNeverDropsTheTarget(t *testing.T) {
 
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			// The case must start in the new mode with a non-zero target, or it proves nothing.
+			// WHY: a case that does not start in the new mode with a non-zero target proves nothing.
 			if c.Start.Mode != ModeCorrecting || c.Start.Expected == "" {
 				t.Fatalf("case start = %+v, want mode %q with a non-empty expected sentence", c.Start, ModeCorrecting)
 			}
@@ -81,16 +79,13 @@ func TestUnhandledInputInCorrectingModeNeverDropsTheTarget(t *testing.T) {
 
 			gotState, gotEffects := Step(start, c.Input)
 
-			// The state stays exactly as it was, the target included.
 			if !reflect.DeepEqual(gotState, c.Expected.State) {
 				t.Errorf("state = %+v, want %+v", gotState, c.Expected.State)
 			}
-			// No effects: the empty list, which is what the vector format says.
 			if !reflect.DeepEqual(gotEffects, c.Expected.Effects) {
 				t.Errorf("effects = %#v, want %#v", gotEffects, c.Expected.Effects)
 			}
 
-			// Pure: the input state is not modified.
 			if !reflect.DeepEqual(start, c.Start) {
 				t.Errorf("input state was modified: %+v", start)
 			}

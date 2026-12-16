@@ -7,9 +7,8 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// The input of the session is plain data with a language-neutral encoding (design: no engine
-// types in a port contract): kind, text, command; text and command are omitted when empty. The
-// command names are the session's own vocabulary and part of that contract.
+// WHY: the input is plain data with a language-neutral encoding (no engine types in a port
+// contract); the command names are the session's own vocabulary and part of it.
 func TestInputEncodingAndCommandVocabularyAreStable(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -45,8 +44,8 @@ func TestInputEncodingAndCommandVocabularyAreStable(t *testing.T) {
 	}
 }
 
-// The reasons of the dropped events for commands are part of the same contract: a client may
-// switch on them. The vectors spell them out; this pins that the exported constants agree.
+// WHY: the drop reasons are part of the same wire contract — a client may switch on them; this
+// pins the exported constants against the vectors.
 func TestDropReasonsAreStable(t *testing.T) {
 	if session.ReasonUnknownCommand != "unknown-command" {
 		t.Errorf("ReasonUnknownCommand = %q, want unknown-command", session.ReasonUnknownCommand)

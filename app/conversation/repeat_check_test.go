@@ -7,20 +7,10 @@ import (
 	"testing"
 )
 
-// The repeat check: in the mode correcting, the learner's transcript is compared with
-// State.Expected by rules inside the machine. The LLM is never asked and can never end the loop
-// (ADR 0006). Only a match leaves the loop.
-//
-// Normalization is a decided product choice. Inside the machine only language-neutral rules apply,
-// to both sides of the comparison: case folding, stripping punctuation, collapsing whitespace.
-// Language-specific normalization (umlaut transliteration "oe" for "ö", Unicode NFC/NFD) will come
-// later from language packs as data; it is deliberately NOT pinned here.
-//
-// This cycle does not pin: attempt counters, evidence recording, showing the difference, the
-// verdict correct, malformed answers.
+// WHY: the repeat check is a rule inside the machine — the LLM can never end the loop. Only
+// language-neutral normalization is pinned here; language-specific rules (umlaut transliteration,
+// Unicode NFC/NFD) come later from language packs as data.
 
-// loadCorrectingCases loads a defaultsVector (named cases with start, input, expected) and checks
-// that every case starts in the mode correcting with a target, or it proves nothing.
 func loadCorrectingCases(t *testing.T, file string) defaultsVector {
 	t.Helper()
 	raw, err := os.ReadFile(file)
@@ -50,7 +40,6 @@ func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 			if c.Input.Kind != KindTranscript {
 				t.Fatalf("vector input kind = %q, want %q", c.Input.Kind, KindTranscript)
 			}
-			// The loop ends in listening with the target cleared, and there are no effects yet.
 			if c.Expected.State != New() {
 				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, New())
 			}
@@ -68,12 +57,10 @@ func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 				t.Errorf("effects = %#v, want %#v", gotEffects, c.Expected.Effects)
 			}
 
-			// Reproducible: the same state and input give the same result.
 			againState, againEffects := Step(start, c.Input)
 			if !reflect.DeepEqual(gotState, againState) || !reflect.DeepEqual(gotEffects, againEffects) {
 				t.Errorf("step is not reproducible: %+v %+v vs %+v %+v", gotState, gotEffects, againState, againEffects)
 			}
-			// Pure: the input state is not modified.
 			if !reflect.DeepEqual(start, c.Start) {
 				t.Errorf("input state was modified: %+v", start)
 			}
@@ -82,6 +69,9 @@ func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 }
 
 func TestMismatchingRepetitionKeepsTheLoopAliveAndSpeaksTheTargetAgain(t *testing.T) {
+	// WHY: the mismatch cases are deliberate near-misses — a wrong, missing or extra word, a
+	// word that merely starts like the right one (Brötchen vs Brot), a truncated prefix, a
+	// whitespace-only transcript: a lenient matcher would end the loop on them wrongly.
 	v := loadCorrectingCases(t, "testdata/repeat_mismatch_keeps_loop.json")
 
 	for _, c := range v.Cases {
@@ -89,7 +79,6 @@ func TestMismatchingRepetitionKeepsTheLoopAliveAndSpeaksTheTargetAgain(t *testin
 			if c.Input.Kind != KindTranscript {
 				t.Fatalf("vector input kind = %q, want %q", c.Input.Kind, KindTranscript)
 			}
-			// The target stays and the learner hears the target, not their own transcript.
 			if !reflect.DeepEqual(c.Expected.State, c.Start) {
 				t.Fatalf("vector expected state = %+v, want the start state %+v", c.Expected.State, c.Start)
 			}
@@ -108,12 +97,10 @@ func TestMismatchingRepetitionKeepsTheLoopAliveAndSpeaksTheTargetAgain(t *testin
 				t.Errorf("effects = %+v, want %+v", gotEffects, c.Expected.Effects)
 			}
 
-			// Reproducible: the same state and input give the same result.
 			againState, againEffects := Step(start, c.Input)
 			if !reflect.DeepEqual(gotState, againState) || !reflect.DeepEqual(gotEffects, againEffects) {
 				t.Errorf("step is not reproducible: %+v %+v vs %+v %+v", gotState, gotEffects, againState, againEffects)
 			}
-			// Pure: the input state is not modified.
 			if !reflect.DeepEqual(start, c.Start) {
 				t.Errorf("input state was modified: %+v", start)
 			}
@@ -126,7 +113,8 @@ func TestLLMAnswerCannotEndOrChangeTheLoop(t *testing.T) {
 
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			// The case must be a well-formed wrong verdict with a DIFFERENT target.
+			// WHY: the case must be a well-formed wrong verdict with a DIFFERENT target, or the
+			// test would pass vacuously.
 			if c.Input.Kind != KindLLMAnswer || c.Input.Answer.Verdict != VerdictWrong {
 				t.Fatalf("vector input = %+v, want an llm-answer with verdict %q", c.Input, VerdictWrong)
 			}
@@ -137,19 +125,16 @@ func TestLLMAnswerCannotEndOrChangeTheLoop(t *testing.T) {
 
 			gotState, gotEffects := Step(start, c.Input)
 
-			// The state stays byte-equal, the ORIGINAL expected sentence included.
 			if !reflect.DeepEqual(gotState, c.Expected.State) {
 				t.Errorf("state = %+v, want %+v", gotState, c.Expected.State)
 			}
 			if gotState.Expected != c.Start.Expected {
 				t.Errorf("expected = %q, want the original %q", gotState.Expected, c.Start.Expected)
 			}
-			// No effects: the empty list.
 			if !reflect.DeepEqual(gotEffects, c.Expected.Effects) {
 				t.Errorf("effects = %#v, want %#v", gotEffects, c.Expected.Effects)
 			}
 
-			// Pure: the input state is not modified.
 			if !reflect.DeepEqual(start, c.Start) {
 				t.Errorf("input state was modified: %+v", start)
 			}

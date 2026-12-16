@@ -1,10 +1,8 @@
-// Command talk-to-learn is the program and composition root (building block bb-app): it reads the
-// configuration and wires the parts together.
 package main
 
 import "fmt"
 
-// version is set at build time.
+// WHY: the real version is injected at build time; "dev" is only the fallback.
 var version = "dev"
 
 func main() {

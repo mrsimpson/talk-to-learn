@@ -1,5 +1,3 @@
-// The screen of if-terminal: the event stream rendered to lines. Rendering is a client of the
-// event stream: it holds no domain logic, it shows what the stream says.
 package tui
 
 import (
@@ -8,11 +6,9 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// Render renders the events of the stream to screen lines: one line per event, in stream order, so
-// nothing — a timing, a drop, a failure — can vanish silently. Width is the terminal width in
-// columns and is CURRENTLY NOT USED: every line is verbatim and may exceed it. Word wrapping and
-// the real terminal layout come with the Bubble Tea wiring; the parameter is part of the contract
-// from the start so callers do not change when wrapping lands.
+// WHY: one line per event, in stream order, so nothing — a timing, a drop, a failure — can
+// vanish silently. Width is part of the contract from the start though currently unused: every
+// line is verbatim; wrapping comes with the Bubble Tea wiring and callers must not change then.
 func Render(events []session.Event, width int) []string {
 	lines := make([]string, 0, len(events))
 	for _, e := range events {
@@ -21,9 +17,8 @@ func Render(events []session.Event, width int) []string {
 	return lines
 }
 
-// renderLine renders one event to exactly one line. The tutor text is verbatim: leading and
-// trailing whitespace is part of the text. A kind this renderer does not know renders as a visible
-// placeholder — a kind the vocabulary grows into must never vanish.
+// WHY: the tutor text is verbatim — leading and trailing whitespace is part of the text; a kind
+// the vocabulary grows into renders as a visible placeholder, it must never vanish.
 func renderLine(e session.Event) string {
 	switch e.Kind {
 	case session.KindTranscript:
@@ -49,30 +44,22 @@ func renderLine(e session.Event) string {
 	}
 }
 
-// Renderer is the session.Listener of the stream: it accumulates the events it is given, and its
-// Lines are Render of them. Publish never blocks — it is the synchronous consumption point of the
-// stream; the forwarding to a real terminal (a Bubble Tea program) comes with the wiring.
-//
-// SINGLE GOROUTINE (M2): Publish is an unlocked append. It is safe for the synchronous conductor
-// and for tests, but NOT for concurrent Publish and Lines from different goroutines, and the
-// accumulator grows without bound. The shell increment forwards into the Bubble Tea program
-// instead of accumulating here and bounds the view.
+// WHY: SINGLE GOROUTINE (M2) — Publish is an unlocked append: safe for the synchronous conductor
+// and for tests, NOT for concurrent Publish and Lines, and the accumulator grows without bound;
+// the real shell forwards into the Bubble Tea program instead of accumulating here.
 type Renderer struct {
 	width  int
 	events []session.Event
 }
 
-// NewRenderer returns a Renderer that renders the stream at the given terminal width.
 func NewRenderer(width int) *Renderer {
 	return &Renderer{width: width}
 }
 
-// Publish implements session.Listener: it accumulates one event of the stream. It does not block.
 func (r *Renderer) Publish(e session.Event) {
 	r.events = append(r.events, e)
 }
 
-// Lines renders the events published so far.
 func (r *Renderer) Lines() []string {
 	return Render(r.events, r.width)
 }

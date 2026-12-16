@@ -1,44 +1,9 @@
 package tui_test
 
-// The rendering contract of bb-tui, in the eyes of its client:
-//
-//	tui.Render(events []session.Event, width int) []string
-//	                     the pure function: the same events at the same width always render the
-//	                     same lines. Rendering is a client of the event stream: it holds no domain
-//	                     logic, it shows what the stream says. Every event produces exactly one
-//	                     line, in stream order, so nothing — a timing, a drop, a failure — can
-//	                     vanish silently. Width is the terminal width in columns; at the widths of
-//	                     the vectors (a large font: 120 columns) the lines are verbatim. Word
-//	                     wrapping and the real terminal layout come with the Bubble Tea wiring
-//	                     (GREEN); the width parameter is part of the contract from the start.
-//
-//	tui.NewRenderer(width int) *tui.Renderer
-//	tui.Renderer              a session.Listener (Publish) that accumulates the events and whose
-//	                         Lines() is Render of them. Publish never blocks: it is the synchronous
-//	                         consumption point of the stream; the forwarding to a real terminal
-//	                         (Bubble Tea program) comes in GREEN. No Bubble Tea type appears in
-//	                         this contract.
-//
-// The line per event kind (pinned by the vectors in testdata/render):
-//
-//	transcript   "> " + text                          the learner's words
-//	tutor-text   "< " + text                          the text to be spoken, verbatim: leading and
-//	                                                  trailing whitespace is part of the text
-//	state        "[" + mode + "]"                     the turn state; the last one is the current
-//	timing       "(" + stage + " " + duration_ms + "ms)"
-//	dropped      "! dropped " + text + " (" + reason + ")"   with text; without text (the empty
-//	                                                          command): "! dropped (" + reason + ")"
-//	failure      "! failure " + stage + ": " + text
-//	anything     "? " + kind, ": " + text when the event carries text — a kind this renderer does
-//	else           not know must stay visible, never vanish
-//
-// The vectors are event sequences transcribed from the scripted session vectors of
-// app/session/testdata (the acceptance test of the session milestone); the full-turn event stream
-// of a scripted session is what this package renders. The app/tui tests import app/session,
-// app/tui and stdlib only: the architecture test counts test imports, and bb-tui requires only
-// if-ui, so a full-turn scripted run with faked voice/LLM/store (which would need app/voice and
-// app/learner) is not possible here — scripted_render_test.go runs the commands-only paths of the
-// real conductor, the turn paths are pinned by the transcribed vectors.
+// WHY: the architecture test counts test imports and bb-tui requires only if-ui, so app/tui may
+// not import voice/learner fakes, not even in tests — the turn paths are pinned by the vectors
+// transcribed from the session's scripted vectors, the commands-only paths run in
+// scripted_render_test.go.
 
 import (
 	"bytes"
@@ -55,13 +20,10 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/tui"
 )
 
-// acceptanceWidth is the large font width of the M2 acceptance ("renders the events of a scripted
-// session at a large font width"): a large terminal font shows few columns, and the layout must
-// work there. 120 columns is the width every render vector pins.
+// WHY: a large terminal font shows few columns and the layout must work there; 120 is the width
+// every render vector pins.
 const acceptanceWidth = 120
 
-// renderVector is the vector format: an event sequence (the if-ui wire encoding, decoded
-// strictly into session.Event) and the screen lines it must render to, at a pinned width.
 type renderVector struct {
 	Description string          `json:"description"`
 	Width       int             `json:"width"`
@@ -117,9 +79,6 @@ func formatLines(lines []string) string {
 	return b.String()
 }
 
-// TestRenderVectors is the rendering acceptance, vector-driven: every vector is the event stream
-// of a scripted session (transcribed from app/session/testdata) and the exact screen at its
-// pinned large font width.
 func TestRenderVectors(t *testing.T) {
 	for _, name := range renderVectorNames(t) {
 		t.Run(name, func(t *testing.T) {
@@ -136,9 +95,7 @@ func TestRenderVectors(t *testing.T) {
 	}
 }
 
-// TestRenderCoversEveryEventKind pins the coverage of the vector set: every event kind of if-ui
-// and every drop reason is rendered by at least one vector. A new event kind without a vector
-// fails here: nothing may vanish silently.
+// WHY: a new event kind without a vector fails here — nothing may vanish silently.
 func TestRenderCoversEveryEventKind(t *testing.T) {
 	seenKinds := map[session.EventKind]bool{}
 	seenReasons := map[string]bool{}
@@ -166,9 +123,8 @@ func TestRenderCoversEveryEventKind(t *testing.T) {
 	}
 }
 
-// TestRenderScriptedSessionAtLargeFontWidth is the M2 acceptance in one place: the event stream
-// of a scripted session (one full turn, transcribed from the session's scripted vectors) rendered
-// at the large font width, with the tutor text verbatim — whitespace included, never normalized.
+// WHY: the tutor text must appear verbatim — whitespace included, never normalized (the case
+// defeats trimming).
 func TestRenderScriptedSessionAtLargeFontWidth(t *testing.T) {
 	v := loadRenderVector(t, "turn_end_to_end.json")
 	got := tui.Render(v.Events, acceptanceWidth)
@@ -193,8 +149,7 @@ func TestRenderEmptyStream(t *testing.T) {
 	}
 }
 
-// TestRenderUnknownEventKindStaysVisible: the event vocabulary of if-ui can grow; a kind this
-// renderer does not know must render as a visible placeholder, never vanish.
+// WHY: the event vocabulary of if-ui can grow; an unknown kind must stay visible, never vanish.
 func TestRenderUnknownEventKindStaysVisible(t *testing.T) {
 	got := tui.Render([]session.Event{{Kind: session.EventKind("level-up")}}, acceptanceWidth)
 	want := []string{"? level-up"}
@@ -208,9 +163,6 @@ func TestRenderUnknownEventKindStaysVisible(t *testing.T) {
 	}
 }
 
-// TestRendererIsTheListenerOfTheStream pins the consumption point: the Renderer is a
-// session.Listener (the session calls Publish synchronously and it must not block), and its
-// Lines are exactly Render of the published events.
 func TestRendererIsTheListenerOfTheStream(t *testing.T) {
 	var _ session.Listener = (*tui.Renderer)(nil)
 

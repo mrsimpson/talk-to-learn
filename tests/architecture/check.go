@@ -1,32 +1,7 @@
-// Package architecture checks the code against the arc42 model in docs/architecture/.
-//
-// The model comes from the arc42 CLI itself ("arc42 get --format json"), not from an own parser.
-// The packages and their imports come from "go list". The rules come from the design constraints
-// in .vibe/docs/design.md:
-//
-//   - Every building block has exactly one path. The path of a child lies under the path of its
-//     parent. Every interface has exactly one path: the file that defines its contract, inside the
-//     path of its provider, or the path of the provider itself when the package is the contract.
-//     x-realized-by names the direct child of the provider that realizes the interface; the
-//     contract file then lies inside the path of that child.
-//   - No two elements share a path, with one exception: an interface may share the path of its
-//     provider. Then the package itself is the contract (the pure core: learner, conversation).
-//     Every other shared path is an error.
-//   - Every Go package belongs to the deepest matching building-block path. A package in the path
-//     of an interface does not belong to the interface: the contract is a file of its provider's
-//     package. Packages under tests/ are external actors. Any other package without an owner is
-//     an error.
-//   - An import P -> Q inside the module is allowed only if Q lies in the same building block as
-//     P, or Q is the package of an interface that the building block of P requires, or Q is the
-//     package of a building block that the building block of P requires by name, or the building
-//     block of P is the direct parent of the building block that owns Q (wiring of a white box),
-//     or P is an actor and Q is any package (tests may use anything, the contracts live inside
-//     the packages of the blocks).
-//   - A building block never imports an actor.
-//   - Every entry of requires, an interface or a building block, must be imported by that
-//     building block.
-//   - A building block whose technology says it is pure imports nothing outside the module except
-//     the stdlib allowlist (pureStdlib): no engine, I/O, cgo or third-party package in the core.
+// WHY: the rules this check enforces live in .vibe/docs/design.md ("Code Organization
+// Constraints") and arc42 chapter 5 — paths, ownership, requires and the stdlib purity allowlist.
+// The model comes from the arc42 CLI itself and the imports from "go list": the check never
+// parses the model with an own parser, so the model stays the single source.
 package architecture
 
 import (
@@ -40,44 +15,35 @@ import (
 	"strings"
 )
 
-// Arc42CLI is the pinned arc42 CLI. The test fails if it cannot run.
 var Arc42CLI = []string{"npx", "-y", "@doctc/arc42@0.38.0"}
 
-// ActorDir is the directory of external actors (tests). They may use anything.
 const ActorDir = "tests"
 
-// pureStdlib is the stdlib allowlist for the pure building blocks: the packages their production
-// code may import besides their own module. Anything else (os, net, C, third-party) breaks the
-// promise that the core does no I/O and carries no engine. Extending this list is a deliberate
-// architecture change, not a convenience.
+// WHY: anything outside this allowlist (os, net, C, third-party) breaks the promise that the
+// core does no I/O and carries no engine. Extending the list is a deliberate architecture
+// change, not a convenience.
 var pureStdlib = map[string]bool{
 	"cmp": true, "errors": true, "fmt": true, "maps": true, "math": true,
 	"slices": true, "sort": true, "strings": true, "unicode": true,
 }
 
-// Element is a building block or an interface of the model.
 type Element struct {
-	ID         string   `json:"id"`
-	Kind       string   `json:"kind"`
-	Path       string   `json:"path"`
-	Parent     string   `json:"parent"`
-	Provider   string   `json:"provider"`
-	Technology string   `json:"technology"`
-	Requires   []string `json:"requires"`
-	// Extensions are the x-* attributes. x-realized-by names the child that realizes an
-	// interface of a parent building block.
+	ID         string         `json:"id"`
+	Kind       string         `json:"kind"`
+	Path       string         `json:"path"`
+	Parent     string         `json:"parent"`
+	Provider   string         `json:"provider"`
+	Technology string         `json:"technology"`
+	Requires   []string       `json:"requires"`
 	Extensions map[string]any `json:"extensions"`
-	// RealizedBy is x-realized-by.
-	RealizedBy string `json:"-"`
+	RealizedBy string         `json:"-"`
 }
 
-// Model is the part of the arc42 model that the check needs.
 type Model struct {
 	Blocks     map[string]*Element
 	Interfaces map[string]*Element
 }
 
-// LoadModel runs the arc42 CLI on the workspace dir.
 func LoadModel(dir string) (*Model, error) {
 	args := append(append([]string{}, Arc42CLI[1:]...), "--dir", dir, "get", "--format", "json")
 	cmd := exec.Command(Arc42CLI[0], args...)
@@ -109,17 +75,14 @@ func LoadModel(dir string) (*Model, error) {
 	return m, nil
 }
 
-// Package is a Go package of the module, with its imports inside the module.
 type Package struct {
-	Path string // relative to the module root, for example "server/session"
-	// Imports are the imports inside the module, from all files including tests.
+	Path    string
 	Imports []string
-	// External are the imports outside the module from non-test files, with their raw paths:
-	// the purity rule judges these, tests may use the standard library freely.
+	// WHY: only non-test files are collected here — the purity rule judges these; test files may
+	// use the standard library freely, like the actors.
 	External []string
 }
 
-// LoadPackages lists the packages of the module in root, with all build tags in tags.
 func LoadPackages(root string, tags []string) ([]Package, error) {
 	args := []string{"list", "-e", "-json"}
 	if len(tags) > 0 {
@@ -182,26 +145,22 @@ func LoadPackages(root string, tags []string) ([]Package, error) {
 	return pkgs, nil
 }
 
-// Violation is one broken rule.
 type Violation struct {
-	Rule string // short name of the rule, for example "import"
+	Rule string
 	Msg  string
 }
 
 func (v Violation) String() string { return v.Rule + ": " + v.Msg }
 
-// owner is who a package belongs to.
 type owner struct {
 	actor bool
-	block string // the building block that owns the package
+	block string
 }
 
-// Check checks the packages in root against the model.
 func Check(root string, m *Model, pkgs []Package) []Violation {
 	var vs []Violation
 	add := func(rule, format string, a ...any) { vs = append(vs, Violation{rule, fmt.Sprintf(format, a...)}) }
 
-	// Model checks.
 	exists := func(p string) bool { _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); return err == nil }
 	for _, b := range sortedElements(m.Blocks) {
 		switch {
@@ -253,8 +212,8 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		}
 	}
 
-	// Shared paths: every building block and every interface has its own path, with one exception:
-	// an interface may share the path of its provider, then the package itself is the contract.
+	// WHY: every path is unique except one — an interface may share the path of its provider,
+	// then the package itself is the contract (the pure-core pattern).
 	byPath := map[string][]string{}
 	for _, es := range []map[string]*Element{m.Blocks, m.Interfaces} {
 		for _, e := range es {
@@ -269,7 +228,7 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 			continue
 		}
 		if packageIsContract(m, ids) {
-			continue // the interface is the package of its provider
+			continue // WHY: the interface is the package of its provider — allowed
 		}
 		shared = append(shared, p)
 	}
@@ -282,7 +241,7 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 			p, strings.Join(ids, " and "))
 	}
 
-	// Ownership: the deepest matching building-block path wins.
+	// WHY: the deepest matching building-block path wins — a nested block owns its packages.
 	ownerOf := func(pkg string) (owner, bool) {
 		if under(pkg, ActorDir) {
 			return owner{actor: true}, true
@@ -310,8 +269,7 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		owners[p.Path] = o
 	}
 
-	// Allowed imports per building block.
-	importsOf := map[string]map[string]bool{} // block -> imported package paths (union over its packages)
+	importsOf := map[string]map[string]bool{}
 	for _, p := range pkgs {
 		o := owners[p.Path]
 		if o.actor || o.block == "" {
@@ -326,29 +284,29 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 			set[q] = true
 		}
 	}
-	allowed := map[string]map[string]bool{} // block -> allowed package paths
+	allowed := map[string]map[string]bool{}
 	for _, b := range m.Blocks {
 		set := map[string]bool{}
 		for pkg, o := range owners {
 			if o.block == b.ID {
-				set[pkg] = true // the block uses its own inside
+				set[pkg] = true // WHY: the block uses its own inside
 			}
 		}
 		for _, r := range b.Requires {
 			if i := m.Interfaces[r]; i != nil && i.Path != "" {
 				if pkg := contractPkg(m, i); pkg != "." && pkg != "" {
-					set[pkg] = true // the package that holds the contract of a required interface
+					set[pkg] = true // WHY: the block requires the interface's contract package
 				}
 			}
 			if c := m.Blocks[r]; c != nil && c.Path != "" {
-				set[c.Path] = true // the package of a required building block
+				set[c.Path] = true // WHY: the block requires this building block by name
 			}
 		}
 		for _, c := range m.Blocks {
 			if c.Parent == b.ID {
 				for pkg, o := range owners {
 					if o.block == c.ID {
-						set[pkg] = true // the parent wires its direct children (white box)
+						set[pkg] = true // WHY: the parent wires its direct children (white box)
 					}
 				}
 			}
@@ -356,9 +314,9 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		allowed[b.ID] = set
 	}
 
-	// Purity: a pure block (its technology says so) imports no engine, I/O, cgo or UI package.
-	// Outside the module only the stdlib allowlist is permitted; imports inside the module are
-	// governed by the import rules. Test files are exempt: tests may use anything the actors use.
+	// WHY: a pure block imports no engine, I/O, cgo or UI package — outside the module only the
+	// stdlib allowlist; inside the module the import rules govern. Test files are exempt: the
+	// actors may use anything.
 	for _, b := range sortedElements(m.Blocks) {
 		if !strings.Contains(b.Technology, "(pure)") {
 			continue
@@ -378,7 +336,6 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		}
 	}
 
-	// Imports.
 	for _, p := range pkgs {
 		op, ok := owners[p.Path]
 		if !ok {
@@ -387,7 +344,7 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		for _, q := range p.Imports {
 			oq, ok := owners[q]
 			if !ok {
-				continue // reported as a package without owner
+				continue // WHY: reported as a package without owner
 			}
 			if msg := checkImport(m, op, oq, allowed[op.block][q]); msg != "" {
 				add("import", "%s imports %s: %s", p.Path, q, msg)
@@ -395,17 +352,16 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		}
 	}
 
-	// Strict requires: every required interface or block is imported by the building block itself.
 	for _, b := range sortedElements(m.Blocks) {
 		for _, r := range b.Requires {
 			pkg := ""
 			switch {
 			case m.Interfaces[r] != nil:
-				pkg = contractPkg(m, m.Interfaces[r]) // the package that holds the contract
+				pkg = contractPkg(m, m.Interfaces[r])
 			case m.Blocks[r] != nil:
-				pkg = m.Blocks[r].Path // the package of the required building block
+				pkg = m.Blocks[r].Path
 			default:
-				continue // the arc42 validator reports unknown references
+				continue // WHY: the arc42 validator reports unknown references
 			}
 			if pkg == "" || pkg == "." {
 				continue
@@ -419,8 +375,6 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 	return vs
 }
 
-// packageIsContract reports whether the elements on one path are exactly one interface and its
-// provider building block: then the package itself is the contract of the interface.
 func packageIsContract(m *Model, ids []string) bool {
 	if len(ids) != 2 {
 		return false
@@ -436,8 +390,6 @@ func packageIsContract(m *Model, ids []string) bool {
 	return iface != nil && block != nil && iface.Provider == block.ID
 }
 
-// contractPkg is the package that holds the contract of an interface: the path itself when the
-// interface is the package of its provider, otherwise the directory of its contract file.
 func contractPkg(m *Model, i *Element) string {
 	if packageIsContract(m, []string{i.ID, i.Provider}) && m.Blocks[i.Provider] != nil &&
 		m.Blocks[i.Provider].Path == i.Path {
@@ -446,17 +398,15 @@ func contractPkg(m *Model, i *Element) string {
 	return filepath.Dir(i.Path)
 }
 
-// checkImport returns "" if the import from op to oq is allowed, otherwise what to change.
 func checkImport(m *Model, op, oq owner, allowed bool) string {
 	switch {
 	case op.actor:
-		return "" // an actor (tests) may use anything; the contracts live inside the packages
+		return "" // WHY: an actor (tests) may use anything; the contracts live inside the packages
 	case oq.actor:
 		return "a building block depends on a test; remove the import"
 	case allowed:
 		return ""
 	}
-	// The hint: the interfaces the target block provides, if any.
 	var names []string
 	for _, i := range sortedElements(m.Interfaces) {
 		if i.Provider == oq.block {
@@ -470,7 +420,6 @@ func checkImport(m *Model, op, oq owner, allowed bool) string {
 	return fmt.Sprintf("%s uses the inside of %s without requiring it; %s", op.block, oq.block, hint)
 }
 
-// under reports whether path p lies in dir (or is dir).
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
 
 func sortedElements(m map[string]*Element) []*Element {

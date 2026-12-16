@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// vector is the language-neutral test vector format shared by all implementations.
 type vector struct {
 	Start    State `json:"start"`
 	Input    Input `json:"input"`
@@ -27,7 +26,6 @@ func TestTranscriptInListeningModeRequestsLLMAndWaits(t *testing.T) {
 		t.Fatalf("decode test vector: %v", err)
 	}
 
-	// A fresh conversation starts in the mode the vector declares.
 	start := New()
 	if !reflect.DeepEqual(start, v.Start) {
 		t.Fatalf("fresh state = %+v, want %+v", start, v.Start)
@@ -42,12 +40,10 @@ func TestTranscriptInListeningModeRequestsLLMAndWaits(t *testing.T) {
 		t.Errorf("effects = %+v, want %+v", gotEffects, v.Expected.Effects)
 	}
 
-	// Reproducible: the same state and input give the same result.
 	againState, againEffects := Step(start, v.Input)
 	if !reflect.DeepEqual(gotState, againState) || !reflect.DeepEqual(gotEffects, againEffects) {
 		t.Errorf("step is not reproducible: %+v %+v vs %+v %+v", gotState, gotEffects, againState, againEffects)
 	}
-	// Pure: the input state is not modified.
 	if !reflect.DeepEqual(start, New()) {
 		t.Errorf("input state was modified: %+v", start)
 	}

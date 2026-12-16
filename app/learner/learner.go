@@ -2,9 +2,6 @@ package learner
 
 import "sort"
 
-// Apply returns a new profile that reflects the judged evidence.
-// Correct words join the known vocabulary; wrong words count towards their named error pattern.
-// The input profile is not modified. The result's collections are never nil.
 func Apply(p Profile, evidence []Evidence) Profile {
 	known := make(map[string]struct{}, len(p.KnownVocabulary))
 	for _, w := range p.KnownVocabulary {

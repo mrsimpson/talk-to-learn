@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// defaultsVector is the vector format for the default behavior: a list of named cases,
-// each with the same start/input/expected shape as a single vector.
 type defaultsVector struct {
 	Cases []struct {
 		Name     string `json:"name"`
@@ -40,16 +38,13 @@ func TestUnhandledInputNeverCorruptsState(t *testing.T) {
 
 			gotState, gotEffects := Step(start, c.Input)
 
-			// The state stays exactly as it was.
 			if !reflect.DeepEqual(gotState, c.Expected.State) {
 				t.Errorf("state = %+v, want %+v", gotState, c.Expected.State)
 			}
-			// No effects: the empty list, which is what the vector format says.
 			if !reflect.DeepEqual(gotEffects, c.Expected.Effects) {
 				t.Errorf("effects = %#v, want %#v", gotEffects, c.Expected.Effects)
 			}
 
-			// Pure: the input state is not modified.
 			if !reflect.DeepEqual(start, c.Start) {
 				t.Errorf("input state was modified: %+v", start)
 			}

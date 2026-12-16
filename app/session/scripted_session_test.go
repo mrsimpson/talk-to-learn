@@ -1,33 +1,9 @@
 package session_test
 
-// The headless scripted session: the acceptance test of milestone M2. A session runs end to end
-// against a fake input source, fake voice, LLM and store, an injected clock and a recording
-// listener.
-//
-// External test package on purpose: the tests use only the public API of the block, which is the
-// discipline we want for the contracts (if-ui, if-llm, if-store, if-voice).
-//
-// The contract this file expects (written by the green phase into input.go, ui.go, llm.go,
-// store.go and voice.go):
-//
-//	session.InputSource  Next(ctx) (session.Input, error)  blocks until the next input; io.EOF ends the script
-//	                     DrainTurnEnds() []session.Input   PROVISIONAL: takes the turn-end inputs that arrived
-//	                                                       meanwhile out of the queue, without blocking, oldest
-//	                                                       first; commands stay queued, in order
-//	session.Input        {Kind session.InputKind, Text string, Command session.Command}
-//	                     session.InputTurnEnd: a confirmed end of turn (Text is the transcript)
-//	                     session.InputCommand: a UI command (Command names it)
-//	session.Command      a string; the session's own vocabulary: CommandRepeatTarget, CommandListenAgain
-//	voice.Voice          Speak(ctx, voice.SpeakCommand) error  blocks until the text is spoken (output side only)
-//	session.LLM          Complete(ctx, session.LLMRequest) (session.LLMAnswer, error)
-//	session.Store        LoadProfile(ctx, user) / SaveEvidence(ctx, user, evidence)
-//	session.Clock        Now() time.Time
-//	session.Listener     Publish(session.Event)   (the if-ui port: an interface with plain data)
-//	session.New(session.Deps{User, Inputs, Voice, LLM, Store, Clock, Listener}) *session.Session
-//	(*Session).Run(ctx) error; (*Session).State()
-//
-// Events are asserted through their JSON encoding, not through Go field names: the encoding is
-// the language-neutral contract of if-ui. Scripts and expected events are in testdata/*.json.
+// WHY: an external test package on purpose — the tests use only the public API of the block,
+// which is the discipline the contracts (if-ui, if-llm, if-store, if-voice) want. Events are
+// asserted through their JSON encoding, not through Go field names: the encoding is the
+// language-neutral contract of if-ui.
 
 import (
 	"bytes"
@@ -46,10 +22,8 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
-// --- vector format -------------------------------------------------------------------------
-
-// wireEvent is the language-neutral encoding of a session event. Decoding with unknown fields
-// disallowed pins the vocabulary: kind, text, mode, stage, duration_ms, reason.
+// WHY: decoding with unknown fields disallowed pins the wire vocabulary — an event or vector
+// field outside kind, text, mode, stage, duration_ms, reason fails the test.
 type wireEvent struct {
 	Kind       string `json:"kind"`
 	Text       string `json:"text,omitempty"`
@@ -59,7 +33,6 @@ type wireEvent struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-// scriptedInput is the vector encoding of a session.Input: a turn-end (text) or a command.
 type scriptedInput struct {
 	Kind    string `json:"kind"`
 	Text    string `json:"text"`
@@ -124,23 +97,21 @@ func toInput(t *testing.T, e scriptedInput) session.Input {
 	case "turn-end":
 		return session.Input{Kind: session.InputTurnEnd, Text: e.Text}
 	case "command":
-		// The command is converted as is: vectors also send names the session does not know.
+		// WHY: converted as is — vectors also send names the session does not know, and the
+		// session must reject them visibly.
 		return session.Input{Kind: session.InputCommand, Command: session.Command(e.Command)}
 	}
 	t.Fatalf("test vector: unknown input kind %q", e.Kind)
 	return session.Input{}
 }
 
-// --- fakes (local to the test; they record calls in order) ---------------------------------------
-
-// callLog is the ordered record of calls through the ports. DrainTurnEnds is a non-blocking poll
-// and is deliberately not recorded: how often the conductor polls is not part of the
-// specification.
+// WHY: DrainTurnEnds is a non-blocking poll and is deliberately not recorded — how often the
+// conductor polls is not part of the specification.
 type callLog struct{ calls []string }
 
 func (l *callLog) add(call string) { l.calls = append(l.calls, call) }
 
-// fakeClock is the injected clock; only the fakes advance it, so every duration is deterministic.
+// WHY: only the fakes advance the clock, so every measured duration is deterministic.
 type fakeClock struct{ now time.Time }
 
 func (c *fakeClock) Now() time.Time   { return c.now }
@@ -149,9 +120,8 @@ func newFakeClock() *fakeClock {
 	return &fakeClock{now: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)}
 }
 
-// fakeSource is the merged input source as a deterministic script: Next hands out what arrived
-// while the conductor was busy first (queue, no clock advance: it arrived earlier), then the
-// script steps, advancing the clock by the step's wait. An exhausted script is io.EOF.
+// WHY: queued inputs go first because they arrived while the conductor was busy — earlier; the
+// fake reproduces arrival order deterministically, and an exhausted script is io.EOF.
 type fakeSource struct {
 	log    *callLog
 	clock  *fakeClock
@@ -183,8 +153,8 @@ func (s *fakeSource) Next(ctx context.Context) (session.Input, error) {
 	return step.input, nil
 }
 
-// DrainTurnEnds takes the queued turn-ends out of the queue; commands stay, in order. Taking
-// them out (not peeking) is the contract: a drained transcript must never come back through Next.
+// WHY: taking the turn-ends out, not peeking — a drained transcript must never come back
+// through Next; commands stay, in order.
 func (s *fakeSource) DrainTurnEnds() []session.Input {
 	var drained, kept []session.Input
 	for _, in := range s.queue {
@@ -198,7 +168,6 @@ func (s *fakeSource) DrainTurnEnds() []session.Input {
 	return drained
 }
 
-// fakeVoice is the output side of the voice: it speaks. The fake advances the clock by speakMS.
 type fakeVoice struct {
 	t       *testing.T
 	log     *callLog
@@ -209,9 +178,8 @@ type fakeVoice struct {
 
 func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 	v.log.add("voice.speak")
-	// The conductor only ever holds machine-produced state (plus the last spoken text, which is
-	// machine-produced text) and must never speak empty text. There is no filter in the
-	// conductor: a filter would hide a machine regression, this fake reports it.
+	// WHY: the conductor has no filter on empty text — a filter would hide a machine
+	// regression, this fake reports it.
 	if cmd.Text == "" {
 		v.t.Errorf("the voice was told to speak empty text")
 	}
@@ -249,8 +217,6 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 	step := l.script[0]
 	l.script = l.script[1:]
 	l.clock.advance(step.advanceMS)
-	// The learner speaks (or presses a key) while the request is in flight: the inputs wait in
-	// the source.
 	l.source.queue = append(l.source.queue, step.arrivals...)
 	if step.err != nil {
 		return session.LLMAnswer{}, step.err
@@ -258,8 +224,7 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 	return step.answer, nil
 }
 
-// fakeStore records every call; in M2 the conductor must not call it at all (evidence effects
-// are deferred debt).
+// WHY: in M2 the conductor must not call the store at all — evidence effects are deferred debt.
 type fakeStore struct{ log *callLog }
 
 func (s *fakeStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
@@ -272,12 +237,9 @@ func (s *fakeStore) SaveEvidence(ctx context.Context, user string, evidence []le
 	return nil
 }
 
-// recordingListener is the fake user interface: it keeps the published events in order.
 type recordingListener struct{ events []session.Event }
 
 func (r *recordingListener) Publish(e session.Event) { r.events = append(r.events, e) }
-
-// --- the harness -----------------------------------------------------------------------------
 
 type outcome struct {
 	events []wireEvent
@@ -288,8 +250,8 @@ type outcome struct {
 	runErr error
 }
 
-// runScripted builds the session from a vector and runs it. Run is synchronous and
-// deterministic; the watchdog only turns a hang into a test failure.
+// WHY: the watchdog only turns a hang into a test failure — Run itself is synchronous and
+// deterministic.
 func runScripted(t *testing.T, v scriptedVector) outcome {
 	t.Helper()
 	log := &callLog{}
@@ -342,8 +304,7 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 	}
 }
 
-// startRun runs the session on its own goroutine, so a test can watch it hang instead of hanging
-// with it.
+// WHY: on its own goroutine, so a test can watch the session hang instead of hanging with it.
 func startRun(s *session.Session, ctx context.Context) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- s.Run(ctx) }()
@@ -361,8 +322,6 @@ func awaitRun(t *testing.T, done <-chan error) error {
 	}
 }
 
-// encodeEvents pushes every event through JSON and decodes it strictly into the documented
-// vocabulary: an event field outside the vocabulary fails the test.
 func encodeEvents(t *testing.T, events []session.Event) []wireEvent {
 	t.Helper()
 	wire := make([]wireEvent, 0, len(events))
@@ -382,8 +341,8 @@ func encodeEvents(t *testing.T, events []session.Event) []wireEvent {
 	return wire
 }
 
-// sameStrings compares two lists, an absent list equal to an empty one: "nothing was spoken" is
-// the same fact whether the fake kept nil or the vector wrote [].
+// WHY: an absent list equals an empty one — "nothing was spoken" is the same fact whether the
+// fake kept nil or the vector wrote [].
 func sameStrings(got, want []string) bool {
 	if len(got) == 0 && len(want) == 0 {
 		return true
@@ -391,8 +350,6 @@ func sameStrings(got, want []string) bool {
 	return reflect.DeepEqual(got, want)
 }
 
-// assertOutcome checks what all scenarios share: a clean run, the machine where the vector says
-// it ends, and exactly the expected events and port calls, in order.
 func assertOutcome(t *testing.T, v scriptedVector, got outcome) {
 	t.Helper()
 	if got.runErr != nil {
@@ -422,8 +379,6 @@ func assertOutcome(t *testing.T, v scriptedVector, got outcome) {
 	if storeCalls != v.Expected.StoreCalls {
 		t.Errorf("store calls = %d, want %d: evidence effects are deferred", storeCalls, v.Expected.StoreCalls)
 	}
-	// Timing: every timing event names its stage and has a non-negative duration; the exact
-	// values are in the vector and come from the fake clock.
 	for _, e := range got.events {
 		if e.Kind == "timing" && (e.Stage == "" || e.DurationMS < 0) {
 			t.Errorf("malformed timing event %+v", e)
@@ -441,11 +396,6 @@ func countKind(events []wireEvent, kind string) int {
 	return n
 }
 
-// --- scenarios: the turn (the M2 acceptance scenarios, reworked onto the merged source) -------------
-
-// Scenario G: one full turn. The transcript, the reply that will be spoken and the timing of
-// the stages listen, llm and speak reach the stream in order; the reply is spoken verbatim
-// (whitespace included, never normalized); the store receives nothing.
 func TestScriptedSessionRunsOneTurnEndToEnd(t *testing.T) {
 	v := loadVector(t, "scripted_turn_end_to_end.json")
 	got := runScripted(t, v)
@@ -467,14 +417,9 @@ func TestScriptedSessionRunsOneTurnEndToEnd(t *testing.T) {
 	}
 }
 
-// Scenario F: barge-in. A transcript arrives while the machine awaits the LLM. The conductor
-// takes it out of the source with DrainTurnEnds after the answer is in, drops it and says so in
-// the stream; the first turn proceeds with its own answer.
-//
-// The conversation ignores a transcript in awaiting-llm anyway, so "the machine never receives
-// it" is not observable through the machine: the assertions rest on the dropped event, the single
-// LLM request, the port calls (the dropped transcript is never pulled through Next) and the
-// unchanged flow of the first turn.
+// WHY: the machine ignores a transcript in awaiting-llm anyway, so "the machine never receives
+// it" is not observable through it — the assertions rest on the dropped event, the single LLM
+// request and the port calls (the dropped transcript is never pulled through Next).
 func TestScriptedSessionDropsBargeInVisibly(t *testing.T) {
 	v := loadVector(t, "scripted_barge_in_dropped.json")
 	got := runScripted(t, v)
@@ -497,10 +442,9 @@ func TestScriptedSessionDropsBargeInVisibly(t *testing.T) {
 	}
 }
 
-// Scenario F2: only transcripts are barge-in. A command that arrives while the LLM request is in
-// flight is NOT dropped and not lost: it stays in the source and the next pull delivers it, so it
-// reaches the machine after the answer has been processed. (The drain takes turn-ends only; a
-// drain that swallowed commands would lose the learner's key press.)
+// WHY: only transcripts are barge-in — a drain that swallowed commands would lose the learner's
+// key press; a command that arrives mid-request stays queued and reaches the machine after the
+// answer.
 func TestScriptedSessionKeepsACommandThatArrivedDuringTheRequest(t *testing.T) {
 	v := loadVector(t, "scripted_command_during_llm_request.json")
 	got := runScripted(t, v)
@@ -511,9 +455,6 @@ func TestScriptedSessionKeepsACommandThatArrivedDuringTheRequest(t *testing.T) {
 	}
 }
 
-// Scenario H: an LLM failure does not hang. The conductor feeds the machine a malformed
-// (empty-verdict) answer; the fallback ends the request cycle; empty reply means no speak
-// effect; the failure is visible; the next turn works, so the machine is not stuck.
 func TestScriptedSessionSurvivesLLMFailure(t *testing.T) {
 	v := loadVector(t, "scripted_llm_failure.json")
 	got := runScripted(t, v)
@@ -536,13 +477,6 @@ func TestScriptedSessionSurvivesLLMFailure(t *testing.T) {
 	}
 }
 
-// --- scenarios: commands -----------------------------------------------------------------------
-
-// Scenario A: repeat-target while the machine is in correcting. The session maps its command to
-// conversation.CommandRepeatTarget and routes it through Step: the machine steps, so a state event
-// is published FIRST (the state is unchanged, the event is idempotent), then the tutor-text of
-// the expected sentence, then the speak timing. The target is spoken verbatim. A command is not a
-// transcript: it publishes no transcript event and no listen timing, and the LLM is not asked.
 func TestScriptedSessionRepeatTargetStepsTheMachineAndSpeaksTheTarget(t *testing.T) {
 	v := loadVector(t, "scripted_command_repeat_target.json")
 	got := runScripted(t, v)
@@ -556,9 +490,8 @@ func TestScriptedSessionRepeatTargetStepsTheMachineAndSpeaksTheTarget(t *testing
 	}
 }
 
-// Scenario A2: repeat-target outside correcting is a machine no-op, and it is still a machine
-// step: the state event is published (every step publishes one, no-ops included; the conductor
-// never diffs states), and nothing is spoken.
+// WHY: a no-op is still a machine step — the conductor never diffs states, so every step
+// publishes one, no-ops included.
 func TestScriptedSessionRepeatTargetOutsideCorrectingPublishesStateAndSpeaksNothing(t *testing.T) {
 	v := loadVector(t, "scripted_command_repeat_target_noop.json")
 	got := runScripted(t, v)
@@ -569,16 +502,13 @@ func TestScriptedSessionRepeatTargetOutsideCorrectingPublishesStateAndSpeaksNoth
 	}
 }
 
-// Scenario B: listen-again after a spoken reply. The session replays the last spoken text
-// verbatim (whitespace included), WITHOUT stepping the machine: between the end of the first
-// turn and the replay there is no state event. The replay is published as tutor-text (the text
-// the learner is about to hear) and measured like any speak.
+// WHY: the replay does not step the machine — listen-again is session-level — and it replays the
+// text verbatim, whitespace included.
 func TestScriptedSessionListenAgainReplaysTheLastTextWithoutStepping(t *testing.T) {
 	v := loadVector(t, "scripted_command_listen_again.json")
 	got := runScripted(t, v)
 	assertOutcome(t, v, got)
 
-	// The first turn has exactly two state events (awaiting-llm, listening); the replay adds none.
 	if n := countKind(got.events, "state"); n != 2 {
 		t.Errorf("state events = %d, want 2: listen-again is a session-level command, it does not step the machine", n)
 	}
@@ -589,7 +519,7 @@ func TestScriptedSessionListenAgainReplaysTheLastTextWithoutStepping(t *testing.
 		case "state":
 			lastState = i
 		case "tutor-text":
-			replay = i // the last tutor-text is the replay
+			replay = i
 		}
 	}
 	if replay < lastState {
@@ -600,9 +530,9 @@ func TestScriptedSessionListenAgainReplaysTheLastTextWithoutStepping(t *testing.
 	}
 }
 
-// Scenario B2: "the last spoken text" is the last text that was spoken, not the last reply: after
-// a wrong verdict the machine speaks the reply and then the target, so listen-again replays the
-// target. The machine stays in correcting with its expected sentence.
+// WHY: "the last spoken text" is the last text that was SPOKEN, not the last reply — after a
+// wrong verdict the machine speaks the reply and then the target, so listen-again replays the
+// target.
 func TestScriptedSessionListenAgainReplaysTheTargetAfterACorrection(t *testing.T) {
 	v := loadVector(t, "scripted_command_listen_again_after_correction.json")
 	got := runScripted(t, v)
@@ -613,11 +543,9 @@ func TestScriptedSessionListenAgainReplaysTheTargetAfterACorrection(t *testing.T
 	}
 }
 
-// Scenario C: listen-again before anything was spoken. Defined behavior: there is nothing to
-// replay, so the session publishes a visible dropped event (Text: the command name, Reason:
-// session.ReasonNothingSpoken), speaks nothing, does not step the machine and keeps running. Once
-// something has been spoken, the same command replays it. The learner was silent for the first
-// three seconds: a command reaches the conductor without any transcript before it.
+// WHY: nothing was spoken, so there is nothing to replay — the learner's silence before the
+// command makes a command reach the conductor without any transcript before it; the drop must be
+// visible, never silent.
 func TestScriptedSessionListenAgainBeforeAnythingSpokenIsDroppedVisibly(t *testing.T) {
 	v := loadVector(t, "scripted_command_listen_again_nothing_spoken.json")
 	got := runScripted(t, v)
@@ -631,10 +559,8 @@ func TestScriptedSessionListenAgainBeforeAnythingSpokenIsDroppedVisibly(t *testi
 	}
 }
 
-// Scenario D: an unknown command (and the empty one). The session rejects it ITSELF with a visible
-// dropped event, Reason session.ReasonUnknownCommand, Text the command as sent; it never relies on
-// the machine's silent no-op: the machine is not stepped, so no state event is published for it.
-// The run continues and the next transcript is handled normally.
+// WHY: the session rejects unknown commands itself, visibly — it never relies on the machine's
+// silent no-op, so no state event is published for them.
 func TestScriptedSessionRejectsAnUnknownCommandVisibly(t *testing.T) {
 	v := loadVector(t, "scripted_command_unknown.json")
 	got := runScripted(t, v)
@@ -654,11 +580,8 @@ func TestScriptedSessionRejectsAnUnknownCommandVisibly(t *testing.T) {
 	}
 }
 
-// --- scenarios: waiting for input (a blocking source; the only tests with real goroutines) ------------
-
-// chanSource is a source that really blocks, so a test can observe Run waiting. The channels are
-// test machinery: they never appear in a contract. feed delivers inputs; closing it is io.EOF.
-// waiting is signalled each time Next starts to wait.
+// WHY: the channels are test machinery that lets a test observe Run really blocking — they never
+// appear in a contract.
 type chanSource struct {
 	feed    chan session.Input
 	waiting chan struct{}
@@ -712,8 +635,8 @@ func newBlockedSession(t *testing.T, src *chanSource) (*session.Session, *record
 	return s, listener
 }
 
-// Scenario E: ctx cancelled while Run waits for the next input. Run returns the ctx error (not
-// nil, not a wrapped surprise: errors.Is works), publishes nothing and leaves the machine alone.
+// WHY: the ctx error comes back as itself — errors.Is works, no wrapped surprise — and nothing
+// is published and the machine is left alone.
 func TestRunReturnsTheContextErrorWhenCancelledWhileWaitingForInput(t *testing.T) {
 	src := newChanSource()
 	s, listener := newBlockedSession(t, src)
@@ -722,7 +645,7 @@ func TestRunReturnsTheContextErrorWhenCancelledWhileWaitingForInput(t *testing.T
 	defer cancel()
 	done := startRun(s, ctx)
 
-	src.awaitWaiting(t) // Run is blocked in Next: the learner is silent
+	src.awaitWaiting(t)
 	cancel()
 	err := awaitRun(t, done)
 
@@ -737,24 +660,22 @@ func TestRunReturnsTheContextErrorWhenCancelledWhileWaitingForInput(t *testing.T
 	}
 }
 
-// A command reaches the conductor while the learner is SILENT: Run is blocked waiting for input
-// and a command alone wakes it. This is why the commands and the transcripts share one source:
-// a conductor that only wakes on a voice event would not see the key press until the learner
-// speaks. Here no transcript ever arrives.
+// WHY: this is why commands and transcripts share one source — a conductor that only woke on a
+// voice event would not see the key press until the learner speaks. No transcript ever arrives.
 func TestRunWakesOnACommandWhileTheLearnerIsSilent(t *testing.T) {
 	src := newChanSource()
 	s, listener := newBlockedSession(t, src)
 
 	done := startRun(s, context.Background())
 
-	src.awaitWaiting(t) // silent: blocked in Next
+	src.awaitWaiting(t)
 	select {
 	case src.feed <- session.Input{Kind: session.InputCommand, Command: session.CommandRepeatTarget}:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not take the command: a blocked conductor must wake on a command")
 	}
-	src.awaitWaiting(t) // the command was handled; Run waits again
-	close(src.feed)     // the script ends
+	src.awaitWaiting(t)
+	close(src.feed)
 	if err := awaitRun(t, done); err != nil {
 		t.Errorf("Run = %v, want nil", err)
 	}

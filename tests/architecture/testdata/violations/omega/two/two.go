@@ -1,4 +1,4 @@
-// Package two (bb-two) uses the package of its sibling one without requiring it: a violation.
+// WHY: violation fixture — bb-two uses its sibling one's package without requiring it.
 package two
 
 import _ "example.com/violations/omega/one"

@@ -8,25 +8,20 @@ import (
 	"testing"
 )
 
-// renderVectorSource maps a TUI render vector (app/tui/testdata/render) to the session vector it
-// transcribes. The TUI renders events it does not produce; without this check a changed conductor
-// event sequence would leave the TUI copies stale while every test stayed green (cycle-14 judge).
+// WHY: the TUI renders events it does not produce — without this check a changed conductor event
+// sequence would leave the TUI transcriptions stale while every test stayed green.
 var renderVectorSource = map[string]string{
 	"turn_end_to_end.json":  "scripted_turn_end_to_end.json",
 	"barge_in_dropped.json": "scripted_barge_in_dropped.json",
 	"llm_failure.json":      "scripted_llm_failure.json",
 }
 
-// commandsDroppedIsSynthetic documents the one render vector without a single source: it stitches
-// together several command scenarios (nothing-spoken, unknown commands, a correcting turn), so no
-// session vector holds its event sequence. Its conductor-level coverage lives in the command
-// scenario tests; its rendering coverage lives in the TUI vectors.
+// WHY: the one render vector without a single source — it stitches together several command
+// scenarios, so no session vector holds its event sequence.
 const commandsDroppedIsSynthetic = "commands_dropped.json"
 
-// TestRenderVectorsTranscribeTheSessionVectors asserts that every TUI render vector that claims a
-// source holds byte-equal events: the same kinds, the same payloads, the same order. When the
-// conductor's event sequence changes, its session vector is updated deliberately — and this test
-// forces the TUI transcription to follow in the same change.
+// WHY: when the conductor's event sequence changes, its session vector is updated deliberately —
+// this test forces the TUI transcription to follow in the same change.
 func TestRenderVectorsTranscribeTheSessionVectors(t *testing.T) {
 	tuiDir := filepath.Join("..", "tui", "testdata", "render")
 	entries, err := os.ReadDir(tuiDir)
@@ -42,7 +37,7 @@ func TestRenderVectorsTranscribeTheSessionVectors(t *testing.T) {
 		source, ok := renderVectorSource[name]
 		switch {
 		case name == commandsDroppedIsSynthetic:
-			seen[name] = true // excluded on purpose, see the constant
+			seen[name] = true
 		case !ok:
 			t.Errorf("render vector %s has no entry in renderVectorSource: add its source or document why it is synthetic", name)
 		default:
@@ -61,7 +56,6 @@ func TestRenderVectorsTranscribeTheSessionVectors(t *testing.T) {
 	}
 }
 
-// readEvents loads a JSON file and returns the value at the given path of keys, as generic data.
 func readEvents(t *testing.T, path string, keys ...string) any {
 	t.Helper()
 	raw, err := os.ReadFile(path)

@@ -1,34 +1,8 @@
 package tui_test
 
-// The key contract of if-terminal (app/tui/keys.go), in the eyes of its client:
-//
-//	tui.Key                a plain string key. The bindings: "r", "l", "q"
-//	                       (tui.KeyRepeatTarget, tui.KeyListenAgain, tui.KeyQuit).
-//	tui.Binding            {Key Key, Command session.Command, Quit bool}: a key and its meaning.
-//	                       A binding is EITHER a session command OR quit, never both.
-//	tui.Bindings           the fixed table, plain data: r → repeat-target, l → listen-again,
-//	                       q → quit. Its JSON encoding is the stable, testable encoding of the
-//	                       contract: key, command (omitted when empty), quit (omitted when false).
-//	tui.BindingFor(key)    (Binding, bool): the binding of a key; false for an unbound key.
-//	tui.HandleKey(ctx, key, sink, cancel) error
-//	                       applies one key press: a command binding sends the command to the sink
-//	                       with the caller's ctx and returns the sink's error; the quit binding
-//	                       calls cancel and sends NOTHING (quit is not a session command and never
-//	                       reaches a sink); an unknown key is ignored silently — no command, no
-//	                       crash, nil error. The TUI sends only commands of the session
-//	                       vocabulary; it does not validate them (the session rejects unknown
-//	                       commands visibly, ReasonUnknownCommand).
-//
-// The command-sending half of if-ui: session.CommandSink, a plain interface
-//
-//	Send(ctx context.Context, c session.Command) error
-//
-// to be defined in app/session/ui.go in the GREEN phase. The evidence file left the command-sending
-// path of if-ui open ("commands to it" was always in its description); this cycle decides it: a
-// plain interface in the session package, NO channels and NO func fields (ADR 0001 §6). The
-// composition root wires the real sink (the M3 pump / an adapter); the tests use the fake below,
-// which records the commands. cancel is a plain context.CancelFunc argument of HandleKey —
-// in-process plumbing of the TUI, not a port contract, so no callback rule is touched.
+// WHY: the command-sending half of if-ui is a plain interface in the session package, NO channels
+// and NO func fields (ADR 0001 §6); cancel is a plain context.CancelFunc — in-process plumbing of
+// the TUI, not a port contract.
 
 import (
 	"bytes"
@@ -43,9 +17,8 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/tui"
 )
 
-// fakeSink records the commands the UI sends. It implements the CommandSink contract of if-ui
-// (session.CommandSink, defined in app/session/ui.go in the GREEN phase); this assertion is the
-// sink contract test: it fails until the contract exists with exactly this shape.
+// WHY: the assertion below is the sink contract test — it fails until the contract exists with
+// exactly this shape.
 type fakeSink struct {
 	sent []session.Command
 	ctxs []context.Context
@@ -60,8 +33,6 @@ func (f *fakeSink) Send(ctx context.Context, c session.Command) error {
 
 var _ session.CommandSink = (*fakeSink)(nil)
 
-// TestBindingsAreTheKeyContract pins the table as plain data: exactly three bindings, each key
-// once, quit exactly once, and the key literals are stable.
 func TestBindingsAreTheKeyContract(t *testing.T) {
 	want := []tui.Binding{
 		{Key: tui.KeyRepeatTarget, Command: session.CommandRepeatTarget},
@@ -77,8 +48,6 @@ func TestBindingsAreTheKeyContract(t *testing.T) {
 	}
 }
 
-// TestEveryBindingIsExactlyOneMeaning: a binding is either a command or quit, and a command
-// binding sends a command of the session vocabulary — the TUI never sends anything else.
 func TestEveryBindingIsExactlyOneMeaning(t *testing.T) {
 	seen := map[tui.Key]bool{}
 	for _, b := range tui.Bindings {
@@ -96,7 +65,6 @@ func TestEveryBindingIsExactlyOneMeaning(t *testing.T) {
 	}
 }
 
-// TestBindingsHaveAStableEncoding pins the JSON encoding of the contract.
 func TestBindingsHaveAStableEncoding(t *testing.T) {
 	raw, err := json.Marshal(tui.Bindings)
 	if err != nil {
@@ -117,7 +85,6 @@ func TestBindingsHaveAStableEncoding(t *testing.T) {
 	}
 }
 
-// TestBindingFor: every bound key resolves to its binding; unbound keys resolve to nothing.
 func TestBindingFor(t *testing.T) {
 	b, ok := tui.BindingFor(tui.KeyRepeatTarget)
 	if !ok || b.Command != session.CommandRepeatTarget || b.Quit {
@@ -138,8 +105,6 @@ func TestBindingFor(t *testing.T) {
 	}
 }
 
-// TestHandleKeySendsTheBoundCommand: each command key produces exactly its session command at the
-// sink, with the caller's context; quit is not involved.
 func TestHandleKeySendsTheBoundCommand(t *testing.T) {
 	type marked string
 	ctx := context.WithValue(context.Background(), marked("test"), true)
@@ -167,8 +132,6 @@ func TestHandleKeySendsTheBoundCommand(t *testing.T) {
 	}
 }
 
-// TestHandleKeyQuitCancelsTheRunAndSendsNothing: quit cancels the Run context and never reaches a
-// sink — it is not a session command.
 func TestHandleKeyQuitCancelsTheRunAndSendsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -186,7 +149,6 @@ func TestHandleKeyQuitCancelsTheRunAndSendsNothing(t *testing.T) {
 	}
 }
 
-// TestHandleKeyUnknownKeyIsIgnored: no command, no crash, no cancellation, nil error.
 func TestHandleKeyUnknownKeyIsIgnored(t *testing.T) {
 	for _, key := range []tui.Key{"x", "R", "", "ctrl+c"} {
 		sink := &fakeSink{}
@@ -203,7 +165,6 @@ func TestHandleKeyUnknownKeyIsIgnored(t *testing.T) {
 	}
 }
 
-// TestHandleKeyReturnsTheSinksError: the sink's failure is the caller's, not swallowed.
 func TestHandleKeyReturnsTheSinksError(t *testing.T) {
 	sinkErr := errors.New("sink is gone")
 	sink := &fakeSink{err: sinkErr}
