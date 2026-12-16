@@ -60,10 +60,12 @@ func (m *Model) View() tea.View {
 }
 
 // WHY: the wrap counts RUNES — the screen counts columns, not bytes, and German umlauts make the
-// two differ by one per umlaut. Greedy: a line ends at the last space that fits within the width,
-// and the break consumes that one space, so the lines rejoin with one space each to the original
-// line — no character is lost or reordered. A word with no space to break at is hard-broken at
-// exactly the width; a line at or under the width stays verbatim, double spaces included.
+// two differ by one per umlaut. Greedy: a line ends at the last space that fits, and a space at
+// exactly the width still fits — the scan's bound is the width itself — and the break consumes
+// that one space, so space-broken lines rejoin with one space each to the original. A word with
+// no space to break at is hard-broken at exactly the width and rejoins with no separator, since
+// the hard break sits inside the word; a line at or under the width stays verbatim, double
+// spaces included.
 func wrapLine(line string, width int) []string {
 	if width <= 0 {
 		return []string{line}
@@ -75,8 +77,11 @@ func wrapLine(line string, width int) []string {
 
 	var lines []string
 	for len(runes) > width {
+		// WHY: the scan may reach index width because the loop guard holds — len(runes) > width
+		// at every iteration — so the bound is in range and a space sitting exactly there is
+		// considered; the break below consumes it like any other break space.
 		lastSpace := -1
-		for i := width - 1; i >= 0; i-- {
+		for i := width; i >= 0; i-- {
 			if runes[i] == ' ' {
 				lastSpace = i
 				break
