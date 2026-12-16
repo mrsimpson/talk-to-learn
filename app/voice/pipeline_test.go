@@ -179,7 +179,7 @@ func TestPipelineKeepsSegmentsAlongsideAnError(t *testing.T) {
 	if len(stt.last) != 27*voice.VADWindowSamples {
 		t.Errorf("STT received %d samples, want %d", len(stt.last), 27*voice.VADWindowSamples)
 	}
-	// WHY: the error follows the events it batch produced — returned once, visibly.
+	// WHY: the error follows the events its batch produced — returned once, visibly.
 	got, err := p.Next(context.Background())
 	if !errors.Is(err, f.errs[27]) {
 		t.Errorf("second Next error = %v, want the VAD's failure", err)
@@ -267,5 +267,136 @@ func TestPipelineErrorsTravel(t *testing.T) {
 	p = voice.NewPipeline(&scriptSource{frames: frames}, &fakeVAD{script: cut}, sttF, segmenterTestConfig(), &fakeClock{times: []time.Time{time.Time{}}})
 	if _, err := p.Next(context.Background()); err == nil || !strings.Contains(err.Error(), "model failed") {
 		t.Errorf("Next with a failing STT = %v, want the STT's error", err)
+	}
+}
+
+// WHY: the M3.5a-b judge's P2 — the design is "held once, then the pipeline continues", and
+// the sticky mutant (heldErr never cleared) survived every test: each error test read at most
+// one Next after the error. This one reads PAST it: a VAD failure between two sentences, then
+// the error exactly once, then the second sentence and the marker still arriving.
+func TestPipelineContinuesAfterAnError(t *testing.T) {
+	// WHY: 2048-sample frames (four windows per batch); windows 0-9 speech, 10-25 silence —
+	// the first cut at window 25; window 26 preroll; window 27 fails (its batch's remaining
+	// windows drop with the backlog); windows 28-36 the second sentence, 37-52 its silence —
+	// the second cut at window 52; the marker at window 74 (past lastVoiced + TurnSilence).
+	frames := make([][]float32, 19)
+	for i := range frames {
+		frames[i] = make([]float32, 2048)
+	}
+	script := append(speech(10), silence(16)...)
+	script = append(script, 0.1, 0.1) // window 26 preroll, window 27 the failure
+	script = append(script, speech(9)...)
+	script = append(script, silence(39)...)
+	errs := make([]error, len(script))
+	errs[27] = errors.New("vad boom")
+	f := &fakeVAD{script: script, errs: errs}
+	stt := &fakeSTT{result: voice.Transcript{Text: "Zwei Sätze"}}
+	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, segmenterTestConfig(),
+		&fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(100 * time.Millisecond)}})
+
+	// WHY: the first sentence arrives before the error.
+	ev, err := p.Next(context.Background())
+	if err != nil || ev.Kind != voice.EventTranscript {
+		t.Fatalf("first Next = (%+v, %v), want the first transcript", ev, err)
+	}
+	if ev.SpeechEnd != 10*windowDur || ev.EndedAt != 26*windowDur {
+		t.Errorf("first transcript = SpeechEnd %v (want %v), EndedAt %v (want %v)", ev.SpeechEnd, 10*windowDur, ev.EndedAt, 26*windowDur)
+	}
+	// WHY: the error comes once — between the two sentences.
+	_, err = p.Next(context.Background())
+	if !errors.Is(err, f.errs[27]) {
+		t.Fatalf("second Next = %v, want the VAD's failure", err)
+	}
+	// WHY: and the pipeline CONTINUES — the second sentence and the marker still arrive. A
+	// sticky error would repeat the failure here instead.
+	ev, err = p.Next(context.Background())
+	if err != nil || ev.Kind != voice.EventTranscript {
+		t.Fatalf("third Next = (%+v, %v), want the second transcript: the pipeline continues after the error", ev, err)
+	}
+	if ev.SpeechEnd != 37*windowDur || ev.EndedAt != 53*windowDur {
+		t.Errorf("second transcript = SpeechEnd %v (want %v), EndedAt %v (want %v)", ev.SpeechEnd, 37*windowDur, ev.EndedAt, 53*windowDur)
+	}
+	ev, err = p.Next(context.Background())
+	if err != nil || ev.Kind != voice.EventTurnEnd {
+		t.Fatalf("fourth Next = (%+v, %v), want the turn-end marker", ev, err)
+	}
+	if ev.SpeechEnd != 37*windowDur || ev.EndedAt != 75*windowDur {
+		t.Errorf("marker = SpeechEnd %v (want %v), EndedAt %v (want %v)", ev.SpeechEnd, 37*windowDur, ev.EndedAt, 75*windowDur)
+	}
+	// WHY: the error appeared exactly once — nothing after it repeats.
+	for i := 0; i < 3; i++ {
+		got, err := p.Next(context.Background())
+		if errors.Is(err, f.errs[27]) {
+			t.Fatalf("the VAD error was delivered again at Next#%d: heldErr must be cleared once returned", i+5)
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			t.Fatalf("Next#%d = (%+v, %v), want io.EOF at the end", i+5, got, err)
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+	}
+}
+
+// WHY: the M3.5a-b judge's P3 — a cancelled context with PENDING events is unpinned: the
+// ctx check sits before the pending delivery, so a cancelled run returns the ctx error and the
+// pending events stay queued (delivered later on a live context, not lost).
+func TestPipelineCancelledContextWithPendingEvents(t *testing.T) {
+	// WHY: TurnSilence == EndSilence puts the sentence and the marker in ONE batch, so a
+	// two-event queue exists when the context is cancelled after the first event.
+	frames := make([][]float32, 42)
+	for i := range frames {
+		frames[i] = make([]float32, voice.AudioFrameSamples)
+	}
+	f := &fakeVAD{script: append(speech(10), silence(16)...)}
+	stt := &fakeSTT{result: voice.Transcript{Text: "Ein Satz"}}
+	cfg := segmenterTestConfig()
+	cfg.TurnSilence = cfg.EndSilence
+	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, cfg, &fakeClock{times: []time.Time{time.Time{}}})
+
+	ev, err := p.Next(context.Background())
+	if err != nil || ev.Kind != voice.EventTranscript {
+		t.Fatalf("first Next = (%+v, %v), want the transcript", ev, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	got, err := p.Next(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Next with a cancelled context = (%+v, %v), want the context error before any pending event", got, err)
+	}
+	// WHY: the pending marker is not lost — a live context delivers it.
+	ev, err = p.Next(context.Background())
+	if err != nil || ev.Kind != voice.EventTurnEnd {
+		t.Fatalf("Next on a live context = (%+v, %v), want the pending marker", ev, err)
+	}
+	if _, err := p.Next(context.Background()); !errors.Is(err, io.EOF) {
+		t.Errorf("last Next = %v, want io.EOF", err)
+	}
+}
+
+// WHY: the M3.5a-b judge's P3 — a second error in the same batch was dropped silently under
+// first-wins, and last-wins was unobservable: a failed transcription AND a failed window in
+// one batch must BOTH be visible. The errors are joined.
+func TestPipelineJoinsErrorsFromOneBatch(t *testing.T) {
+	// WHY: the same geometry as the keeps-segments test — the cut at window 25, the VAD
+	// failure at window 27 — but the transcription of the cut sentence fails too.
+	frames := make([][]float32, 7)
+	for i := range frames {
+		frames[i] = make([]float32, 2048)
+	}
+	script := append(speech(10), silence(16)...)
+	script = append(script, 0.1, 0.1)
+	errs := make([]error, len(script))
+	errs[27] = errors.New("vad boom")
+	sttErr := errors.New("stt boom")
+	p := voice.NewPipeline(&scriptSource{frames: frames}, &fakeVAD{script: script, errs: errs},
+		&fakeSTT{err: sttErr}, segmenterTestConfig(), &fakeClock{times: []time.Time{time.Time{}}})
+
+	_, err := p.Next(context.Background())
+	if !errors.Is(err, sttErr) {
+		t.Errorf("error = %v, want the STT failure visible", err)
+	}
+	if !errors.Is(err, errs[27]) {
+		t.Errorf("error = %v, want the VAD failure visible too: both errors of the batch are joined, not first-wins", err)
 	}
 }
