@@ -14,7 +14,9 @@ const (
 	KindTiming EventKind = "timing"
 	// KindTutorText: the text that is about to be spoken to the learner.
 	KindTutorText EventKind = "tutor-text"
-	// KindDropped: an input was dropped; Text is the input, Reason says why.
+	// KindDropped: an input was dropped; Text is the input (the transcript or the command as
+	// sent, empty for an empty command), Reason says why: ReasonBargeIn, ReasonUnknownCommand or
+	// ReasonNothingSpoken.
 	KindDropped EventKind = "dropped"
 	// KindFailure: a stage failed; Text is the error text.
 	KindFailure EventKind = "failure"
@@ -24,7 +26,7 @@ const (
 type Stage string
 
 const (
-	// StageListen: from asking the voice for the next event until the transcript arrived.
+	// StageListen: from asking the input source for the next input until the transcript arrived.
 	StageListen Stage = "listen"
 	// StageLLM: the duration of an LLM request.
 	StageLLM Stage = "llm"
@@ -32,8 +34,16 @@ const (
 	StageSpeak Stage = "speak"
 )
 
-// ReasonBargeIn is the Reason of a transcript that arrived while the LLM request was in flight.
-const ReasonBargeIn = "barge-in"
+// The Reasons of a KindDropped event. A client may switch on them.
+const (
+	// ReasonBargeIn: a transcript arrived while the LLM request was in flight; Text is the transcript.
+	ReasonBargeIn = "barge-in"
+	// ReasonUnknownCommand: the command is not in the session's vocabulary (or is empty); Text is
+	// the command as sent. The machine never saw it.
+	ReasonUnknownCommand = "unknown-command"
+	// ReasonNothingSpoken: listen-again before anything was spoken; Text is the command name.
+	ReasonNothingSpoken = "nothing-spoken"
+)
 
 // Event is one entry of the session's event stream. It is plain data; its JSON encoding is the
 // language-neutral contract: kind, text, mode, stage, duration_ms, reason. Text, mode, stage and
