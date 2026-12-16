@@ -3,10 +3,13 @@ package run
 // WHY: the bridge translates the voice pipeline's events into the conductor's input queue
 // (the pump): sentence transcripts buffer until the turn-end marker — one InputTurnEnd per
 // turn, the segmenter's two-level silence design made for it — and a turn with no sentence
-// that made it evaporates. Errors are logged; consecutive failures with no event between
-// them give up (the pump closes, the conductor exits cleanly) — a permanently dead microphone
-// must not hot-loop or log-spam. These tests drive the bridge with a scripted events source
-// and a real pump, so the translation is pinned without a pipeline, a mic or a model.
+// that made it evaporates. The turn-end marker is the ONLY thing that delivers a buffered
+// sentence: the endpointing rules own turn boundaries, so a sentence the rules never cut is not
+// a completed turn, and an undelivered buffer at stream-end or give-up is dropped. Errors are
+// logged; consecutive failures with no event between them give up (the pump closes, the
+// conductor exits cleanly) — a permanently dead microphone must not hot-loop or log-spam. These
+// tests drive the bridge with a scripted events source and a real pump, so the translation is
+// pinned without a pipeline, a mic or a model.
 
 import (
 	"context"
@@ -23,8 +26,8 @@ import (
 )
 
 type fakeEvents struct {
-	// WHY: the steps are a union — voice.Event or error — so a test scripts one
-	// interleaved sequence of results, exactly as the pipeline yields them.
+	// WHY: the steps are a union — voice.Event or error — so a test scripts one interleaved
+	// sequence of results, exactly as the pipeline yields them.
 	steps []any
 	i     int
 }
@@ -53,8 +56,8 @@ func turnEndEvent() voice.Event {
 	return voice.Event{Kind: voice.EventTurnEnd}
 }
 
-// WHY: the bridge logs through the injected func, so the tests see what the learner's
-// terminal would — and the give-up rule is only real if the log says so.
+// WHY: the bridge logs through the injected func, so the tests see what the learner's terminal
+// would — and the give-up rule is only real if the log says so.
 func captureLog() (func(string, ...any), *[]string) {
 	var lines []string
 	return func(format string, args ...any) {
@@ -62,18 +65,18 @@ func captureLog() (func(string, ...any), *[]string) {
 	}, &lines
 }
 
+// WHY: run() has returned, so every input the bridge will ever push is already queued; the
+// drain reads until the pump goes quiet (a short per-call deadline — an open, empty pump blocks)
+// or closes (io.EOF). It must NOT close the pump first: Close discards the queue.
 func drainPump(t *testing.T, pump *tui.Pump) []session.Input {
 	t.Helper()
 	var out []session.Input
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
 	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 		in, err := pump.Next(ctx)
-		if errors.Is(err, io.EOF) {
-			return out
-		}
+		cancel()
 		if err != nil {
-			t.Fatalf("pump.Next = %v", err)
+			return out
 		}
 		out = append(out, in)
 	}
@@ -89,7 +92,6 @@ func TestVoiceBridgeBuffersSentencesUntilTheTurn(t *testing.T) {
 	logf, lines := captureLog()
 	b := &voiceBridge{pump: pump, events: events, logf: logf}
 	b.run(context.Background())
-	pump.Close()
 
 	got := drainPump(t, pump)
 	if len(got) != 1 {
@@ -114,7 +116,6 @@ func TestVoiceBridgeTurnEvaporatesWhenNoSentenceMadeIt(t *testing.T) {
 	logf, _ := captureLog()
 	b := &voiceBridge{pump: pump, events: events, logf: logf}
 	b.run(context.Background())
-	pump.Close()
 
 	if got := drainPump(t, pump); len(got) != 0 {
 		t.Errorf("inputs = %+v, want none: a turn with no sentence that made it evaporates", got)
@@ -129,10 +130,15 @@ func TestVoiceBridgeGivesUpAfterConsecutiveErrors(t *testing.T) {
 	b := &voiceBridge{pump: pump, events: events, logf: logf}
 	b.run(context.Background())
 
-	// WHY: the bridge closed the pump itself — the conductor's Next sees the clean end, and
-	// the log tells the learner's terminal why.
-	got := drainPump(t, pump)
-	if len(got) != 0 {
+	// WHY: the give-up's whole point is that the conductor's Run returns — the pump closes, and
+	// a closed pump ends the stream with io.EOF at once. A quiet-but-open pump would time out
+	// instead, so this distinguishes "closed" from "merely silent".
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := pump.Next(ctx); !errors.Is(err, io.EOF) {
+		t.Errorf("pump.Next after the give-up = %v, want io.EOF: the give-up must close the pump", err)
+	}
+	if got := drainPump(t, pump); len(got) != 0 {
 		t.Errorf("inputs = %+v, want none after the give-up", got)
 	}
 	var errs, gaveUp int
@@ -165,16 +171,41 @@ func TestVoiceBridgeErrorCounterResetsOnEvents(t *testing.T) {
 	logf, lines := captureLog()
 	b := &voiceBridge{pump: pump, events: events, logf: logf}
 	b.run(context.Background())
-	pump.Close()
 
 	for _, line := range *lines {
 		if strings.Contains(line, "giving up") {
 			t.Errorf("log = %q, want no give-up: the event reset the counter", line)
 		}
 	}
-	// WHY: the buffered sentence never met a turn-end, so nothing is queued.
+	// WHY: the buffered sentence never met a turn-end marker, and the marker is the only thing
+	// that delivers — so at stream-end it is dropped, not queued.
 	if got := drainPump(t, pump); len(got) != 0 {
-		t.Errorf("inputs = %+v, want none", got)
+		t.Errorf("inputs = %+v, want none: an uncut sentence is not a completed turn", got)
+	}
+}
+
+func TestVoiceBridgeGiveUpDropsTheBuffer(t *testing.T) {
+	// WHY: a give-up is the session dying — the pump closes and its queue is discarded, so the
+	// buffered sentence cannot be delivered anyway; dropping it is the honest outcome, and the
+	// log says why the session ends.
+	boom := errors.New("mic gone")
+	events := &fakeEvents{steps: []any{transcriptEvent("Ein Satz"), boom, boom, boom}}
+	pump := tui.NewPump()
+	logf, lines := captureLog()
+	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b.run(context.Background())
+
+	if got := drainPump(t, pump); len(got) != 0 {
+		t.Errorf("inputs = %+v, want none: the give-up drops the buffer", got)
+	}
+	var gaveUp int
+	for _, line := range *lines {
+		if strings.Contains(line, "giving up") {
+			gaveUp++
+		}
+	}
+	if gaveUp != 1 {
+		t.Errorf("give-up log lines = %d, want 1", gaveUp)
 	}
 }
 
@@ -190,7 +221,6 @@ func TestVoiceBridgeStopsOnCancelledContext(t *testing.T) {
 	if len(*lines) != 0 {
 		t.Errorf("log = %q, want silence for a cancelled run", *lines)
 	}
-	pump.Close()
 	if got := drainPump(t, pump); len(got) != 0 {
 		t.Errorf("inputs = %+v, want none: a cancelled run queues nothing", got)
 	}
