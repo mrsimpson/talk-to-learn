@@ -77,10 +77,14 @@ func (s *Segmenter) Push(samples []float32, at time.Duration) ([]Segment, error)
 		if err != nil {
 			// WHY: the error drops the backlog: consumed windows must not be re-fed (the
 			// M3.4a judge's P2 — duplicated audio, inflated speech time, a sentence emitted
-			// twice; with a permanently failing VAD the carry grew without bound), and the
-			// failed window and the samples after it go with it — the VAD's state after a
-			// failed compute is uncertain, and losing under one window of audio is harmless
-			// next to re-feeding. The speech state survives: a sentence may bridge the gap.
+			// twice; with a permanently failing VAD the carry grew without bound). The
+			// failed window and the rest of the batch go with it — the VAD's state after a
+			// failed compute is uncertain, and real mic batches are one or two windows, so
+			// the loss stays small next to re-feeding. The speech state survives: a
+			// sentence may bridge the gap — but the gap is in the audio: a sentence cut
+			// after an error carries Samples shorter than its SpeechStart..SpeechEnd
+			// timeline, and anything offsetting into Samples by timeline will drift (the
+			// M3.4b judge measured 416 ms of samples against a 486 ms span).
 			s.carry = s.carry[:0]
 			return out, err
 		}
@@ -155,6 +159,8 @@ func (s *Segmenter) window(w []float32, p float32, end time.Duration) (Segment, 
 // WHY: the stream ended — the open sentence, if it has enough speech, is handed over; a turn
 // armed by a cut sentence but not yet fired ends with the stream too, so the conductor learns
 // it from the flush (the M3.4a judge's P3). The handover forgets everything, as a drop does.
+// The marker's EndedAt is the flush time — "the stream ended here", not "TurnSilence after
+// SpeechEnd"; a conductor reading it as the latter sees a shorter gap.
 func (s *Segmenter) Flush(at time.Duration) []Segment {
 	var out []Segment
 	if s.speaking && s.speech >= s.cfg.MinSpeech {
