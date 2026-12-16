@@ -85,6 +85,12 @@ func TestSegmenterSentenceEndsAfterEndSilence(t *testing.T) {
 	if s.SpeechStart != 4*windowDur {
 		t.Errorf("SpeechStart = %v, want %v: the first voiced window, after the pre-roll", s.SpeechStart, 4*windowDur)
 	}
+	// WHY: the anchor the wiring cycle needs — SamplesStart is the buffer's start (the
+	// pre-roll at window 0), NOT the first voiced window: word times are relative to Samples
+	// and include the pre-roll, so the adapter maps them through this anchor.
+	if s.SamplesStart != 0 {
+		t.Errorf("SamplesStart = %v, want 0: the buffer starts at the pre-roll, before the first voiced window", s.SamplesStart)
+	}
 	if s.SpeechEnd != 14*windowDur {
 		t.Errorf("SpeechEnd = %v, want %v: the end of the last voiced window", s.SpeechEnd, 14*windowDur)
 	}

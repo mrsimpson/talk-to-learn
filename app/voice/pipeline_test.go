@@ -402,3 +402,35 @@ func TestPipelineJoinsErrorsFromOneBatch(t *testing.T) {
 		t.Errorf("error = %v, want the VAD failure visible too: both errors of the batch are joined, not first-wins", err)
 	}
 }
+
+// WHY: the wiring-cycle input (the M3.5a-b judge's point 10): the event carries SpeechStart
+// and an explicit anchor for Samples[0]'s stream time — word times are relative to Samples
+// and include the pre-roll, so the adapter maps them to stream time through the anchor. The
+// anchor is the segmenter's buffer start, NOT EndedAt − len(Samples): a Push error leaves a
+// gap in the audio, and that derivation would drift.
+func TestPipelineEventsCarryTheSpeechAndSamplesAnchors(t *testing.T) {
+	// WHY: 4 silence windows (the 128 ms pre-roll), 10 speech, 16 silence — the cut at
+	// window 29.
+	frames := make([][]float32, 48)
+	for i := range frames {
+		frames[i] = make([]float32, voice.AudioFrameSamples)
+	}
+	f := &fakeVAD{script: append(silence(4), append(speech(10), silence(16)...)...)}
+	stt := &fakeSTT{result: voice.Transcript{Text: "Ein Satz"}}
+	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, segmenterTestConfig(),
+		&fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(50 * time.Millisecond)}})
+
+	ev, err := p.Next(context.Background())
+	if err != nil {
+		t.Fatalf("Next = %v", err)
+	}
+	if ev.Kind != voice.EventTranscript {
+		t.Fatalf("event Kind = %q, want %q", ev.Kind, voice.EventTranscript)
+	}
+	if ev.SpeechStart != 4*windowDur {
+		t.Errorf("SpeechStart = %v, want %v: the first voiced window", ev.SpeechStart, 4*windowDur)
+	}
+	if ev.SamplesStart != 0 {
+		t.Errorf("SamplesStart = %v, want 0: the buffer starts at the pre-roll — the anchor word times map through", ev.SamplesStart)
+	}
+}
