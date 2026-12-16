@@ -63,11 +63,12 @@ type Effect struct {
 // A transcript in the listening mode requests the LLM and waits for the answer.
 // Every other combination of mode and input kind is not handled yet: the state stays as it is
 // and there are no effects, so an input the machine does not know never corrupts the state.
+// "No effects" is always the empty list, never nil, so that equal results compare equal.
 func Step(s State, in Input) (State, []Effect) {
 	if s.Mode == ModeListening && in.Kind == KindTranscript {
 		return State{Mode: ModeAwaitingLLM}, []Effect{
 			{Kind: EffectRequestLLM, Transcript: in.Text},
 		}
 	}
-	return s, nil
+	return s, []Effect{}
 }
