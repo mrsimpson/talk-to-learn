@@ -23,3 +23,14 @@ func NewProfile() Profile {
 		ErrorPatterns:   map[string]int{},
 	}
 }
+
+// Constraints is what the LLM prompt and the reply check need to know about a learner:
+// the target level, the vocabulary to build on, the errors to practise and the difficulty target.
+// MaxSentenceWords is the longest sentence, in words, that a reply may contain at this level.
+// The collections are never nil.
+type Constraints struct {
+	Level            string         `json:"level"`
+	KnownVocabulary  []string       `json:"known_vocabulary"`
+	ErrorPatterns    map[string]int `json:"error_patterns"`
+	MaxSentenceWords int            `json:"max_sentence_words"`
+}
