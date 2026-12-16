@@ -1,0 +1,10 @@
+# Build output
+/bin/
+# Engine sources and models fetched by the build or on first use
+/third_party/whisper.cpp
+/models/
+# Local data
+*.sqlite
+*.sqlite-*
+# macOS
+.DS_Store

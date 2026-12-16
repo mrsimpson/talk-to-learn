@@ -58,6 +58,23 @@ checks that its replies are not too hard. Speech engines, the language model and
 replaceable parts behind clear contracts, so the program can later be split into client and
 server, or switch engines and languages, without changing the core.
 
+## Development
+
+Needs Go and Node.js (Node only runs the pinned arc42 CLI).
+
+```sh
+make hooks      # install the pre-commit hook once per clone
+make build      # build ./app into bin/
+make check      # lint and tests
+make arch       # architecture documents (arc42, strict) and the architecture test
+```
+
+The pre-commit hook runs `make pre-commit`: gofmt and `go vet` (and golangci-lint if installed), the
+strict arc42 validation of `docs/architecture/`, and all tests, including the architecture test that
+checks the code against the building blocks of chapter 5. Skip it once with `git commit --no-verify`.
+The hook checks the working tree, and the arc42 path check resolves only files that git tracks, so
+stage new files first.
+
 ## Documentation
 
 - [docs/architecture/](docs/architecture/): goals, constraints, strategy, building blocks and

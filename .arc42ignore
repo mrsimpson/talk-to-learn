@@ -1,0 +1,13 @@
+# Not part of the modeled architecture: repository files, documentation and tests (tests are
+# external actors, see the design document).
+.gitignore
+.arc42ignore
+README.md
+Makefile
+go.mod
+go.sum
+docs
+tests
+# Agent tooling: the plans of the development workflow (.vibe).
+.vibe
+.githooks
