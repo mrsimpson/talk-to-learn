@@ -1,0 +1,50 @@
+{
+  "description": "The correction loop stays alive: in the mode 'correcting', a transcript that does not match 'expected' after normalization keeps the machine in 'correcting' with 'expected' UNCHANGED, and the machine asks the session to speak the expected sentence again, so that the learner hears the target once more. The effect speaks 'expected', never the transcript. The LLM is not asked. NORMALIZATION (decided product choice): language-neutral rules only: case folding, stripping punctuation, collapsing whitespace. Anything else is a difference, so a lenient matcher fails these cases: a wrong word, a missing word, an extra word and a different word that merely starts like the right one are all mismatches. Language-specific normalization (umlaut transliteration, Unicode NFC/NFD) is NOT part of this vector. Each case has a name, a start state in 'correcting' with a non-empty 'expected', a transcript input and the expected state and effects. Effect kind 'speak' carries 'text'.",
+  "cases": [
+    {
+      "name": "wrong article does not match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte eine Brot kaufen" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "missing word does not match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte Brot kaufen" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "extra word does not match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen bitte" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "different word with the same beginning does not match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brötchen kaufen" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "unrelated sentence does not match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Wie spät ist es" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    }
+  ]
+}

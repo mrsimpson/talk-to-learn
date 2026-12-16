@@ -1,0 +1,21 @@
+{
+  "description": "Invariant of the correction loop (ADR 0006): the LLM can never end it and never changes the target. In the mode 'correcting', a well-formed llm-answer with verdict 'wrong' and a DIFFERENT target leaves the state byte-equal, including the ORIGINAL 'expected', and there are no effects. The answer is not handled in this mode: the only wrong-verdict transition is the one out of 'awaiting-llm'. 'effects' is the empty list [], not absent.",
+  "cases": [
+    {
+      "name": "wrong verdict with another target while correcting keeps the original target",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": {
+        "kind": "llm-answer",
+        "answer": {
+          "verdict": "wrong",
+          "target": "Ich möchte eine Brezel kaufen",
+          "reply": "Das war nicht ganz richtig. Sag: eine Brezel."
+        }
+      },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": []
+      }
+    }
+  ]
+}

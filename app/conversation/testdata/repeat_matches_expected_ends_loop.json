@@ -1,0 +1,53 @@
+{
+  "description": "Exit of the correction loop: in the mode 'correcting', a transcript is compared with 'expected' BY RULES INSIDE THE MACHINE; the LLM is not asked. If the transcript matches after normalization, the machine returns to 'listening' and 'expected' is cleared (absent in the JSON, because it is omitted when empty). There are no effects in this minimal cycle: nothing is recorded or spoken yet; a later cycle may add evidence recording. NORMALIZATION (decided product choice): language-neutral rules only, applied to both sides: case folding, stripping punctuation, collapsing runs of whitespace (leading and trailing whitespace is dropped). Language-specific normalization (umlaut transliteration such as 'oe' for 'ö', Unicode NFC/NFD) is NOT part of this vector; it will come later from language packs as data. Each case has a name, a start state in 'correcting' with a non-empty 'expected', a transcript input and the expected state and effects. 'effects' is the empty list [], not absent.",
+  "cases": [
+    {
+      "name": "exact repetition ends the loop",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen" },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    },
+    {
+      "name": "case-only difference matches",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "ich möchte ein brot kaufen" },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    },
+    {
+      "name": "trailing punctuation matches",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen." },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    },
+    {
+      "name": "inner punctuation matches",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte, ein Brot kaufen?" },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    },
+    {
+      "name": "punctuation in the expected sentence is stripped too",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen" },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    },
+    {
+      "name": "double space matches",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte  ein Brot kaufen" },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    },
+    {
+      "name": "leading and trailing whitespace matches",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "  Ich möchte ein Brot kaufen \n" },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    },
+    {
+      "name": "case, punctuation and whitespace together match",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "  ICH  möchte, ein BROT kaufen!  " },
+      "expected": { "state": { "mode": "listening" }, "effects": [] }
+    }
+  ]
+}
