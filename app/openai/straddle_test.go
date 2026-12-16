@@ -29,7 +29,7 @@ const excerptCap = 1024
 // only the key's first bytes and a redaction that runs after the cut cannot match the whole
 // key. The key must then be redacted before the cut, not after.
 func TestErrorExcerptRedactsAKeyStraddlingTheCut(t *testing.T) {
-	const key = "test-key" // testConfig's APIKey — the straddle geometry is computed from its length
+	const key = "test-key" // WHY: testConfig's APIKey — the straddle geometry is computed from its length
 	// WHY: the deepest straddle: the padding starts the key at excerptCap-(len(key)-1), so the
 	// key's last byte lands exactly on the cut at byte excerptCap and the cut keeps only the
 	// key's first len(key)-1 bytes. Any smaller padding would let the whole key sit below the
