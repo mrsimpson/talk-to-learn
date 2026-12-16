@@ -284,7 +284,9 @@ func TestPipelineContinuesAfterAnError(t *testing.T) {
 		frames[i] = make([]float32, 2048)
 	}
 	script := append(speech(10), silence(16)...)
-	script = append(script, 0.1, 0.1) // window 26 preroll, window 27 the failure
+	// WHY: window 26 is silence (preroll after the cut), window 27 the failure — its script
+	// value is never read, because the error fires first.
+	script = append(script, 0.1, 0.1)
 	script = append(script, speech(9)...)
 	script = append(script, silence(39)...)
 	errs := make([]error, len(script))
