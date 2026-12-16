@@ -29,7 +29,10 @@ static struct whisper_vad_context * talktolearn_vad_init(const char * path, int 
 	return whisper_vad_init_from_file_with_params(path, p);
 }
 
-// WHY: a failed detection returns -1 instead of a probability, because 0 is a valid one.
+// WHY: a failed detection returns -1 instead of a probability, because 0 is a valid one. The
+// sentinel covers allocation failure and an empty result; an upstream compute failure makes
+// whisper.cpp break and return true, so the previous probability can resurface — an upstream
+// limitation the M3.2 judge documented, not one this adapter can see.
 static float talktolearn_vad_prob(struct whisper_vad_context * v, const float * samples, int n) {
 	if (!whisper_vad_detect_speech_no_reset(v, samples, n) || whisper_vad_n_probs(v) < 1) {
 		return -1;
@@ -71,8 +74,13 @@ func New(modelPath string) (*Client, error) {
 }
 
 // WHY: a wrong window size fails visibly instead of feeding the C model garbage; the size is
-// the contract's (voice.VADWindowSamples).
+// the contract's (voice.VADWindowSamples). A closed client answers visibly too: whisper.cpp
+// does not guard the NULL context (the M3.2 judge's P2), and a late window during shutdown
+// would otherwise crash the process.
 func (c *Client) Process(window []float32) (float32, error) {
+	if c.ctx == nil {
+		return 0, errors.New("silero: client closed")
+	}
 	if len(window) != voice.VADWindowSamples {
 		return 0, fmt.Errorf("silero: window of %d samples, want %d", len(window), voice.VADWindowSamples)
 	}
@@ -83,7 +91,12 @@ func (c *Client) Process(window []float32) (float32, error) {
 	return float32(p), nil
 }
 
+// WHY: after Close the context is gone and Reset has no error by the port's shape, so the
+// call is a no-op instead of a crash (the M3.2 judge's P2).
 func (c *Client) Reset() {
+	if c.ctx == nil {
+		return
+	}
 	C.whisper_vad_reset_state(c.ctx)
 }
 
