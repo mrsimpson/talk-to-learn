@@ -1,0 +1,18 @@
+{
+  "description": "Judged evidence on a new profile: correct words become known vocabulary, wrong words count as error patterns and do not become known.",
+  "evidence": [
+    { "word": "gato", "correct": true },
+    { "word": "perro", "correct": false, "error_pattern": "gender-agreement" },
+    { "word": "casa", "correct": true },
+    { "word": "libro", "correct": false, "error_pattern": "gender-agreement" },
+    { "word": "gato", "correct": true },
+    { "word": "hablo", "correct": false, "error_pattern": "verb-conjugation" }
+  ],
+  "expected": {
+    "known_vocabulary": ["casa", "gato"],
+    "error_patterns": {
+      "gender-agreement": 2,
+      "verb-conjugation": 1
+    }
+  }
+}
