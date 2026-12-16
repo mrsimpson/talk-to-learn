@@ -1,0 +1,11 @@
+{
+  "description": "First step of a normal turn: in the listening mode, a transcribed learner sentence makes the machine request the LLM with that transcript and wait for the answer. Input kind 'transcript' carries 'text'. Effect kind 'request-llm' carries 'transcript'. Modes: 'listening' (fresh), 'awaiting-llm'.",
+  "start": { "mode": "listening" },
+  "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen" },
+  "expected": {
+    "state": { "mode": "awaiting-llm" },
+    "effects": [
+      { "kind": "request-llm", "transcript": "Ich möchte ein Brot kaufen" }
+    ]
+  }
+}
