@@ -77,6 +77,16 @@ Terse rules for what is not followed naturally. Features are in the development 
 - No user-visible string in code. Texts come from locale files.
 - Language-specific behavior (prompts, rubric, text normalization) comes from language packs as data, never from `if language == …`.
 
+**Comments**
+- No comment paraphrases code. Naming and structure carry the meaning: if a block is not
+  self-explaining, make it self-explaining (naming, types, splitting) instead of patching over it.
+- The only comment that exists explains WHY where the code cannot say it: a decision, an
+  invariant, a constraint, a trade-off, a surprising behavior. Every comment starts with "WHY?" —
+  a pre-commit test verifies this; the only exception is the `//go:` compiler directives.
+- No doc comments on packages or exported identifiers: arc42 chapters 5 and 12 and the test
+  vectors carry the "what". Information about contracts, invariants and decisions that the code
+  cannot express survives as a WHY comment; everything else goes.
+
 **Storage**
 - All queries go through the repository and carry the user. No SQL outside the storage package.
 - Schema and migrations are plain SQL files.
