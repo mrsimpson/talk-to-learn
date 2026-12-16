@@ -6,10 +6,6 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// WHY: ctrl+c is the terminal's interrupt key, not a binding of the key contract (keys.go); the
-// shell maps it to quit itself, so the wiring only forwards what the terminal reports.
-const KeyCtrlC Key = "ctrl+c"
-
 // WHY: goroutine-free on purpose — every entry point runs in the single UI goroutine the wiring
 // chooses, so the shell needs no lock; the conductor's synchronous Publish calls are marshalled
 // into that goroutine by the wiring, never by the core. Only the Pump crosses goroutines.
@@ -52,6 +48,26 @@ func (s *Shell) Submit() {
 
 func (s *Shell) Type(text string) {
 	s.input += text
+}
+
+func (s *Shell) Line() string {
+	return s.input
+}
+
+// WHY: backspace removes the last RUNE, not the last byte — the line is full of umlauts and a
+// byte cut would leave a broken rune on screen.
+func (s *Shell) Backspace() {
+	runes := []rune(s.input)
+	if len(runes) == 0 {
+		return
+	}
+	s.input = string(runes[:len(runes)-1])
+}
+
+// WHY: the resize seam exists from day one, but Render ignores width until wrapping lands — a
+// resize leaves the view unchanged today.
+func (s *Shell) Resize(width int) {
+	s.width = width
 }
 
 // WHY: the input line is not part of the stream — after Submit the conductor's transcript event

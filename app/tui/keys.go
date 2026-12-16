@@ -13,6 +13,10 @@ const (
 	KeyQuit Key = "q"
 )
 
+// WHY: ctrl+c is the terminal's interrupt key, not a binding of the key contract (Bindings); the
+// shell maps it to quit itself, so the wiring only forwards what the terminal reports.
+const KeyCtrlC Key = "ctrl+c"
+
 // WHY: a binding is EITHER a session command OR quit, never both — the two meanings must not mix.
 type Binding struct {
 	Key     Key             `json:"key"`

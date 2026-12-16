@@ -107,8 +107,8 @@ func TestModelNonEmptyLineTypesPrintableKeys(t *testing.T) {
 		m.Update(pressRune(r))
 	}
 
-	if got := m.View().Content; got != "> hirql" {
-		t.Errorf("View = %q, want the typed line \"> hirql\": on a non-empty line the command keys are text", got)
+	if got := m.View().Content; got != "> hirlq" {
+		t.Errorf("View = %q, want the typed line \"> hirlq\": on a non-empty line the command keys are text", got)
 	}
 	if len(sink.sent) != 0 {
 		t.Errorf("the sink received %q: the command keys typed into the line instead", sink.sent)

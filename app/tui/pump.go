@@ -16,14 +16,18 @@ type Pump struct {
 	queue  []session.Input
 	closed bool
 
-	// WHY: a capacity-1 signal wakes blocked Next calls without Push or Close ever blocking; a
-	// dropped signal cannot lose a wakeup, because every consumer re-checks the whole queue
-	// before it blocks again.
+	// WHY: a capacity-1 signal wakes blocked Next calls without Push ever blocking; a dropped
+	// signal cannot lose a wakeup, because every consumer re-checks the whole queue before it
+	// blocks again and a puller that leaves work behind re-signals for the next one.
 	notify chan struct{}
+
+	// WHY: closing this wakes EVERY blocked puller at once — the capacity-1 token reaches only
+	// one — so Close ends the stream for all of them, not just the next.
+	done chan struct{}
 }
 
 func NewPump() *Pump {
-	return &Pump{notify: make(chan struct{}, 1)}
+	return &Pump{notify: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
 // WHY: a push after Close is ignored — the queue of a dead shell is dropped for good, so an
@@ -49,8 +53,8 @@ func (p *Pump) Close() {
 	}
 	p.closed = true
 	p.queue = nil
+	close(p.done)
 	p.mu.Unlock()
-	p.wake()
 }
 
 func (p *Pump) wake() {
@@ -70,13 +74,21 @@ func (p *Pump) Next(ctx context.Context) (session.Input, error) {
 		if len(p.queue) > 0 {
 			in := p.queue[0]
 			p.queue = p.queue[1:]
+			// WHY: work left in the queue must not sit while another puller sleeps — the
+			// capacity-1 signal carries a single token, so re-signal for the remainder.
+			more := len(p.queue) > 0
 			p.mu.Unlock()
+			if more {
+				p.wake()
+			}
 			return in, nil
 		}
 		p.mu.Unlock()
 
 		select {
 		case <-p.notify:
+		case <-p.done:
+			return session.Input{}, io.EOF
 		case <-ctx.Done():
 			// WHY: a push or Close may have raced with the cancellation — one last look under the
 			// lock decides which outcome the caller sees.
