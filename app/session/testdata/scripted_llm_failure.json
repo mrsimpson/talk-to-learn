@@ -1,0 +1,39 @@
+{
+  "description": "The first LLM call fails. The conductor feeds the machine a malformed answer (empty verdict); the fallback ends the request cycle without a speak effect. A second turn then runs normally, which shows the machine is back in listening and not stuck.",
+  "user": "learner-1",
+  "script": {
+    "voice": [
+      {"advance_ms": 1000, "event": {"kind": "turn-end", "text": "Ich bin gehen nach Hause"}},
+      {"advance_ms": 1100, "event": {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}}
+    ],
+    "speak_ms": 450,
+    "llm": [
+      {"advance_ms": 400, "error": "llm unavailable"},
+      {
+        "advance_ms": 650,
+        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut."}
+      }
+    ]
+  },
+  "expected": {
+    "events": [
+      {"kind": "transcript", "text": "Ich bin gehen nach Hause"},
+      {"kind": "timing", "stage": "listen", "duration_ms": 1000},
+      {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 400},
+      {"kind": "failure", "stage": "llm", "text": "llm unavailable"},
+      {"kind": "state", "mode": "listening"},
+      {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
+      {"kind": "timing", "stage": "listen", "duration_ms": 1100},
+      {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 650},
+      {"kind": "state", "mode": "listening"},
+      {"kind": "tutor-text", "text": "Sehr gut."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 450}
+    ],
+    "port_calls": ["voice.next", "llm.complete", "voice.next", "llm.complete", "voice.speak", "voice.next"],
+    "spoken": ["Sehr gut."],
+    "llm_requests": ["Ich bin gehen nach Hause", "Ich möchte ein Brot kaufen"],
+    "store_calls": 0
+  }
+}
