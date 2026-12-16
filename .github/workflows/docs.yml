@@ -1,0 +1,48 @@
+# Publishes the docsite (docs/site) to the root of the branch gh-pages: the start page, the pages
+# for developers, the decision records and, at /architecture/, the architecture. GitHub Pages serves
+# the branch at https://<owner>.github.io/<repo>/ (repository settings: Pages, branch gh-pages).
+#
+# This workflow runs on every push to main that changes what the site shows. Pull requests build
+# the site in the job "Docsite" of ci.yml, so a broken link fails before the merge.
+name: Docsite
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'README.md'
+      - 'Makefile'
+      - 'scripts/publish-docs.sh'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+# A later push publishes a newer site: wait for a running publish, do not cancel it half way.
+concurrency:
+  group: docs-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish the docsite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: make docs
+      - name: Publish to the root of gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MESSAGE: Publish the docsite (${{ github.sha }})
+        run: scripts/publish-docs.sh docs/site/dist "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$MESSAGE"

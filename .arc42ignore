@@ -11,3 +11,9 @@ tests
 # Agent tooling: the plans of the development workflow (.vibe).
 .vibe
 .githooks
+# CI, skills and agent instructions, and the script that publishes the docsite.
+.github
+.claude
+skills-lock.json
+AGENTS.md
+scripts
