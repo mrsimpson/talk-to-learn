@@ -50,12 +50,14 @@ func (w *WAVSource) Read(_ context.Context) ([]float32, error) {
 func (w *WAVSource) Close() error { return nil }
 
 // WHY: the chunk walker reads exactly the contract's shape and refuses everything else loudly:
-// RIFF/WAVE, a fmt chunk declaring PCM 16 kHz mono 16-bit, and a data chunk of whole samples.
+// RIFF/WAVE, a fmt chunk declaring PCM 16 kHz mono 16-bit (no fmt means the shape is unknown),
+// ONE data chunk (a second means the file is not what it claims), and whole samples.
 func decodeWAV16kMono(raw []byte) ([]float32, error) {
 	if len(raw) < 12 || string(raw[0:4]) != "RIFF" || string(raw[8:12]) != "WAVE" {
 		return nil, errors.New("not a RIFF/WAVE file")
 	}
 	var data []byte
+	sawFmt := false
 	for i := 12; i+8 <= len(raw); {
 		id := string(raw[i : i+4])
 		size := int(binary.LittleEndian.Uint32(raw[i+4 : i+8]))
@@ -74,15 +76,20 @@ func decodeWAV16kMono(raw []byte) ([]float32, error) {
 			if format != 1 || channels != 1 || rate != 16000 || bits != 16 {
 				return nil, fmt.Errorf("shape %d Hz, %d channel(s), %d-bit: the audio contract is 16 kHz mono PCM16", rate, channels, bits)
 			}
+			sawFmt = true
 		case "data":
-			if data == nil {
-				data = raw[i+8 : i+8+size]
+			if data != nil {
+				return nil, errors.New("a second data chunk: the file is not the shape the contract describes")
 			}
+			data = raw[i+8 : i+8+size]
 		}
 		i += 8 + size
 		if size%2 != 0 {
 			i++
 		}
+	}
+	if !sawFmt {
+		return nil, errors.New("no fmt chunk: the shape is unknown")
 	}
 	if data == nil {
 		return nil, errors.New("no data chunk")
