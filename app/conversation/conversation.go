@@ -97,7 +97,8 @@ type Effect struct {
 // An LLM answer with the verdict wrong and a usable target, while the machine awaits the LLM,
 // enters the correcting mode with the answer's target as the expected sentence. A target is usable
 // if it is not empty after normalization. The learner hears the reply first, then the target
-// sentence, so that they always hear what to repeat; the reply is not kept in the state.
+// sentence, so that they always hear what to repeat; the reply is not kept in the state. An empty
+// reply is not spoken: the effects are then the target sentence only.
 // A malformed LLM answer in the awaiting mode is an empty or unknown verdict, or the verdict wrong
 // with an unusable target. It falls back (ADR 0006): the machine returns to the listening mode
 // with no expected sentence and speaks the reply only, or does nothing if the reply is empty. The
@@ -122,6 +123,9 @@ type Effect struct {
 // Every other combination of mode and input kind is not handled yet: the state stays as it is
 // and there are no effects, so an input the machine does not know never corrupts the state.
 // "No effects" is always the empty list, never nil, so that equal results compare equal.
+// The machine never emits a speak effect with empty text, on any path: an empty reply ("") is
+// dropped. A whitespace-only reply is not empty and is spoken verbatim; text cleanup belongs to
+// the speech adapter, not to the machine.
 func Step(s State, in Input) (State, []Effect) {
 	if s.Mode == ModeCorrecting && in.Kind == KindTranscript {
 		if normalize(in.Text) == normalize(s.Expected) {
@@ -138,10 +142,13 @@ func Step(s State, in Input) (State, []Effect) {
 		switch in.Answer.Verdict {
 		case VerdictWrong:
 			if normalize(in.Answer.Target) != "" {
-				return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, []Effect{
-					{Kind: EffectSpeak, Text: in.Answer.Reply},
-					{Kind: EffectSpeak, Text: in.Answer.Target},
+				// The reply is spoken first, unless it is empty: no speak effect with empty text.
+				effects := []Effect{}
+				if in.Answer.Reply != "" {
+					effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Reply})
 				}
+				effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Target})
+				return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, effects
 			}
 			// A wrong verdict without a usable target is malformed.
 			return fallback(in.Answer)
