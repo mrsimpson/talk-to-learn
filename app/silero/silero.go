@@ -52,7 +52,10 @@ import (
 )
 
 // WHY: single-caller, like the STT adapter: the VAD context holds the model's streaming
-// state, so concurrent Process calls race on the C state. The pump is one goroutine.
+// state, so concurrent Process calls race on the C state. Close belongs to the owner after the
+// pump goroutine has returned (the composition root's ordered shutdown); the nil guard turns a
+// use-after-Close into a visible error, not a synchronization primitive — a mutex would promise
+// thread safety the C state underneath does not have.
 type Client struct {
 	ctx *C.struct_whisper_vad_context
 }
