@@ -1,5 +1,10 @@
 package conversation
 
+import (
+	"strings"
+	"unicode"
+)
+
 // Mode is the phase a conversation is in.
 type Mode string
 
@@ -90,10 +95,24 @@ type Effect struct {
 // An LLM answer with the verdict wrong, while the machine awaits the LLM, enters the correcting
 // mode with the answer's target as the expected sentence. The learner hears the reply first, then
 // the target sentence, so that they always hear what to repeat; the reply is not kept in the state.
+// A transcript in the correcting mode is the repeat check, decided by rules inside the machine:
+// the LLM is not asked and can never end the loop. If the transcript matches the expected sentence
+// after normalization, the machine returns to the listening mode with the expected sentence
+// cleared and no effects. Otherwise the state stays as it is, including the expected sentence, and
+// the machine asks to speak the expected sentence again, never the learner's transcript.
+// The normalization is language-neutral and applies to both sides: case folding, dropping
+// punctuation and symbols, collapsing whitespace. Language-specific rules (umlaut transliteration,
+// Unicode normalization forms) are deferred to language packs.
 // Every other combination of mode and input kind is not handled yet: the state stays as it is
 // and there are no effects, so an input the machine does not know never corrupts the state.
 // "No effects" is always the empty list, never nil, so that equal results compare equal.
 func Step(s State, in Input) (State, []Effect) {
+	if s.Mode == ModeCorrecting && in.Kind == KindTranscript {
+		if normalize(in.Text) == normalize(s.Expected) {
+			return New(), []Effect{}
+		}
+		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+	}
 	if s.Mode == ModeListening && in.Kind == KindTranscript {
 		return State{Mode: ModeAwaitingLLM}, []Effect{
 			{Kind: EffectRequestLLM, Transcript: in.Text},
@@ -106,4 +125,17 @@ func Step(s State, in Input) (State, []Effect) {
 		}
 	}
 	return s, []Effect{}
+}
+
+// normalize reduces a sentence to what the repeat check compares: lower case, without punctuation
+// and symbols, with single spaces and no leading or trailing whitespace. It is language-neutral
+// on purpose; it neither transliterates nor changes Unicode normalization forms.
+func normalize(text string) string {
+	kept := strings.Map(func(r rune) rune {
+		if unicode.IsPunct(r) || unicode.IsSymbol(r) {
+			return -1
+		}
+		return r
+	}, strings.ToLower(text))
+	return strings.Join(strings.Fields(kept), " ")
 }
