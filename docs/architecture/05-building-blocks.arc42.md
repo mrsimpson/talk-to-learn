@@ -356,8 +356,10 @@ path: app/session/ui.go
 
 ### LLM Port
 
-A streaming chat request with the capability constraints, and the structured answer: verdict,
-corrected target sentence, intent and reply text.
+A chat request carrying the conductor's log of prior exchanges and the current learner
+sentence, and the structured answer the machine acts on: verdict, corrected target sentence
+and reply text. The request is one-shot today; streaming (ADR 0003), capability constraints
+(adaptation-loop concept) and redirect intent join the contract as those land.
 
 ```arc42
 :::interface
