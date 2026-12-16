@@ -58,7 +58,7 @@ Full record: [decisions/0003-stream-the-turn-through-cancellable-stages.md](deci
 :::decision
 id: dec-turn-pipeline
 title: Stream the Turn Through Cancellable Stages
-status: proposed
+status: accepted
 date: 2026-12-15
 addresses: qg-performance, risk-latency
 :::
@@ -78,7 +78,7 @@ Full record: [decisions/0004-engine-ports-with-local-and-remote-adapters.md](dec
 :::decision
 id: dec-engine-ports
 title: Engine Ports with Local and Remote Adapters
-status: proposed
+status: accepted
 date: 2026-12-15
 addresses: qg-extensibility, qg-i18n, qg-performance, con-local-first, con-apple-silicon-first, risk-engine-clash, risk-embedded-model, risk-word-timing
 :::
@@ -98,7 +98,7 @@ Full record: [decisions/0005-event-stream-and-user-scoped-repository.md](decisio
 :::decision
 id: dec-core-seams
 title: Event Stream and User-Scoped Repository
-status: proposed
+status: accepted
 date: 2026-12-15
 addresses: qg-portability, con-single-user-first
 :::
@@ -119,7 +119,7 @@ Full record: [decisions/0006-conversation-machine-with-llm-content.md](decisions
 :::decision
 id: dec-conversation-machine
 title: Conversation as a Deterministic State Machine with LLM Content
-status: proposed
+status: accepted
 date: 2026-12-15
 addresses: qg-i18n, qg-extensibility, risk-stt-masks-errors, risk-structured-llm, risk-capability-model, risk-intent
 :::

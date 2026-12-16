@@ -81,7 +81,8 @@ Build a conversational, voice-first language learning application ("talk-to-lear
 - [x] ADR 0006 (conversation as deterministic state machine with LLM content), Ch.3 context (4 actors), Ch.5 building blocks (root + 14 blocks, 17 interfaces, white-box diagram; paths scaffolded as `.gitkeep` directories under `app/` and staged, because the arc42 validator resolves paths only for git-tracked files), Ch.6 runtime view (4 scenarios), Ch.8 concepts (6); `arc42 --root . --dir docs/architecture validate` (pinned 0.38.0): 0 errors, 0 warnings, 0 hints
 - [x] README.md written (functional sketch + difference from traditional learning), user request 2026-12-15
 - [x] Ch.7 deployment (learner machine, optional local LLM server, remote services), Ch.11 risks (9, mitigations linked to decisions), Ch.12 glossary (15 terms) written at principle level; all 12 chapters exist; validate (pinned 0.38.0, `--root .`): 0 errors, 0 warnings, 0 hints
-- [ ] **Remaining:** user review of ADRs 0003–0006 and ch.5 (all OPEN items in `architecture-evidence.md`); then proceed to Plan. (Old note follows) Ch.3 context + Ch.5 building blocks together (actors must require interfaces that chapter 5 defines), Ch.5 building blocks (fixes package layout for the architecture test; ports as interface elements with paths), Ch.6 runtime view (turn pipeline, correction loop), Ch.7 deployment, Ch.8 concepts, Ch.11 risks, Ch.12 glossary (earlier "deferred" note superseded: user continues architecture work)
+- [x] User review of ADRs 0003–0006 (2026-12-16: accepted, status set to accepted in ch.9 and the records).
+- [ ] **Remaining:** review of ch.5 and the OPEN items in `architecture-evidence.md` (do not block the Code phase). (Old note follows) Ch.3 context + Ch.5 building blocks together (actors must require interfaces that chapter 5 defines), Ch.5 building blocks (fixes package layout for the architecture test; ports as interface elements with paths), Ch.6 runtime view (turn pipeline, correction loop), Ch.7 deployment, Ch.8 concepts, Ch.11 risks, Ch.12 glossary (earlier "deferred" note superseded: user continues architecture work)
 - [ ] Spike list for Plan/Code: TTS word timing (Piper/forced alignment), STT strictness vs. autocorrection, end-to-end latency (incl. one vs. two LLM calls), adaptive end-of-speech detection, highlight clock accuracy in a TUI
 - [ ] **Deferred:** freestyle design doc `.vibe/docs/design.md`
 
@@ -128,8 +129,58 @@ Build a conversational, voice-first language learning application ("talk-to-lear
 - Key technology decisions recorded in Key Decisions
 - User confirmed architecture
 
+### Strategy
+Walking skeleton first, with fakes for every port, then replace the fakes by real engines one at a time. Risky assumptions are checked early in timeboxed spikes; each spike ends with a recorded result (evidence file, ADR update if a decision changes). The design constraints in `.vibe/docs/design.md` apply from the first line of code; the architecture test guards the package layout of chapter 5.
+
 ### Tasks
-- [ ] *To be added when this phase becomes active*
+**M0 Scaffolding** (no spike dependency)
+- [x] Go module, `Makefile` (build, test, arch), pinned whisper.cpp build copied and adapted from agentic-office. Acceptance: `make build` and `make test` pass on an empty skeleton. (Done in the Code phase; the whisper.cpp build moves to M3 where it is first needed.)
+- [x] One doc file per package under `app/` so that every path of chapter 5 is a Go package; architecture test copied and adapted from `agentic-office/tests/architecture` (with its violation fixture), run by `make arch`. Acceptance: `make arch` passes; a deliberate violation fails it.
+
+**M1 Spikes** (timeboxed; results into the evidence file; may update ADRs and risks)
+- [ ] S1 Speech recognition vs. learner errors (`risk-stt-masks-errors`): recorded sentences with deliberate errors through the local recognizer, with word confidences and without priming. Exit: rate of masked errors per model; decide threshold or approach for strict verification.
+- [ ] S2 End-to-end latency (`risk-latency`, `dec-turn-pipeline`): sentence-level STT during a pause, first-sentence latency of an Ollama-style LLM, first audio of TTS. Exit: measured time from confirmed end to first audio on the dev machine; one vs. two LLM calls for judge and reply compared.
+- [ ] S3 Word timings and playback clock (`risk-word-timing`): timings from the TTS engine, from alignment by the local recognizer, and by estimate; accuracy of the playback position on macOS. Exit: measured highlight offset per source; choose the default.
+- [ ] S4 Embedded LLM (`risk-engine-clash`, `risk-embedded-model`): llama.cpp loaded through purego next to the static whisper.cpp, versus a child process; candidate small models on speed and judging quality with a test set. Exit: working loading technique and a recommended model per device class.
+- [ ] S5 Structured LLM answer (`risk-structured-llm`): verdict, expected result, intent and reply in one answer, streamed; malformed-answer fallback. Exit: format and call structure for ADR 0006 consequences.
+
+**M2 Walking skeleton with fakes**
+- [ ] Learner model (`app/learner`): pure, with test vectors as plain files. Acceptance: evidence updates proficiency, error patterns and vocabulary reproducibly; constraints and difficulty target derived.
+- [ ] Conversation state machine (`app/conversation`): pure `Step`, modes, deterministic verification, intent handling, fallback for malformed LLM answers. Acceptance: scripted input sequences produce the expected effects; the verification loop cannot end through the LLM.
+- [ ] Session (`app/session`) with fake voice, LLM and store; event stream and commands (`app/session/ui`). Acceptance: a headless scripted session runs end to end and emits the events in order, with timing events per stage.
+- [ ] Minimal terminal UI (`app/adapters/tui`): transcript, turn state, key commands. Acceptance: renders the events of a scripted session at a large font width.
+
+**M3 Voice input**
+- [ ] Microphone and WAV audio sources, voice activity adapter and speech-to-text adapter adapted from agentic-office `ears`; model manager for these models. Acceptance: WAV-driven tests produce sentence events; endpointing rules (sentence end, turn end, adaptive timeout) tested with synthetic probability sequences, including a long pause that must not end the turn.
+
+**M4 LLM and adaptation**
+- [ ] HTTP LLM adapter for OpenAI-compatible endpoints (local server first; remote only by explicit configuration); structured answer per S5. Acceptance: contract tests pass against a fake server and a real local server.
+- [ ] Adaptation loop: difficulty check and bounded regeneration. Acceptance: a reply above the target is regenerated at most once; latency cost measured.
+
+**M5 Voice output**
+- [ ] TTS adapter, word timing adapter and playback adapter per S3; sentence splitter and streaming from LLM to playback. Acceptance: words highlighted in step with audio within the measured offset; playback starts with the first sentence; cancellation stops all stages.
+
+**M6 Persistence**
+- [ ] Store port and SQLite adapter with a user on every row, plain SQL migrations, learner profile and evidence. Acceptance: shared contract tests for the port; profile survives restart.
+
+**M7 First start and capability test**
+- [ ] Model manager with catalogue, pinned checksums, progress events; capability test command reporting per-stage latency and the 3 s verdict. Acceptance: clean first start downloads and verifies models; the test reports a verdict (`qs-capability-test`).
+
+**M8 Embedded LLM**
+- [ ] Embedded LLM adapter per S4. Acceptance: a session runs without any LLM server (`qs-packaged-install`).
+
+**M9 Language packs and hardening**
+- [ ] Language pack and locale format; first pack for the first language pair, with no user-visible string or language branch in code. Acceptance: adding a second pack needs data only (`qs-add-target-language`).
+- [ ] Offline and opt-in checks: zero outbound requests in default configuration after models are present; remote adapter inactive unless named (`qs-offline-session`, `qs-remote-opt-in`).
+- [ ] Acceptance run of the feature criteria F1–F6 with test sets (faulty sentences, deviating repetitions).
+
+### Dependencies and order
+M0 -> M1 (S1, S2, S3, S5 can start with the dev machine tools; S4 independent) -> M2 -> M3, M4, M6 in parallel after M2 -> M5 (needs S3, M4) -> M7 -> M8 (needs S4) -> M9. M2 can start while spikes run; spike results may change port contracts, so contracts are frozen only after M3 to M5 have used them.
+
+### Risks of the plan
+- Spike results may invalidate a decision (for example the latency or the embedded loading technique); ADRs are updated and the affected milestone re-planned.
+- Port contracts for streaming data may need rework; mitigated by building them against two adapters (fake and real) before freezing.
+- Native build time and the pinned tool chain may slow iteration; keep fakes as the default in tests.
 
 ### Completed
 *None yet*
@@ -141,7 +192,23 @@ Build a conversational, voice-first language learning application ("talk-to-lear
 - User confirmed the plan
 
 ### Tasks
-- [ ] *To be added when this phase becomes active*
+Code tasks follow the milestones M0 to M9 of the Plan section; each milestone becomes a block of tasks when it starts.
+
+**M0 Scaffolding**
+- [x] Go module `github.com/mrsimpson/talk-to-learn` (go 1.27; module path is an assumption, change it if the repository lives elsewhere), `Makefile` (`build`, `vet`, `test`, `arch`, `check`), `.gitignore` (anchored patterns: an unanchored `models/` also ignored `app/models`, which made the arc42 path check fail), `.arc42ignore`.
+- [x] One `doc.go` per package of chapter 5 (28 packages) and `app/main.go`; `scaffold.go` with blank imports in the 12 consumers so that the declared `requires` are imported until real code uses them (delete each import when it is used).
+- [x] Architecture test copied from agentic-office to `tests/architecture` (parallel-test rule dropped, build tags removed, doc comment adapted), with its violation fixture; `make arch` runs `arc42 validate --strict` (pinned 0.38.0) and the test. Verified: `make arch` and `make test` pass; a deliberate import of an adapter from the conversation fails `TestArchitecture`.
+
+- [x] Pre-commit (user request 2026-12-16): versioned `.githooks/pre-commit` runs `make pre-commit` = `lint` (gofmt check, `go vet`, golangci-lint if installed) + `docs` (arc42 validate --strict, pinned 0.38.0) + `test` (includes the architecture test); `make hooks` sets `core.hooksPath` to `.githooks` (done in this clone; each clone runs it once). Verified: an unformatted file and an unresolved arc42 reference both block the commit. Note: the hook checks the working tree; the arc42 path check resolves only git-tracked files, so new files must be staged; `.githooks` is listed in `.arc42ignore`.
+
+**M1 Spikes** (next; order and prerequisites agreed 2026-12-15 as proposal: S2 first, because the 3 s latency target is the biggest risk)
+Environment check 2026-12-15: no Ollama or LM Studio found on the dev machine (`which ollama` empty; nothing answers on ports 11434 and 1234). `uv`, `node`, `ffmpeg`, Go 1.27 are present; whisper.cpp is not built in this repository yet.
+- [ ] S2 End-to-end latency (`risk-latency`, `dec-turn-pipeline`) — **first**. Prerequisites: an OpenAI-compatible LLM server on the dev machine (Ollama or LM Studio; to be installed or pointed to by the user), whisper.cpp build (pinned, copied from agentic-office), a Piper German voice. Output: measured time from confirmed end of turn to first audio; one vs. two LLM calls for judge and reply compared. Result goes into the evidence file and ADR 0003.
+- [ ] S1 Speech recognition vs. learner errors (`risk-stt-masks-errors`). Prerequisites: whisper.cpp build and models (small, large-v3-turbo, large-v3-turbo-german from the agentic-office catalogue); recordings of sentences with deliberate errors (to be recorded by the learner, or synthesized as a first approximation). Output: rate of masked errors per model; decision on thresholds or approach for strict verification.
+- [ ] S5 Structured LLM answer (`risk-structured-llm`). Prerequisite: the LLM server of S2. Output: answer format (verdict, expected result, intent, reply), streaming approach, malformed-answer fallback; updates ADR 0006 consequences.
+- [ ] S3 Word timings and playback clock (`risk-word-timing`). Prerequisites: Piper voice, whisper.cpp, macOS audio playback. Output: measured highlight offset per timing source; default source chosen.
+- [ ] S4 Embedded LLM (`risk-engine-clash`, `risk-embedded-model`). Prerequisites: llama.cpp libraries, candidate small GGUF models, whisper.cpp build in the same program. Output: loading technique (purego, child process or static) and recommended model per device class; updates ADR 0004.
+- Open question to the user: which LLM server and model should be used for S2 and S5 (install Ollama, or an existing LM Studio)?
 
 ### Completed
 *None yet*

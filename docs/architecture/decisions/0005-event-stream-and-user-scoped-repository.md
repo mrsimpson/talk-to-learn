@@ -4,7 +4,7 @@ Date: 2026-12-15
 
 ## Status
 
-Proposed
+Accepted (2026-12-16, user review)
 
 Part of chapter 9: [09-decisions.arc42.md](../09-decisions.arc42.md), decision `dec-core-seams`.
 
