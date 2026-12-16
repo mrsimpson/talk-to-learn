@@ -95,3 +95,7 @@ Terse rules for what is not followed naturally. Features are in the development 
 **Tests**
 - Test vectors (JSON, WAV) are language-neutral files in `testdata`, shared by all implementations of a port.
 - Tests never need a network, a microphone or a real model. A fake covers each.
+- A RED commit may fail only its own package's tests: the tree-wide gates (lint, arc42
+  validation, commentstyle, architecture) must be verified green BEFORE a `--no-verify`
+  commit. The D5 RED (8c32e6e) shipped a non-compliant comment past --no-verify and blocked
+  the next GREEN's hook; the rule exists to prevent that.
