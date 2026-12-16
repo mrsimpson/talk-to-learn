@@ -1,0 +1,59 @@
+{
+  "description": "The machine-level command 'repeat-target' (MVP command set): an input of kind 'command' whose 'command' field is 'repeat-target', in the mode 'correcting', leaves the state byte-equal (the target 'expected' included) and asks to speak the target again: exactly one speak effect with the RAW expected text, verbatim (punctuation and case kept; the text is deliberately not normalized). Everything else is a no-op: the state stays byte-equal and 'effects' is the empty list [], not absent. The no-op boundary: an unknown command, an empty command, and 'repeat-target' in the modes 'listening' and 'awaiting-llm'. Not pinned here: listen-again (session-level), what the conductor does with a no-op, attempt counters.",
+  "cases": [
+    {
+      "name": "repeat-target in correcting speaks the raw target again",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
+      "input": { "kind": "command", "command": "repeat-target" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
+        "effects": [{ "kind": "speak", "text": "Ich möchte ein Brot kaufen." }]
+      }
+    },
+    {
+      "name": "repeat-target speaks whatever the current target is, verbatim",
+      "start": { "mode": "correcting", "expected": "  Wo ist der Bahnhof?  " },
+      "input": { "kind": "command", "command": "repeat-target" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "  Wo ist der Bahnhof?  " },
+        "effects": [{ "kind": "speak", "text": "  Wo ist der Bahnhof?  " }]
+      }
+    },
+    {
+      "name": "unknown command in correcting is a no-op",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
+      "input": { "kind": "command", "command": "quit" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
+        "effects": []
+      }
+    },
+    {
+      "name": "empty command in correcting is a no-op",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
+      "input": { "kind": "command", "command": "" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
+        "effects": []
+      }
+    },
+    {
+      "name": "repeat-target in listening is a no-op",
+      "start": { "mode": "listening" },
+      "input": { "kind": "command", "command": "repeat-target" },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": []
+      }
+    },
+    {
+      "name": "repeat-target in awaiting-llm is a no-op",
+      "start": { "mode": "awaiting-llm" },
+      "input": { "kind": "command", "command": "repeat-target" },
+      "expected": {
+        "state": { "mode": "awaiting-llm" },
+        "effects": []
+      }
+    }
+  ]
+}
