@@ -110,3 +110,33 @@ small: the baseline came out clean, and **both error sentences survived** ("eine
 "spricht") — masking 0/2 on synthetic speech. That is a data point, not the result: TTS pronounces
 errors cleanly, while a real learner's mispronunciation and hesitation are exactly what moves the
 masking rate and the confidences. The recordings are the measurement.
+
+## S1 result — real learner recordings (2026-12-17, whisper small, 26 takes)
+
+**S1-A — the masking rate.** Of the 20 error-sentence takes whisper preserved the learner's error
+(the transcript keeps the wrong German) in 16, autocorrected 3 to correct German (**masking, 15%**)
+and produced neither in 1 (a genuine mis-say, "Er haben" heard as "Ihr habt"). The baseline
+(correct German) came through clean 6/6. The whole-sentence exact match this spike started from read
+~5% masked — it undercounted, because benign surface variants (gern/gerne, number words) and the
+mis-say fell into "other"; the variant-tolerant classifier (`analysis/normalize.go`) resolves them
+and reproduces the 15% automatically. Masking concentrated in article-case (B2) and
+word-order-expression (B10).
+
+**S1-B — can confidence gate the correction loop? No.** The per-word confidences (the `-json`
+output) do not separate the verdicts:
+
+- The error words whisper **masked** score 0.57–0.83 (median 0.80): whisper is *confident* in its
+  autocorrection, which overlaps the clean-word distribution (median 0.85).
+- The error words that **survived** are *more* confident (median 0.91) — the learner pronounced them
+  clearly enough that whisper reads fluent-but-wrong German without hesitation.
+- Every threshold that flags errors also flags clean words: at 0.7, 8/30 clean words are flagged;
+  at 0.6, 3/30. No threshold catches masking without false positives.
+- Low confidence (<0.5) marks only genuinely uncertain audio — the mis-say scores 0.23–0.27. That
+  is an "unclear utterance" signal, not a "grammar error" signal.
+
+**Exit decision.** Strict verification uses the **LLM judge for near misses** — the correction
+loop's hybrid check (built), not a confidence threshold. Masking (whisper confidently emitting the
+corrected target, which the exact-match fast path then accepts) is a fundamental STT limit that
+confidence cannot fix; it is accepted as a known ~15% limitation. Low confidence is kept only as a
+future "please repeat that more clearly" UX signal, never as a verification gate. The rate is for
+whisper small, the app's default; a larger model would refine the rate but not the decision.
