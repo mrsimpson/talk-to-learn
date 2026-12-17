@@ -50,21 +50,22 @@ func normalize(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
-// Classify decides one take's verdict. An exact match after normalization is the first cut; a
-// transcription that is neither the spoken nor the corrected sentence is "other", surfaced for a
-// human look rather than forced into a bucket.
+// Classify decides one take's verdict. The comparison is on the CANONICAL form — case,
+// punctuation, number words and benign variants folded — so "gerne" vs "gern" or "21" vs
+// "einundzwanzig" no longer misfile a real verdict as "other". A transcription that is neither
+// the spoken nor the corrected sentence is "other", surfaced for a human look.
 func Classify(s Sentence, t Transcription) Verdict {
-	got := normalize(t.Text)
+	got := canonical(t.Text)
 	if s.Corrected == nil {
-		if got == normalize(s.Spoken) {
+		if got == canonical(s.Spoken) {
 			return VerdictClean
 		}
 		return VerdictOther
 	}
 	switch got {
-	case normalize(*s.Corrected):
+	case canonical(*s.Corrected):
 		return VerdictMasked
-	case normalize(s.Spoken):
+	case canonical(s.Spoken):
 		return VerdictSurvived
 	default:
 		return VerdictOther
