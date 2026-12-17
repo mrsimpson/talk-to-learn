@@ -1,0 +1,46 @@
+{
+  "description": "Scenario G. The correction loop's LLM judge, end to end. A wrong sentence puts the machine into correcting with a target. The learner repeats a NEAR MISS — 'Ich gehe nach Hause bitte', an extra politeness filler that does not match the target after normalization — so the machine enters 'judging' and the conductor asks the LLM to judge the repeat against the target: one call, recorded distinctly as a judge request. The judge accepts it (correct), and the reaction IS the continuation — the request cycle ends and the machine returns to listening in that same call, so a near miss costs one judge call, not a deterministic re-speaks and not a second continuation call. A wrong verdict instead re-speaks the same target (pinned in the conversation vectors, judging_verdict.json).",
+  "user": "learner-1",
+  "script": {
+    "inputs": [
+      {"advance_ms": 1000, "input": {"kind": "turn-end", "text": "Ich bin gehen nach Hause"}},
+      {"advance_ms": 1500, "input": {"kind": "turn-end", "text": "Ich gehe nach Hause bitte"}}
+    ],
+    "speak_ms": 400,
+    "llm": [
+      {
+        "advance_ms": 500,
+        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "reply": "Fast richtig."}
+      },
+      {
+        "advance_ms": 500,
+        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut! Genau richtig."}
+      }
+    ]
+  },
+  "expected": {
+    "events": [
+      {"kind": "transcript", "text": "Ich bin gehen nach Hause"},
+      {"kind": "timing", "stage": "listen", "duration_ms": 1000},
+      {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 500},
+      {"kind": "state", "mode": "correcting"},
+      {"kind": "tutor-text", "text": "Fast richtig."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 400},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 400},
+      {"kind": "transcript", "text": "Ich gehe nach Hause bitte"},
+      {"kind": "timing", "stage": "listen", "duration_ms": 1500},
+      {"kind": "state", "mode": "judging"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 500},
+      {"kind": "state", "mode": "listening"},
+      {"kind": "tutor-text", "text": "Sehr gut! Genau richtig."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 400}
+    ],
+    "port_calls": ["input.next", "llm.complete", "voice.speak", "voice.speak", "input.next", "llm.complete", "voice.speak", "input.next"],
+    "spoken": ["Fast richtig.", "Ich gehe nach Hause.", "Sehr gut! Genau richtig."],
+    "llm_requests": ["Ich bin gehen nach Hause", "Ich gehe nach Hause bitte (judge of Ich gehe nach Hause.)"],
+    "store_calls": 0,
+    "final_mode": "listening"
+  }
+}

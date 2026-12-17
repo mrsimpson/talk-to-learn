@@ -209,7 +209,14 @@ type fakeLLM struct {
 
 func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
 	l.log.add("llm.complete")
-	l.requests = append(l.requests, req.Transcript)
+	// WHY: a judge request is recorded distinctly so a vector pins that the conductor judged the
+	// repeat against the right target; a normal turn stays the bare transcript, so existing vectors
+	// are untouched.
+	if req.Target != "" {
+		l.requests = append(l.requests, req.Transcript+" (judge of "+req.Target+")")
+	} else {
+		l.requests = append(l.requests, req.Transcript)
+	}
 	if len(l.script) == 0 {
 		l.t.Errorf("unscripted LLM request for %q", req.Transcript)
 		return session.LLMAnswer{}, errors.New("unscripted request")
@@ -394,6 +401,15 @@ func countKind(events []wireEvent, kind string) int {
 		}
 	}
 	return n
+}
+
+// WHY: the judging node end to end — a near-miss repeat reaches the LLM judge (one call, against
+// the target, pinned by the distinct llm_requests entry) and a correct verdict continues the
+// scenario in that same call: the machine ends in listening, not stuck in judging.
+func TestScriptedSessionJudgeNearMiss(t *testing.T) {
+	v := loadVector(t, "scripted_judge_nearmiss.json")
+	got := runScripted(t, v)
+	assertOutcome(t, v, got)
 }
 
 func TestScriptedSessionRunsOneTurnEndToEnd(t *testing.T) {
