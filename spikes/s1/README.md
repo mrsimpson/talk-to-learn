@@ -46,6 +46,12 @@ machine-readable ground truth (same data) is `corpus.json`.
 
 ## Recording protocol
 
+**The easy way — `./record.sh`:** it walks you through all 26 takes, shows each sentence, records
+two takes per sentence straight into `recordings/` named by the contract, and ends with a summary
+of what is missing. `DEVICE=0 ./record.sh` uses the iPhone mic; `DURATION=6 ./record.sh` tightens
+the takes; `RECORDINGS=/path ./record.sh` chooses the folder. At each prompt: **Enter** records
+(speak within the ~8 s), **s** skips, **q** quits. The manual route below is for any other recorder.
+
 - **Two takes per sentence** (`take1`, `take2`) — take1 shows the natural delivery, take2 shows
   whether you self-correct; both are data.
 - Any recorder works (Voice Memos, a phone); quiet room; mic ~20–30 cm away.
@@ -53,7 +59,7 @@ machine-readable ground truth (same data) is `corpus.json`.
   `A2_take2.wav`. An id the corpus does not know is refused loudly, never skipped.
 - The harness consumes **16 kHz mono PCM16 WAV**. Either normalize yourself, or record straight
   into the format:
-  - record directly: `ffmpeg -f avfoundation -i ":0" -t 6 -ar 16000 -ac 1 -c:a pcm_s16le B1_take1.wav`
+  - record directly: `ffmpeg -f avfoundation -i ":1" -t 8 -ar 16000 -ac 1 -c:a pcm_s16le B1_take1.wav` (device `:1` = the MacBook mic, `:0` = the iPhone)
   - or convert with the kit: `./normalize.sh <input-file-or-dir> <output.wav-or-dir>`
 - While recording, note where you stumbled or swallowed a word (mentally or in a text file) — the
   confidence analysis correlates with that.
@@ -65,6 +71,7 @@ machine-readable ground truth (same data) is `corpus.json`.
 | File | What it is |
 |---|---|
 | `corpus.json` | the ground truth: spoken / corrected / error / category per sentence |
+| `record.sh` | the guided recorder — walks the corpus, shows each sentence, records two takes into `<id>_take<N>.wav`, files them in `recordings/`, and summarizes what is missing |
 | `normalize.sh` | any recording → 16 kHz mono PCM16 WAV (one file or a folder) |
 | `analysis/` | the pure logic — `Classify` (clean / survived / masked / other), per-category tallies — fixture-tested, no cgo (`make test`) |
 | `whisper.go` | the transcription: the pinned whisper.cpp bindings, language auto, **no priming** (F4: never prompt STT with the expected sentence), merged word confidences |
