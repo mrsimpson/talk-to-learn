@@ -77,20 +77,42 @@ type Effect struct {
 // vectors. An input the machine does not know never corrupts the state: it changes nothing.
 func Step(s State, in Input) (State, []Effect) {
 	if s.Mode == ModeCorrecting && in.Kind == KindTranscript {
-		// WHY: the repeat check is decided by rules inside the machine; the LLM is never
-		// asked, so it can never end or change the loop. Only a normalized match leaves the
-		// loop; a mismatch re-speaks the target, never the learner's transcript.
+		// WHY: the repeat check has two paths. An exact normalized match is the deterministic
+		// fast path — it leaves the loop by rule and flows back as a fresh turn (the tutor reacts
+		// and continues the scenario), with no judge call.
 		if normalize(in.Text) == normalize(s.Expected) {
-			// WHY: a correct repetition still ends the correcting loop here, by rule — the
-			// exit is never an LLM decision — but it must not end the conversation in
-			// silence either: the request is a fresh turn carrying the verified repetition
-			// verbatim, so the tutor can react and continue the scenario.
 			return State{Mode: ModeAwaitingLLM}, []Effect{{Kind: EffectRequestLLM, Transcript: in.Text}}
 		}
-		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+		// WHY: silence is not worth a judge call — an empty or whitespace-only transcript
+		// re-speaks the target by rule, so the loop stays alive without spending the LLM.
+		if normalize(in.Text) == "" {
+			return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+		}
+		// WHY: a near miss goes to the LLM judge instead of a deterministic re-speaks — the
+		// deliberate retirement of the "the LLM never judges the repetition" invariant. The machine
+		// enters 'judging' carrying the target unchanged (a wrong verdict re-speaks the same target)
+		// and asks the conductor to judge the repeat verbatim against it.
+		return State{Mode: ModeJudging, Expected: s.Expected}, []Effect{{Kind: EffectJudge, Transcript: in.Text}}
 	}
 	if s.Mode == ModeCorrecting && in.Kind == KindCommand && in.Command == CommandRepeatTarget {
 		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+	}
+	if s.Mode == ModeJudging && in.Kind == KindLLMAnswer {
+		switch in.Answer.Verdict {
+		case VerdictCorrect:
+			// WHY: the judge accepted the repeat — the reaction IS the continuation, so the
+			// request cycle ends like any correct verdict; a near miss cost one call, not two.
+			return endRequestCycle(in.Answer.Reply)
+		case VerdictWrong:
+			// WHY: the judge rejected the repeat — re-speak the SAME target (expected unchanged,
+			// never the answer's target or reply: the learner repeats the sentence they were asked
+			// to repeat) and the loop continues in correcting.
+			return State{Mode: ModeCorrecting, Expected: s.Expected}, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+		default:
+			// WHY: a malformed verdict falls back per ADR 0006 — the request cycle ends; the
+			// machine never re-enters correcting on garbage.
+			return fallback(in.Answer)
+		}
 	}
 	if s.Mode == ModeListening && in.Kind == KindTranscript {
 		return State{Mode: ModeAwaitingLLM}, []Effect{
@@ -122,9 +144,9 @@ func Step(s State, in Input) (State, []Effect) {
 			return fallback(in.Answer)
 		}
 	}
-	// WHY: the catch-all holds the invariant: an LLM answer of any verdict arriving in
-	// correcting changes nothing, so the loop's exit is decided only by the deterministic
-	// repeat check above; any other unhandled input likewise never corrupts the state.
+	// WHY: the catch-all never corrupts the state: an LLM answer arriving in correcting changes
+	// nothing (the machine expects a repeat there — a judged repeat comes through 'judging'), and
+	// any other unhandled input likewise leaves the state untouched.
 	return s, []Effect{}
 }
 
