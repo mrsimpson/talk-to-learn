@@ -8,7 +8,7 @@ import (
 )
 
 // WHY: an answer is malformed when its verdict is unknown or empty, or when it is wrong without
-// a target that normalizes non-empty — unguarded, the correction loop would end on silence or on
+// a target that has repeatable words — unguarded, the correction loop would end on silence or on
 // "?!". The fallback ends the request cycle: listening, reply only, never correcting, never
 // stuck in awaiting-llm (ADR 0006).
 
@@ -27,8 +27,8 @@ func TestMalformedAnswerFallsBackToSpeakingTheReply(t *testing.T) {
 
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			// WHY: the target must normalize to "" so the case really is malformed — without
-			// the guard it would enter correcting.
+			// WHY: the target must carry no repeatable words so the case really is malformed —
+			// without the guard it would enter correcting.
 			if c.Start != (State{Mode: ModeAwaitingLLM}) {
 				t.Fatalf("vector start = %+v, want mode %q", c.Start, ModeAwaitingLLM)
 			}
@@ -39,8 +39,8 @@ func TestMalformedAnswerFallsBackToSpeakingTheReply(t *testing.T) {
 			case "correct":
 				t.Fatalf("vector uses verdict %q, which is out of scope for this cycle", c.Input.Answer.Verdict)
 			case VerdictWrong:
-				if normalize(c.Input.Answer.Target) != "" {
-					t.Fatalf("vector wrong verdict target %q normalizes to %q, want \"\"", c.Input.Answer.Target, normalize(c.Input.Answer.Target))
+				if hasContent(c.Input.Answer.Target) {
+					t.Fatalf("vector wrong verdict target %q has repeatable words, want a target with none", c.Input.Answer.Target)
 				}
 			}
 			if c.Expected.State != New() {

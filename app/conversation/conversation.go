@@ -98,7 +98,7 @@ func Step(s State, in Input) (State, []Effect) {
 	if s.Mode == ModeAwaitingLLM && in.Kind == KindLLMAnswer {
 		switch in.Answer.Verdict {
 		case VerdictWrong:
-			if normalize(in.Answer.Target) != "" {
+			if hasContent(in.Answer.Target) {
 				// WHY: never a speak effect with empty text — the learner hears the reply
 				// first, then the target, so they always hear what to repeat. A
 				// whitespace-only reply is not empty and is spoken verbatim; text cleanup
@@ -128,7 +128,7 @@ func Step(s State, in Input) (State, []Effect) {
 
 // WHY: the malformed fallback (ADR 0006) — the request cycle ends, the target is ignored, there
 // is no verdict and no capability update — so the correcting mode can assume the expected
-// sentence does not normalize to empty.
+// sentence has repeatable words.
 func fallback(a Answer) (State, []Effect) {
 	return endRequestCycle(a.Reply)
 }
@@ -141,16 +141,36 @@ func endRequestCycle(reply string) (State, []Effect) {
 	return New(), []Effect{{Kind: EffectSpeak, Text: reply}}
 }
 
-// WHY: language-neutral on purpose — case folding, punctuation and symbols dropped, whitespace
-// collapsed, applied to both sides of the repeat check; language-specific rules (umlaut
-// transliteration, Unicode normalization forms) come from language packs as data, never from
-// the machine.
+// WHY: language-neutral on purpose — case folding, whitespace collapsed, applied to both sides
+// of the repeat check. Punctuation and symbols are dropped EXCEPT the question mark: the question
+// mark is audible (interrogative intonation), so a question and the same words as a statement are
+// different repetitions and must not auto-match. Commas, periods, exclamation marks and the rest
+// are the transcript's punctuation convention — never a sound the learner produced — so they are
+// dropped. Language-specific rules (umlaut transliteration, Unicode normalization forms) come from
+// language packs as data, never from the machine.
 func normalize(text string) string {
 	kept := strings.Map(func(r rune) rune {
+		if r == '?' {
+			return r
+		}
 		if unicode.IsPunct(r) || unicode.IsSymbol(r) {
 			return -1
 		}
 		return r
 	}, strings.ToLower(text))
 	return strings.Join(strings.Fields(kept), " ")
+}
+
+// WHY: a wrong verdict is only usable when the target gives the learner a sentence to repeat — at
+// least one letter or digit. This is deliberately NOT "normalize != empty": normalize keeps the
+// question mark, so a punctuation-only target like "?!" would normalize to "?" and slip through,
+// while a lone "?" is still nothing to repeat. Checking for words is robust to whatever
+// normalization the repeat check uses.
+func hasContent(text string) bool {
+	for _, r := range text {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return true
+		}
+	}
+	return false
 }
