@@ -112,6 +112,52 @@ func TestCompleteSendsAnOpenAICompatibleRequest(t *testing.T) {
 	}
 }
 
+// WHY: the correction loop's near-miss path sends a judge request (LLMRequest.Target set). The
+// adapter must switch to the lenient repeat-judgment prompt — the strict scenario prompt would
+// reject the very natural variations the judge exists to accept — carry both the target and the
+// repeat in the user message, and send no history (the judge compares the repeat to the target,
+// not to the scenario). One response object holds the verdict and the reaction.
+func TestCompleteJudgeRequestUsesTheRepeatJudgmentPrompt(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","reply":"Sehr gut! Genau richtig."}`, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	gotAnswer, err := client.Complete(context.Background(), session.LLMRequest{
+		Transcript: "Ich gehe nach Hause bitte",
+		Target:     "Ich gehe nach Hause.",
+	})
+	if err != nil {
+		t.Fatalf("Complete = %v, want the parsed judge answer", err)
+	}
+	if gotAnswer.Verdict != "correct" || gotAnswer.Reply != "Sehr gut! Genau richtig." {
+		t.Errorf("answer = %+v, want the judge's correct verdict and reaction", gotAnswer)
+	}
+
+	if len(got.Messages) != 2 {
+		t.Fatalf("messages = %+v, want exactly a system and a user message: the judge gets no history", got.Messages)
+	}
+	sys, user := got.Messages[0], got.Messages[1]
+	if sys.Role != "system" || user.Role != "user" {
+		t.Errorf("message roles = %q, %q, want \"system\" then \"user\"", sys.Role, user.Role)
+	}
+	if !strings.Contains(sys.Content, "correction loop") {
+		t.Errorf("system message = %q, want the lenient repeat-judgment prompt", sys.Content)
+	}
+	if strings.Contains(sys.Content, "scenario") {
+		t.Errorf("system message = %q, want the judge prompt, not the strict scenario tutor", sys.Content)
+	}
+	if !strings.Contains(user.Content, "Ich gehe nach Hause.") || !strings.Contains(user.Content, "Ich gehe nach Hause bitte") {
+		t.Errorf("user message = %q, want it to carry both the target and the repeat", user.Content)
+	}
+}
+
 func TestCompleteParsesTheStructuredAnswer(t *testing.T) {
 	srv := serve(t, http.StatusOK, chatResponseBody(t, answer, ""))
 	client := openai.New(testConfig(srv.URL))
