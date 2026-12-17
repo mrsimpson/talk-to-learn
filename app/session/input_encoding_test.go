@@ -53,7 +53,4 @@ func TestDropReasonsAreStable(t *testing.T) {
 	if session.ReasonNothingSpoken != "nothing-spoken" {
 		t.Errorf("ReasonNothingSpoken = %q, want nothing-spoken", session.ReasonNothingSpoken)
 	}
-	if session.ReasonBargeIn != "barge-in" {
-		t.Errorf("ReasonBargeIn = %q, want barge-in", session.ReasonBargeIn)
-	}
 }

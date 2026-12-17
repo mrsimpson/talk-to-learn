@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"reflect"
 	"testing"
 	"time"
 
@@ -133,38 +132,5 @@ func TestPumpCloseWakesABlockedNext(t *testing.T) {
 	got := awaitNext(t, done)
 	if !errors.Is(got.err, io.EOF) {
 		t.Errorf("Next after Close = (%+v, %v), want io.EOF", got.in, got.err)
-	}
-}
-
-func TestPumpDrainTakesTurnEndsOutOldestFirstAndKeepsCommands(t *testing.T) {
-	p := tui.NewPump()
-	p.Push(inputHallo)
-	p.Push(commandRepeat)
-	p.Push(inputWieder)
-
-	got := p.DrainTurnEnds()
-	want := []session.Input{inputHallo, inputWieder}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("DrainTurnEnds = %+v, want %+v: turn-ends come out oldest first, commands stay queued in order", got, want)
-	}
-
-	cmd := awaitNext(t, startNext(p, context.Background()))
-	if cmd.err != nil || cmd.in != commandRepeat {
-		t.Errorf("Next after the drain = (%+v, %v), want (%+v, nil)", cmd.in, cmd.err, commandRepeat)
-	}
-	if rest := p.DrainTurnEnds(); rest != nil {
-		t.Errorf("second drain = %+v, want nil: a drained turn-end must never come back through Next or a drain", rest)
-	}
-}
-
-// WHY: pinned — a drain without turn-ends returns nil, matching the fakes in app/session.
-func TestPumpDrainOnAQueueWithoutTurnEndsReturnsNil(t *testing.T) {
-	p := tui.NewPump()
-	if got := p.DrainTurnEnds(); got != nil {
-		t.Errorf("DrainTurnEnds on a fresh pump = %+v, want nil", got)
-	}
-	p.Push(commandRepeat)
-	if got := p.DrainTurnEnds(); got != nil {
-		t.Errorf("DrainTurnEnds on a commands-only queue = %+v, want nil: commands stay queued", got)
 	}
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Scenario F2. The learner presses repeat-target while the LLM request is in flight. A command is not a barge-in: the drain takes turn-ends only, the command stays in the source, and the next pull delivers it. It reaches the machine after the answer has been processed (state event, tutor-text, speak). Nothing is dropped.",
+  "description": "Scenario F2. The learner presses repeat-target while the LLM request is in flight. The command waits in the source's queue like any input — the conductor special-cases nothing that arrives mid-call — and the next pull delivers it. It reaches the machine after the answer has been processed (state event, tutor-text, speak). Nothing is dropped.",
   "user": "learner-1",
   "script": {
     "inputs": [

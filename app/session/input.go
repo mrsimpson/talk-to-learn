@@ -32,16 +32,8 @@ type Input struct {
 // The M3 pump merges the two sources in arrival order.
 type InputSource interface {
 	// WHY: io.EOF is the clean end of the stream (Run returns nil) and a done ctx returns the
-	// ctx error; every input is delivered exactly once, in arrival order — the drain shares
-	// this queue, so what Next has delivered must never be delivered again.
+	// ctx error; every input is delivered exactly once, in arrival order — an input that arrives
+	// while the conductor is busy waits in the queue and comes back through the next Next, so
+	// there is no second channel, nothing is lost and nothing is delivered twice.
 	Next(ctx context.Context) (Input, error)
-	// WHY: a drained event must never come back through Next, or a barge-in transcript would
-	// surface twice — as dropped, then as a fresh turn; so an implementation takes the inputs
-	// out, never peeks. Commands stay queued, in order: a key press during an LLM request is
-	// not a barge-in and must not be lost.
-	//
-	// WHY: PROVISIONAL (M2) — DrainTurnEnds lets the synchronous conductor see the transcripts
-	// that arrived while the LLM ran; with the real voice (M3) the internal pump retires it
-	// together with the RED change that replaces the barge-in test.
-	DrainTurnEnds() []Input
 }

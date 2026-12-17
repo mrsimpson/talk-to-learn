@@ -53,7 +53,7 @@ func TestShellPublishAppendsTheRenderedLine(t *testing.T) {
 		{Kind: session.KindTranscript, Text: "hallo"},
 		{Kind: session.KindTutorText, Text: "Sehr gut"},
 		{Kind: session.KindTiming, Stage: session.StageLLM, DurationMS: 12},
-		{Kind: session.KindDropped, Text: " Moment", Reason: session.ReasonBargeIn},
+		{Kind: session.KindDropped, Text: "rewind", Reason: session.ReasonUnknownCommand},
 		{Kind: session.KindFailure, Stage: session.StageLLM, Text: "llm unavailable"},
 		{Kind: session.EventKind("level-up"), Text: "B1"},
 	}

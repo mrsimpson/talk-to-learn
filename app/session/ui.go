@@ -23,7 +23,6 @@ const (
 
 // WHY: the reasons are part of the wire vocabulary — a client may switch on them.
 const (
-	ReasonBargeIn        = "barge-in"
 	ReasonUnknownCommand = "unknown-command"
 	ReasonNothingSpoken  = "nothing-spoken"
 )

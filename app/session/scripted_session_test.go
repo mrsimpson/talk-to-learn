@@ -105,8 +105,6 @@ func toInput(t *testing.T, e scriptedInput) session.Input {
 	return session.Input{}
 }
 
-// WHY: DrainTurnEnds is a non-blocking poll and is deliberately not recorded — how often the
-// conductor polls is not part of the specification.
 type callLog struct{ calls []string }
 
 func (l *callLog) add(call string) { l.calls = append(l.calls, call) }
@@ -151,21 +149,6 @@ func (s *fakeSource) Next(ctx context.Context) (session.Input, error) {
 	s.script = s.script[1:]
 	s.clock.advance(step.advanceMS)
 	return step.input, nil
-}
-
-// WHY: taking the turn-ends out, not peeking — a drained transcript must never come back
-// through Next; commands stay, in order.
-func (s *fakeSource) DrainTurnEnds() []session.Input {
-	var drained, kept []session.Input
-	for _, in := range s.queue {
-		if in.Kind == session.InputTurnEnd {
-			drained = append(drained, in)
-		} else {
-			kept = append(kept, in)
-		}
-	}
-	s.queue = kept
-	return drained
 }
 
 type fakeVoice struct {
@@ -451,9 +434,8 @@ func TestScriptedSessionProcessesTheBargeInAfterTheAnswer(t *testing.T) {
 	}
 }
 
-// WHY: only transcripts are barge-in — a drain that swallowed commands would lose the learner's
-// key press; a command that arrives mid-request stays queued and reaches the machine after the
-// answer.
+// WHY: a command that arrives mid-request waits in the queue like any input and reaches the
+// machine after the answer — the conductor special-cases nothing that arrives while it is busy.
 func TestScriptedSessionKeepsACommandThatArrivedDuringTheRequest(t *testing.T) {
 	v := loadVector(t, "scripted_command_during_llm_request.json")
 	got := runScripted(t, v)
@@ -619,8 +601,6 @@ func (c *chanSource) Next(ctx context.Context) (session.Input, error) {
 		return session.Input{}, ctx.Err()
 	}
 }
-
-func (c *chanSource) DrainTurnEnds() []session.Input { return nil }
 
 func (c *chanSource) awaitWaiting(t *testing.T) {
 	t.Helper()

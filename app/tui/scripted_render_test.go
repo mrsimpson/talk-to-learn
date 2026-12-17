@@ -31,8 +31,6 @@ func (s *scriptSource) Next(ctx context.Context) (session.Input, error) {
 	return in, nil
 }
 
-func (s *scriptSource) DrainTurnEnds() []session.Input { return nil }
-
 // WHY: the script has no transcripts, so no duration is ever measured; the clock only has to
 // exist — the conductor never reads the system clock.
 type fixedClock struct{}

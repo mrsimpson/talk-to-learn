@@ -143,11 +143,11 @@ func cloneMessages(msgs []Message) []Message {
 // WHY: an LLM error is answered with a malformed (empty) answer so the machine's fallback ends
 // the request cycle instead of stalling it.
 //
-// WHY: LIMITATION (M2, per the development plan): the synchronous conductor sees only what is
-// queued when Complete returns — a barge-in is noticed then, via DrainTurnEnds; a transcript
-// that arrives during Speak comes back through Next as a normal input. Nothing can cancel
-// Complete or Speak mid-call — the cancellation the turn pipeline needs (ADR 0003) arrives
-// with the real voice in M3, as a conductor-internal pump behind the same port.
+// WHY: an input that arrives while Complete or Speak runs is neither lost nor special-cased: it
+// waits in the queue and the Run loop pulls it after the current answer's step — the machine owns
+// what a late transcript means (a new turn in listening, the repeat check in correcting). Nothing
+// can cancel Complete or Speak mid-call; true cancellation of the in-flight call is ADR 0003,
+// scoped to M5.
 func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 	start := s.deps.Clock.Now()
 	answer, err := s.deps.LLM.Complete(ctx, req)
@@ -158,9 +158,6 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 		}
 		s.publish(Event{Kind: KindFailure, Stage: StageLLM, Text: err.Error()})
 		answer = LLMAnswer{}
-	}
-	for _, p := range s.deps.Inputs.DrainTurnEnds() {
-		s.publish(Event{Kind: KindDropped, Text: p.Text, Reason: ReasonBargeIn})
 	}
 	return s.step(ctx, conversation.Input{
 		Kind: conversation.KindLLMAnswer,

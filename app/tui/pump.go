@@ -105,25 +105,3 @@ func (p *Pump) Next(ctx context.Context) (session.Input, error) {
 		}
 	}
 }
-
-// WHY: the drain takes turn-ends OUT and leaves commands queued, in order — a key press during an
-// LLM request is not a barge-in and must not be lost — and a drained input never comes back,
-// neither through Next nor through a second drain.
-func (p *Pump) DrainTurnEnds() []session.Input {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	var turnEnds []session.Input
-	kept := p.queue[:0]
-	for _, in := range p.queue {
-		if in.Kind == session.InputTurnEnd {
-			turnEnds = append(turnEnds, in)
-			continue
-		}
-		kept = append(kept, in)
-	}
-	p.queue = kept
-	if len(turnEnds) == 0 {
-		return nil
-	}
-	return turnEnds
-}
