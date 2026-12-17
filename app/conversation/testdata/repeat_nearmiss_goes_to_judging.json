@@ -1,0 +1,68 @@
+{
+  "description": "The correction loop's near-miss path: in 'correcting', a transcript that does not match 'expected' after normalization is no longer silently re-spoken by a deterministic rule — it goes to the LLM judge. The machine enters 'judging', carrying 'expected' UNCHANGED (so a wrong verdict can re-speak the same target), with a single 'judge' effect carrying the repeat's transcript VERBATIM (case, punctuation and whitespace included). The conductor asks the LLM whether the repeat is an acceptable rendering of the target; the verdict vectors pin what judging then does. WHY the empty case re-speaks instead of judging: an empty or whitespace-only transcript is silence, nothing to judge, so the machine re-spawns the target by rule rather than spending a judge call on it. NORMALIZATION (shared with the match vector): language-neutral only — case folding, punctuation and symbols dropped EXCEPT the question mark (audible — interrogative intonation), whitespace collapsed; language-specific rules come from language packs as data. Each case has a name, a start in 'correcting' with a non-empty 'expected', a transcript input and the expected state and effects. 'effects' is a list, not absent.",
+  "cases": [
+    {
+      "name": "wrong article goes to judging",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte eine Brot kaufen" },
+      "expected": {
+        "state": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "judge", "transcript": "Ich möchte eine Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "missing word goes to judging",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte Brot kaufen" },
+      "expected": {
+        "state": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "judge", "transcript": "Ich möchte Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "extra word goes to judging",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen bitte" },
+      "expected": {
+        "state": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "judge", "transcript": "Ich möchte ein Brot kaufen bitte" } ]
+      }
+    },
+    {
+      "name": "different word with the same beginning goes to judging",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brötchen kaufen" },
+      "expected": {
+        "state": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "judge", "transcript": "Ich möchte ein Brötchen kaufen" } ]
+      }
+    },
+    {
+      "name": "unrelated sentence goes to judging",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Wie spät ist es" },
+      "expected": {
+        "state": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "judge", "transcript": "Wie spät ist es" } ]
+      }
+    },
+    {
+      "name": "truncated repetition (a prefix of the target) goes to judging",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot" },
+      "expected": {
+        "state": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "judge", "transcript": "Ich möchte ein Brot" } ]
+      }
+    },
+    {
+      "name": "empty or whitespace-only transcript re-speaks, it is not judged",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": " \t " },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    }
+  ]
+}

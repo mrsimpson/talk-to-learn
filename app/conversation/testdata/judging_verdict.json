@@ -1,0 +1,41 @@
+{
+  "description": "The judging node's verdict handling: in 'judging' (carrying the target 'expected'), the LLM judge's answer decides the repeat's fate. 'correct' → the repeat is accepted and the request cycle ends exactly like any correct verdict: the tutor's reaction is spoken and the machine returns to 'listening', so the scenario continues — the judge's reply IS the continuation, which is why a near miss costs one call, not two. 'wrong' → the SAME target is re-spoken (expected UNCHANGED, never the answer's target — the learner repeats the sentence they were asked to repeat) and the machine returns to 'correcting'; the judge's reply is not spoken here. A malformed answer (any verdict other than 'correct' or 'wrong') falls back per ADR 0006: the request cycle ends, the reply is spoken if any, the machine never re-enters correcting on garbage. Each case has a name, a start in 'judging' with a non-empty 'expected', an llm-answer input and the expected state and effects. 'effects' is a list, not absent.",
+  "cases": [
+    {
+      "name": "a correct verdict speaks the reaction and returns to listening",
+      "start": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "llm-answer", "answer": { "verdict": "correct", "reply": "Sehr gut! Genau so." } },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": [ { "kind": "speak", "text": "Sehr gut! Genau so." } ]
+      }
+    },
+    {
+      "name": "a correct verdict with an empty reply returns to listening silently",
+      "start": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "llm-answer", "answer": { "verdict": "correct", "reply": "" } },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": []
+      }
+    },
+    {
+      "name": "a wrong verdict re-speaks the same target and returns to correcting",
+      "start": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "llm-answer", "answer": { "verdict": "wrong", "target": "Ich möchte eine Brot kaufen", "reply": "Achte auf den Artikel." } },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "a malformed verdict falls back to listening and speaks the reply",
+      "start": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "llm-answer", "answer": { "verdict": "maybe", "reply": "Kannst du das nochmal sagen?" } },
+      "expected": {
+        "state": { "mode": "listening" },
+        "effects": [ { "kind": "speak", "text": "Kannst du das nochmal sagen?" } ]
+      }
+    }
+  ]
+}

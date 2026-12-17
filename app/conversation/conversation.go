@@ -11,6 +11,7 @@ const (
 	ModeListening   Mode = "listening"
 	ModeAwaitingLLM Mode = "awaiting-llm"
 	ModeCorrecting  Mode = "correcting"
+	ModeJudging     Mode = "judging"
 )
 
 type State struct {
@@ -62,6 +63,7 @@ type EffectKind string
 const (
 	EffectRequestLLM EffectKind = "request-llm"
 	EffectSpeak      EffectKind = "speak"
+	EffectJudge      EffectKind = "judge"
 )
 
 type Effect struct {

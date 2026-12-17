@@ -7,7 +7,9 @@ import (
 	"testing"
 )
 
-// WHY: the repeat check is a rule inside the machine — the LLM can never end the loop. Only
+// WHY: the repeat check has two paths — an exact normalized match still exits by rule inside the
+// machine (the fast path), while a near miss now goes to the LLM judge through the 'judging' mode,
+// so the machine's old "the LLM never judges the repetition" invariant is retired. Only
 // language-neutral normalization is pinned here; language-specific rules (umlaut transliteration,
 // Unicode NFC/NFD) come later from language packs as data.
 
@@ -77,23 +79,18 @@ func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 	}
 }
 
-func TestMismatchingRepetitionKeepsTheLoopAliveAndSpeaksTheTargetAgain(t *testing.T) {
-	// WHY: the mismatch cases are deliberate near-misses — a wrong, missing or extra word, a
-	// word that merely starts like the right one (Brötchen vs Brot), a truncated prefix, a
-	// whitespace-only transcript: a lenient matcher would end the loop on them wrongly.
-	v := loadCorrectingCases(t, "testdata/repeat_mismatch_keeps_loop.json")
+// WHY: a near miss is no longer re-spoken by a deterministic rule — it goes to the LLM judge. The
+// machine enters 'judging', carries the target unchanged (a wrong verdict re-speaks the same target)
+// and emits one judge effect with the repeat verbatim. The deliberate near-misses (a wrong, missing
+// or extra word, Brötchen vs Brot, a truncated prefix, an unrelated sentence) all reach the judge
+// now; only silence (an empty transcript) is re-spoken by rule, for there is nothing to judge.
+func TestMismatchingRepetitionGoesToJudging(t *testing.T) {
+	v := loadCorrectingCases(t, "testdata/repeat_nearmiss_goes_to_judging.json")
 
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
 			if c.Input.Kind != KindTranscript {
 				t.Fatalf("vector input kind = %q, want %q", c.Input.Kind, KindTranscript)
-			}
-			if !reflect.DeepEqual(c.Expected.State, c.Start) {
-				t.Fatalf("vector expected state = %+v, want the start state %+v", c.Expected.State, c.Start)
-			}
-			wantEffects := []Effect{{Kind: EffectSpeak, Text: c.Start.Expected}}
-			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
-				t.Fatalf("vector expected effects = %+v, want %+v", c.Expected.Effects, wantEffects)
 			}
 			start := c.Start
 
@@ -103,7 +100,54 @@ func TestMismatchingRepetitionKeepsTheLoopAliveAndSpeaksTheTargetAgain(t *testin
 				t.Errorf("state = %+v, want %+v", gotState, c.Expected.State)
 			}
 			if !reflect.DeepEqual(gotEffects, c.Expected.Effects) {
-				t.Errorf("effects = %+v, want %+v", gotEffects, c.Expected.Effects)
+				t.Errorf("effects = %#v, want %#v", gotEffects, c.Expected.Effects)
+			}
+
+			againState, againEffects := Step(start, c.Input)
+			if !reflect.DeepEqual(gotState, againState) || !reflect.DeepEqual(gotEffects, againEffects) {
+				t.Errorf("step is not reproducible: %+v %+v vs %+v %+v", gotState, gotEffects, againState, againEffects)
+			}
+			if !reflect.DeepEqual(start, c.Start) {
+				t.Errorf("input state was modified: %+v", start)
+			}
+		})
+	}
+}
+
+// WHY: the judge's verdict decides the repeat's fate. Correct ends the request cycle like any correct
+// verdict — the reaction IS the continuation, so a near miss costs one call, not two. Wrong re-speaks
+// the SAME target (the answer's own target and reply are ignored: the learner repeats the sentence
+// they were asked to repeat). Malformed falls back per ADR 0006, never re-entering correcting on garbage.
+func TestJudgingVerdict(t *testing.T) {
+	raw, err := os.ReadFile("testdata/judging_verdict.json")
+	if err != nil {
+		t.Fatalf("read test vector: %v", err)
+	}
+	var v defaultsVector
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("decode test vector: %v", err)
+	}
+	if len(v.Cases) == 0 {
+		t.Fatal("test vector has no cases")
+	}
+
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			if c.Start.Mode != ModeJudging || c.Start.Expected == "" {
+				t.Fatalf("case %q start = %+v, want mode %q with a non-empty expected sentence", c.Name, c.Start, ModeJudging)
+			}
+			if c.Input.Kind != KindLLMAnswer {
+				t.Fatalf("vector input kind = %q, want %q", c.Input.Kind, KindLLMAnswer)
+			}
+			start := c.Start
+
+			gotState, gotEffects := Step(start, c.Input)
+
+			if !reflect.DeepEqual(gotState, c.Expected.State) {
+				t.Errorf("state = %+v, want %+v", gotState, c.Expected.State)
+			}
+			if !reflect.DeepEqual(gotEffects, c.Expected.Effects) {
+				t.Errorf("effects = %#v, want %#v", gotEffects, c.Expected.Effects)
 			}
 
 			againState, againEffects := Step(start, c.Input)
