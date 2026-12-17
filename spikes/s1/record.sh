@@ -26,13 +26,22 @@ command -v "$FFMPEG" >/dev/null 2>&1 || { echo "record.sh: ffmpeg not found" >&2
 command -v jq >/dev/null 2>&1 || { echo "record.sh: jq not found" >&2; exit 1; }
 mkdir -p "$RECORDINGS" || { echo "record.sh: cannot create $RECORDINGS" >&2; exit 1; }
 
-# WHY: the rows are read through process substitution, not a pipe, so the loop — and its
-# counters — stay in this shell; the per-take prompt reads /dev/tty explicitly, because stdin
-# is busy feeding the row loop.
-rows() { jq -r '.sentences[] | "\(.id)\t\(.category)\t\(.spoken)"' "$CORPUS"; }
+# WHY: the corpus is loaded into arrays BEFORE recording starts, so the loop never reads from a
+# live pipe. A piped loop left stdin entangled with the terminal — when input slipped, the fields
+# shifted (the category landed in the id slot) and a sentence was filed under the wrong name.
+ids=()
+cats=()
+texts=()
+while IFS=$'\t' read -r id cat text; do
+    [ -n "$id" ] || continue
+    ids+=("$id")
+    cats+=("$cat")
+    texts+=("$text")
+done < <(jq -r '.sentences[] | "\(.id)\t\(.category)\t\(.spoken)"' "$CORPUS")
 
+count=${#ids[@]}
 echo "S1 guided recording"
-echo "  mic device: $DEVICE   take length: ~${DURATION}s   folder: $RECORDINGS"
+echo "  mic device: $DEVICE   take length: ~${DURATION}s   folder: $RECORDINGS   sentences: $count"
 echo "  Say each sentence EXACTLY as written — errors included. Two takes each."
 echo "  (DEVICE=0 for the iPhone mic, DURATION=n to tighten — see the README.)"
 echo
@@ -40,13 +49,20 @@ echo
 recorded=0
 skipped=0
 done_q=0
-while IFS=$'\t' read -r id category spoken; do
-    [ -n "$id" ] || continue
-    echo "── $id  ($category) ──"
-    echo "   say:  $spoken"
+for ((i = 0; i < count; i++)); do
+    id="${ids[$i]}"
+    cat="${cats[$i]}"
+    text="${texts[$i]}"
+    echo "── $id  ($cat) ──"
+    echo "   say:  $text"
     for take in 1 2; do
         while true; do
-            read -r -p "   Enter = record take$take (~${DURATION}s) · s = skip · q = quit: " resp < /dev/tty
+            # WHY: a plain read from stdin — the loop's data lives in the arrays, so stdin is free.
+            # A read that fails (EOF, no terminal) quits instead of falling through to "record".
+            if ! read -r -p "   Enter = record take${take} (~${DURATION}s) · s = skip · q = quit: " resp; then
+                done_q=1
+                break
+            fi
             case "$resp" in
                 q | Q) done_q=1; break ;;
                 s | S)
@@ -57,9 +73,10 @@ while IFS=$'\t' read -r id category spoken; do
                 *)
                     out="$RECORDINGS/${id}_take${take}.wav"
                     echo "   recording — speak now…"
-                    # WHY: -t bounds the capture and guarantees a finalized file; audio-only
-                    # avfoundation starts at once, so no start keypress is needed (verified).
-                    if "$FFMPEG" -hide_banner -loglevel error -f avfoundation -i ":$DEVICE" \
+                    # WHY: -nostdin is the fix for the scrambled terminal — without it ffmpeg reads
+                    # stdin for its own quit key, drops the terminal into raw mode, and eats the
+                    # learner's next keystroke. -t bounds the capture and finalizes the file.
+                    if "$FFMPEG" -nostdin -hide_banner -loglevel error -f avfoundation -i ":$DEVICE" \
                         -ar 16000 -ac 1 -c:a pcm_s16le -t "$DURATION" "$out"; then
                         echo "   saved ${id}_take${take}.wav"
                         recorded=$((recorded + 1))
@@ -73,13 +90,13 @@ while IFS=$'\t' read -r id category spoken; do
         [ "$done_q" -eq 1 ] && break
     done
     [ "$done_q" -eq 1 ] && break
-done < <(rows)
+done
 
 echo
 echo "── summary ──"
 missing=0
-while IFS=$'\t' read -r id category spoken; do
-    [ -n "$id" ] || continue
+for ((i = 0; i < count; i++)); do
+    id="${ids[$i]}"
     for take in 1 2; do
         f="$RECORDINGS/${id}_take${take}.wav"
         if [ -f "$f" ]; then
@@ -89,14 +106,14 @@ while IFS=$'\t' read -r id category spoken; do
             missing=$((missing + 1))
         fi
     done
-done < <(rows)
+done
 
 echo
-echo "recorded: $recorded · skipped or missing: $missing"
+echo "recorded: $recorded · skipped: $skipped · missing: $missing"
 if [ "$missing" -eq 0 ]; then
     echo "All takes present — tell the agent the folder: $RECORDINGS"
 else
-    echo "Some takes are missing; record them before the harness runs (it refuses gaps silently)."
+    echo "Some takes are missing; record them before the harness runs (it refuses gaps loudly)."
 fi
-[ "$done_q" -eq 1 ] && echo "(you quit early — the summary above shows what is still missing.)"
+[ "$done_q" -eq 1 ] && echo "(stopped early — the summary above shows what is still missing.)"
 exit 0
