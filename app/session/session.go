@@ -110,7 +110,14 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 		var err error
 		switch e.Kind {
 		case conversation.EffectRequestLLM:
-			err = s.requestLLM(ctx, e.Transcript, history)
+			err = s.requestLLM(ctx, LLMRequest{History: history, Transcript: e.Transcript})
+		case conversation.EffectJudge:
+			// WHY: a near-miss repeat is judged against the target the machine carries in
+			// 'judging' — one call, no history (the judge compares the repeat to the target, not to
+			// the scenario). The verdict comes back through the same nested answer step as any LLM
+			// answer: correct ends the cycle with the reaction as the continuation, wrong re-speaks
+			// the target.
+			err = s.requestLLM(ctx, LLMRequest{Transcript: e.Transcript, Target: s.state.Expected})
 		case conversation.EffectSpeak:
 			err = s.speak(ctx, e.Text)
 			spoken = append(spoken, e.Text)
@@ -141,9 +148,9 @@ func cloneMessages(msgs []Message) []Message {
 // that arrives during Speak comes back through Next as a normal input. Nothing can cancel
 // Complete or Speak mid-call — the cancellation the turn pipeline needs (ADR 0003) arrives
 // with the real voice in M3, as a conductor-internal pump behind the same port.
-func (s *Session) requestLLM(ctx context.Context, transcript string, history []Message) error {
+func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 	start := s.deps.Clock.Now()
-	answer, err := s.deps.LLM.Complete(ctx, LLMRequest{History: history, Transcript: transcript})
+	answer, err := s.deps.LLM.Complete(ctx, req)
 	s.publishTiming(StageLLM, start)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
