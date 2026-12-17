@@ -1,5 +1,5 @@
 {
-  "description": "The correction loop stays alive: in the mode 'correcting', a transcript that does not match 'expected' after normalization keeps the machine in 'correcting' with 'expected' UNCHANGED, and the machine asks the session to speak the expected sentence again, so that the learner hears the target once more. The effect speaks 'expected', never the transcript. The LLM is not asked. NORMALIZATION (decided product choice): language-neutral rules only: case folding, stripping punctuation, collapsing whitespace. Anything else is a difference, so a lenient matcher fails these cases: a wrong word, a missing word, an extra word and a different word that merely starts like the right one are all mismatches. Language-specific normalization (umlaut transliteration, Unicode NFC/NFD) is NOT part of this vector. Each case has a name, a start state in 'correcting' with a non-empty 'expected', a transcript input and the expected state and effects. Effect kind 'speak' carries 'text'.",
+  "description": "The correction loop stays alive: in the mode 'correcting', a transcript that does not match 'expected' after normalization keeps the machine in 'correcting' with 'expected' UNCHANGED, and the machine asks the session to speak the expected sentence again, so that the learner hears the target once more. The effect speaks 'expected', never the transcript. The LLM is not asked. NORMALIZATION (decided product choice): language-neutral rules only: case folding, stripping punctuation and symbols EXCEPT the question mark (audible — interrogative intonation — so a question and a statement differ), collapsing whitespace. Anything else is a difference, so a lenient matcher fails these cases: a wrong word, a missing word, an extra word and a different word that merely starts like the right one are all mismatches. Language-specific normalization (umlaut transliteration, Unicode NFC/NFD) is NOT part of this vector. Each case has a name, a start state in 'correcting' with a non-empty 'expected', a transcript input and the expected state and effects. Effect kind 'speak' carries 'text'.",
   "cases": [
     {
       "name": "wrong article does not match",
@@ -50,6 +50,15 @@
       "name": "truncated repetition (a prefix of the target) does not match",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "Ich möchte ein Brot" },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+      }
+    },
+    {
+      "name": "a question mark is audible, so it is a difference",
+      "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+      "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen?" },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
         "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
