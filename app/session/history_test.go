@@ -4,8 +4,8 @@ package session_test
 // carried only the current transcript — so the conductor must remember the exchanges it stepped
 // and the tutor's speech, and feed that history to the LLM. These tests pin the log rules: a
 // stepped transcript becomes a user message, an executed effect batch containing at least one
-// speak becomes ONE assistant message with the spoken texts joined by a space, a dropped
-// barge-in never enters the log, and a request carries the prior exchanges — the current
+// speak becomes ONE assistant message with the spoken texts joined by a space, a queued barge-in
+// enters the log as the turn it is, and a request carries the prior exchanges — the current
 // utterance stays in the transcript, never duplicated. The fakes follow
 // scripted_session_test.go's patterns; the vector harness is not used because the assertions
 // rest on the recorded requests, which no vector carries.
@@ -171,11 +171,12 @@ func TestHistoryRecordsCorrectionLoopSpeech(t *testing.T) {
 	}
 }
 
-// WHY: a barge-in transcript is dropped, never stepped — the log must not contain it, or the
-// model would answer an exchange that never happened. The dropped event proves the barge-in
-// really was dropped; without it the pin could pass vacuously.
-func TestDroppedBargeInIsNotLogged(t *testing.T) {
-	s, llm, listener := newHistorySession(t,
+// WHY: a barge-in is a real turn, only delayed: it waits in the queue while the answer is
+// processed, then is pulled, stepped, and enters the log like every other transcript — the model
+// sees the exchange in arrival order. The retired M2 drain dropped it, which would make the log
+// lie about what was said; queue-and-process keeps the log honest.
+func TestBargeInIsProcessedAndLogged(t *testing.T) {
+	s, llm, _ := newHistorySession(t,
 		[]session.Input{
 			{Kind: session.InputTurnEnd, Text: "Hallo"},
 			{Kind: session.InputTurnEnd, Text: "Wie geht es dir?"},
@@ -186,30 +187,36 @@ func TestDroppedBargeInIsNotLogged(t *testing.T) {
 				arrivals:  []session.Input{{Kind: session.InputTurnEnd, Text: "Moment, ich meine ein Brötchen"}},
 				answer:    session.LLMAnswer{Verdict: "correct", Reply: "Gern, ein Brot."},
 			},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: "Kein Problem."}},
 			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: ""}},
 		})
 	runToCompletion(t, s)
 
-	dropped := 0
-	for _, e := range listener.events {
-		if e.Kind == session.KindDropped {
-			dropped++
-			if e.Text != "Moment, ich meine ein Brötchen" || e.Reason != session.ReasonBargeIn {
-				t.Errorf("dropped event = %+v, want the barge-in transcript with reason barge-in", e)
-			}
-		}
+	if len(llm.requests) != 3 {
+		t.Fatalf("LLM requests = %d, want 3: the barge-in is processed as its own turn, between the two scripted inputs", len(llm.requests))
 	}
-	if dropped != 1 {
-		t.Fatalf("dropped events = %d, want 1: the barge-in must be dropped visibly", dropped)
+	if got := llm.requests[1].Transcript; got != "Moment, ich meine ein Brötchen" {
+		t.Errorf("barge-in request transcript = %q, want the barge-in verbatim", got)
 	}
-	if len(llm.requests) != 2 {
-		t.Fatalf("LLM requests = %d, want 2: the dropped transcript must not start a request", len(llm.requests))
-	}
-	want := []session.Message{
+	wantMid := []session.Message{
 		{Role: session.RoleUser, Content: "Hallo"},
 		{Role: session.RoleAssistant, Content: "Gern, ein Brot."},
 	}
-	if !reflect.DeepEqual(llm.requests[1].History, want) {
-		t.Errorf("second request history:\n got  %+v\n want %+v: the dropped barge-in must not enter the log", llm.requests[1].History, want)
+	if !reflect.DeepEqual(llm.requests[1].History, wantMid) {
+		t.Errorf("barge-in request history:\n got  %+v\n want %+v", llm.requests[1].History, wantMid)
+	}
+	// WHY: the barge-in's exchange is in the next turn's history — a delayed turn is still a
+	// turn, and the model must see it in arrival order.
+	if got := llm.requests[2].Transcript; got != "Wie geht es dir?" {
+		t.Errorf("third request transcript = %q, want the scripted second input", got)
+	}
+	wantLast := []session.Message{
+		{Role: session.RoleUser, Content: "Hallo"},
+		{Role: session.RoleAssistant, Content: "Gern, ein Brot."},
+		{Role: session.RoleUser, Content: "Moment, ich meine ein Brötchen"},
+		{Role: session.RoleAssistant, Content: "Kein Problem."},
+	}
+	if !reflect.DeepEqual(llm.requests[2].History, wantLast) {
+		t.Errorf("third request history:\n got  %+v\n want %+v", llm.requests[2].History, wantLast)
 	}
 }

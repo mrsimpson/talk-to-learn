@@ -1,0 +1,40 @@
+{
+  "description": "A barge-in processed after the answer, transcribed from the scripted session vector app/session/testdata/scripted_barge_in_during_llm_request.json (expected events): the learner's self-correction, queued while the LLM request ran, is pulled after the answer and processed as a real turn — transcript, its zero-millisecond listen timing (it was already waiting), the repeat's request and the reaction. No dropped event: the barge-in is no longer discarded.",
+  "width": 120,
+  "events": [
+    {"kind": "transcript", "text": "Ich möchte ein Brot kauren"},
+    {"kind": "timing", "stage": "listen", "duration_ms": 900},
+    {"kind": "state", "mode": "awaiting-llm"},
+    {"kind": "timing", "stage": "llm", "duration_ms": 700},
+    {"kind": "state", "mode": "correcting"},
+    {"kind": "tutor-text", "text": "Fast richtig."},
+    {"kind": "timing", "stage": "speak", "duration_ms": 500},
+    {"kind": "tutor-text", "text": "Ich möchte ein Brot kaufen."},
+    {"kind": "timing", "stage": "speak", "duration_ms": 500},
+    {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
+    {"kind": "timing", "stage": "listen"},
+    {"kind": "state", "mode": "awaiting-llm"},
+    {"kind": "timing", "stage": "llm", "duration_ms": 300},
+    {"kind": "state", "mode": "listening"},
+    {"kind": "tutor-text", "text": "Sehr gut! Genau richtig."},
+    {"kind": "timing", "stage": "speak", "duration_ms": 500}
+  ],
+  "lines": [
+    "> Ich möchte ein Brot kauren",
+    "(listen 900ms)",
+    "[awaiting-llm]",
+    "(llm 700ms)",
+    "[correcting]",
+    "< Fast richtig.",
+    "(speak 500ms)",
+    "< Ich möchte ein Brot kaufen.",
+    "(speak 500ms)",
+    "> Ich möchte ein Brot kaufen",
+    "(listen 0ms)",
+    "[awaiting-llm]",
+    "(llm 300ms)",
+    "[listening]",
+    "< Sehr gut! Genau richtig.",
+    "(speak 500ms)"
+  ]
+}

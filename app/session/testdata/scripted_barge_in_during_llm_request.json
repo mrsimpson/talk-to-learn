@@ -1,0 +1,48 @@
+{
+  "description": "Scenario B3. A barge-in is queued and processed after the answer — the retired M2 drain used to drop it. The learner says a wrong sentence; while the LLM request is in flight they barge in with the self-correction. The answer puts the machine into correcting with a target; the Run loop then pulls the queued transcript (arrival order — the fake delivers queued inputs first) and the machine owns what it means: in 'correcting' the repeat check runs, the self-correction matches the target after normalization, the loop ends by the fast path, and the reaction continues the conversation. The barge-in's listen timing is 0 ms — it was already waiting when it was pulled. The live run's failure ('the tutor moved on as if nothing happened') can no longer occur: the barge-in was the correction, and it was processed. Nothing is dropped.",
+  "user": "learner-1",
+  "script": {
+    "inputs": [
+      {"advance_ms": 900, "input": {"kind": "turn-end", "text": "Ich möchte ein Brot kauren"}}
+    ],
+    "speak_ms": 500,
+    "llm": [
+      {
+        "advance_ms": 700,
+        "arrives_during_call": [
+          {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}
+        ],
+        "answer": {"verdict": "wrong", "target": "Ich möchte ein Brot kaufen.", "reply": "Fast richtig."}
+      },
+      {
+        "advance_ms": 300,
+        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut! Genau richtig."}
+      }
+    ]
+  },
+  "expected": {
+    "events": [
+      {"kind": "transcript", "text": "Ich möchte ein Brot kauren"},
+      {"kind": "timing", "stage": "listen", "duration_ms": 900},
+      {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 700},
+      {"kind": "state", "mode": "correcting"},
+      {"kind": "tutor-text", "text": "Fast richtig."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 500},
+      {"kind": "tutor-text", "text": "Ich möchte ein Brot kaufen."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 500},
+      {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
+      {"kind": "timing", "stage": "listen"},
+      {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "timing", "stage": "llm", "duration_ms": 300},
+      {"kind": "state", "mode": "listening"},
+      {"kind": "tutor-text", "text": "Sehr gut! Genau richtig."},
+      {"kind": "timing", "stage": "speak", "duration_ms": 500}
+    ],
+    "port_calls": ["input.next", "llm.complete", "voice.speak", "voice.speak", "input.next", "llm.complete", "voice.speak", "input.next"],
+    "spoken": ["Fast richtig.", "Ich möchte ein Brot kaufen.", "Sehr gut! Genau richtig."],
+    "llm_requests": ["Ich möchte ein Brot kauren", "Ich möchte ein Brot kaufen"],
+    "store_calls": 0,
+    "final_mode": "listening"
+  }
+}

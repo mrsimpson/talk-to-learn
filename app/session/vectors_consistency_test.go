@@ -11,9 +11,9 @@ import (
 // WHY: the TUI renders events it does not produce — without this check a changed conductor event
 // sequence would leave the TUI transcriptions stale while every test stayed green.
 var renderVectorSource = map[string]string{
-	"turn_end_to_end.json":  "scripted_turn_end_to_end.json",
-	"barge_in_dropped.json": "scripted_barge_in_dropped.json",
-	"llm_failure.json":      "scripted_llm_failure.json",
+	"turn_end_to_end.json":             "scripted_turn_end_to_end.json",
+	"barge_in_during_llm_request.json": "scripted_barge_in_during_llm_request.json",
+	"llm_failure.json":                 "scripted_llm_failure.json",
 }
 
 // WHY: the one render vector without a single source — it stitches together several command

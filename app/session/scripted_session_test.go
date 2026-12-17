@@ -433,28 +433,21 @@ func TestScriptedSessionRunsOneTurnEndToEnd(t *testing.T) {
 	}
 }
 
-// WHY: the machine ignores a transcript in awaiting-llm anyway, so "the machine never receives
-// it" is not observable through it — the assertions rest on the dropped event, the single LLM
-// request and the port calls (the dropped transcript is never pulled through Next).
-func TestScriptedSessionDropsBargeInVisibly(t *testing.T) {
-	v := loadVector(t, "scripted_barge_in_dropped.json")
+// WHY: the barge-in is queued and processed after the answer — the machine owns what it means.
+// The learner barges in with the self-correction; the queued transcript is pulled as the next
+// input (arrival order), runs the repeat check in correcting, matches, and ends the loop by the
+// fast path. Nothing is dropped: the live run's "the tutor moved on as if nothing happened"
+// cannot recur when the barge-in WAS the correction.
+func TestScriptedSessionProcessesTheBargeInAfterTheAnswer(t *testing.T) {
+	v := loadVector(t, "scripted_barge_in_during_llm_request.json")
 	got := runScripted(t, v)
 	assertOutcome(t, v, got)
 
-	dropped := 0
-	for _, e := range got.events {
-		if e.Kind == "dropped" {
-			dropped++
-			if e.Text != "Moment, ich meine ein Brötchen" || e.Reason != "barge-in" {
-				t.Errorf("dropped event = %+v, want the second transcript with reason barge-in", e)
-			}
-		}
+	if n := countKind(got.events, "dropped"); n != 0 {
+		t.Errorf("dropped events = %d, want 0: a barge-in is queued and processed, never dropped", n)
 	}
-	if dropped != 1 {
-		t.Errorf("dropped events = %d, want 1", dropped)
-	}
-	if len(got.llm.requests) != 1 {
-		t.Errorf("LLM requests = %q: the dropped transcript must not start a request", got.llm.requests)
+	if len(got.llm.requests) != 2 || got.llm.requests[1] != "Ich möchte ein Brot kaufen" {
+		t.Errorf("LLM requests = %q: the barge-in must be processed as the repeat that continues the loop", got.llm.requests)
 	}
 }
 

@@ -116,7 +116,7 @@ func TestRenderCoversEveryEventKind(t *testing.T) {
 			t.Errorf("no render vector renders a %q event", kind)
 		}
 	}
-	for _, reason := range []string{session.ReasonBargeIn, session.ReasonUnknownCommand, session.ReasonNothingSpoken} {
+	for _, reason := range []string{session.ReasonUnknownCommand, session.ReasonNothingSpoken} {
 		if !seenReasons[reason] {
 			t.Errorf("no render vector renders a dropped event with reason %q", reason)
 		}
