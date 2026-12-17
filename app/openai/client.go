@@ -57,6 +57,23 @@ const systemPrompt = "You are a strict German tutor conducting a spoken practice
 	`Inside the JSON strings, escape every ASCII double quote as \" and never use typographic ` +
 	`quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the reply short.`
 
+// WHY: the correction loop's near-miss judge. Where the scenario prompt judges a learner's first
+// utterance strictly to surface errors, this prompt judges a REPEAT leniently: the learner is
+// retrying a target they were just given, so natural variation — word order, politeness fillers,
+// punctuation — is acceptable and only a real grammar, article, word-choice or meaning error is
+// wrong. It returns the verdict and the tutor's reaction in one object, because the reaction IS the
+// continuation and a near miss must cost a single call. Like the scenario prompt it is German and
+// tutor-specific; M9's language pack will carry it as data.
+const judgePrompt = "You are a German tutor in a correction loop, judging a learner's REPEATED sentence. " +
+	"You are given the target sentence the learner was asked to repeat and the learner's actual repeat. " +
+	"Judge whether the repeat is an acceptable, correct rendering of the target. Allow natural variation: " +
+	"word order, politeness fillers such as bitte or gern, and punctuation differences are all acceptable. " +
+	`Mark the verdict "wrong" only for a real grammar, article, word-choice or meaning error. ` +
+	"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code fences: " +
+	`{"verdict": "correct" or "wrong", "reply": "a short encouraging German message that continues the practice when the verdict is correct; an empty string when wrong"} — ` +
+	"keys in that order. Inside the JSON strings, escape every ASCII double quote as \\\" and never use " +
+	"typographic quotes. Keep the reply short."
+
 // WHY: a verdict reply is a few hundred bytes of JSON; a body beyond this cap is a runaway or
 // hostile payload, and a guessed answer from a half-read body is worse than a visible failure.
 const maxResponseBody = 512 * 1024
@@ -65,12 +82,28 @@ const maxResponseBody = 512 * 1024
 // excerpt beside the status line — big enough to diagnose, small enough never to flood.
 const maxErrorBodyExcerpt = 1024
 
-func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
+// WHY: the judge request and the scenario turn ask different questions of the model — "is this
+// repeat an acceptable rendering of the target?" versus "react to and judge this learner sentence"
+// — so they get different prompts. The judge needs only the target and the repeat (no history: it
+// compares the repeat to the target, not to the conversation); the turn needs the prior history and
+// the transcript as the current user message.
+func buildMessages(req session.LLMRequest) []chatMessage {
+	if req.Target != "" {
+		return []chatMessage{
+			{Role: "system", Content: judgePrompt},
+			{Role: "user", Content: "Target sentence: " + req.Target + "\nThe learner's repeat: " + req.Transcript},
+		}
+	}
 	messages := []chatMessage{{Role: "system", Content: systemPrompt}}
 	for _, m := range req.History {
 		messages = append(messages, chatMessage{Role: m.Role, Content: m.Content})
 	}
 	messages = append(messages, chatMessage{Role: "user", Content: req.Transcript})
+	return messages
+}
+
+func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
+	messages := buildMessages(req)
 	body, err := json.Marshal(chatRequest{
 		Model:           c.cfg.Model,
 		Messages:        messages,
