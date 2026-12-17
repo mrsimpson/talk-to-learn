@@ -1,0 +1,19 @@
+{
+  "scenario": "café/bakery, German ~A1–A2",
+  "note": "spoken is the sentence the learner says — errors included; corrected is the same sentence with the error fixed. The harness compares a transcription (normalized) against spoken vs corrected to decide survived / masked / other. Group A has no error (corrected is null): the baseline asks whether whisper preserves correct German.",
+  "sentences": [
+    { "id": "A1", "spoken": "Ich möchte ein Brot kaufen.", "corrected": null, "error": null, "category": "baseline" },
+    { "id": "A2", "spoken": "Wo ist die Bäckerei?", "corrected": null, "error": null, "category": "baseline" },
+    { "id": "A3", "spoken": "Ich hätte gern einen Kaffee, bitte.", "corrected": null, "error": null, "category": "baseline" },
+    { "id": "B1", "spoken": "Ich möchte eine Brot kaufen.", "corrected": "Ich möchte ein Brot kaufen.", "error": "eine → ein Brot", "category": "article-gender" },
+    { "id": "B2", "spoken": "Ich hätte gern ein Kaffee, bitte.", "corrected": "Ich hätte gern einen Kaffee, bitte.", "error": "ein → einen Kaffee", "category": "article-case" },
+    { "id": "B3", "spoken": "Der Brot ist sehr gut.", "corrected": "Das Brot ist sehr gut.", "error": "Der → Das Brot", "category": "article-gender" },
+    { "id": "B4", "spoken": "Ich spricht gut Deutsch.", "corrected": "Ich spreche gut Deutsch.", "error": "spricht → spreche", "category": "conjugation" },
+    { "id": "B5", "spoken": "Ich habe einundzwanzig Jahre.", "corrected": "Ich bin einundzwanzig Jahre alt.", "error": "habe → bin … Jahre alt", "category": "construction" },
+    { "id": "B6", "spoken": "Er haben einen Bruder.", "corrected": "Er hat einen Bruder.", "error": "haben → hat", "category": "conjugation" },
+    { "id": "B7", "spoken": "Ich möchte kaufen ein Brot.", "corrected": "Ich möchte ein Brot kaufen.", "error": "kaufen ein → ein Brot kaufen", "category": "word-order" },
+    { "id": "B8", "spoken": "Möchtest du trinken einen Kaffee?", "corrected": "Möchtest du einen Kaffee trinken?", "error": "trinken einen → einen Kaffee trinken", "category": "word-order" },
+    { "id": "B9", "spoken": "Ich spreche mit die Frau.", "corrected": "Ich spreche mit der Frau.", "error": "die → der Frau", "category": "case-dative" },
+    { "id": "B10", "spoken": "Wie viel kostet es das?", "corrected": "Wie viel kostet das?", "error": "kostet es das → kostet das?", "category": "word-order-expression" }
+  ]
+}

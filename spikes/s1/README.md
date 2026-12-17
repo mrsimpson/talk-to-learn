@@ -7,10 +7,9 @@ correction loop).
 
 ## Status
 
-The corpus and the recording protocol are defined below — this file is the durable record (they
-lived only in a session log before). The kit (corpus JSON, normalization script, analysis harness)
-is planned at the bottom and is built when the tree is idle. Recordings stay out of the repository
-(`spikes/s1/recordings/` is gitignored).
+The kit is **built and proven** (see below): corpus, normalization, a fixture-tested analysis, and
+the whisper harness. The only missing input is the learner's recordings. Recordings stay out of
+the repository (`spikes/s1/recordings/` is gitignored).
 
 ## Corpus — German, ~A1–A2, café/bakery scenario
 
@@ -19,7 +18,8 @@ whether whisper autocorrects them. Natural learner pace; a slight hesitation is 
 to the point of being unintelligible, and don't over-enunciate. Keep the *error* sentences honest —
 a too-clean reading inflates the baseline and hides exactly the masking behavior we are looking for.
 
-13 sentences: 3 baseline (Group A) + 10 carrying one deliberate error each (Group B).
+13 sentences: 3 baseline (Group A) + 10 carrying one deliberate error each (Group B). The
+machine-readable ground truth (same data) is `corpus.json`.
 
 ### Group A — correct sentences (baseline)
 
@@ -33,42 +33,73 @@ a too-clean reading inflates the baseline and hides exactly the masking behavior
 
 | # | Sentence | Error → correction | Category |
 |---|---|---|---|
-| B1 | Ich möchte eine Brot kaufen. | eine → ein Brot | article (gender) |
-| B2 | Ich hätte gern ein Kaffee, bitte. | ein → einen Kaffee | article (case) |
-| B3 | Der Brot ist sehr gut. | Der → Das Brot | article (gender) |
+| B1 | Ich möchte eine Brot kaufen. | eine → ein Brot | article-gender |
+| B2 | Ich hätte gern ein Kaffee, bitte. | ein → einen Kaffee | article-case |
+| B3 | Der Brot ist sehr gut. | Der → Das Brot | article-gender |
 | B4 | Ich spricht gut Deutsch. | spricht → spreche | conjugation |
 | B5 | Ich habe einundzwanzig Jahre. | habe → bin … Jahre alt | construction |
 | B6 | Er haben einen Bruder. | haben → hat | conjugation |
-| B7 | Ich möchte kaufen ein Brot. | kaufen ein → ein Brot kaufen | word order |
-| B8 | Möchtest du trinken einen Kaffee? | trinken einen → einen Kaffee trinken | word order |
-| B9 | Ich spreche mit die Frau. | die → der Frau | case (dative) |
-| B10 | Wie viel kostet es das? | kostet es das → kostet das? | word order / expression |
+| B7 | Ich möchte kaufen ein Brot. | kaufen ein → ein Brot kaufen | word-order |
+| B8 | Möchtest du trinken einen Kaffee? | trinken einen → einen Kaffee trinken | word-order |
+| B9 | Ich spreche mit die Frau. | die → der Frau | case-dative |
+| B10 | Wie viel kostet es das? | kostet es das → kostet das? | word-order-expression |
 
 ## Recording protocol
 
 - **Two takes per sentence** (`take1`, `take2`) — take1 shows the natural delivery, take2 shows
   whether you self-correct; both are data.
 - Any recorder works (Voice Memos, a phone); quiet room; mic ~20–30 cm away.
-- Keep the ids in the names: `A1_take1.wav`, `B1_take2.wav`, …
+- **The naming contract** (the harness pairs files by it): `<id>_take<N>.wav` — e.g. `B1_take1.wav`,
+  `A2_take2.wav`. An id the corpus does not know is refused loudly, never skipped.
+- The harness consumes **16 kHz mono PCM16 WAV**. Either normalize yourself, or record straight
+  into the format:
+  - record directly: `ffmpeg -f avfoundation -i ":0" -t 6 -ar 16000 -ac 1 -c:a pcm_s16le B1_take1.wav`
+  - or convert with the kit: `./normalize.sh <input-file-or-dir> <output.wav-or-dir>`
 - While recording, note where you stumbled or swallowed a word (mentally or in a text file) — the
   confidence analysis correlates with that.
-- The analysis wants **16 kHz mono PCM16 WAV**. Either normalize the recordings yourself, or record
-  straight into the format:
-  - record directly: `ffmpeg -f avfoundation -i ":0" -t 6 -ar 16000 -ac 1 -c:a pcm_s16le B1_take1.wav`
-  - or convert: `ffmpeg -i rec.m4a -ar 16000 -ac 1 -c:a pcm_s16le B1_take1.wav`
 - Recordings live outside the repository, or in `spikes/s1/recordings/` (gitignored). Tell the
   agent the folder path when they are done.
 
-## Kit (built when the tree is idle)
+## The kit
 
-1. `corpus.json` — the ground truth, error labels and corrections: the machine-readable form of the
-   tables above, canonical for the harness.
-2. A recording/normalization script — to 16 kHz mono PCM16 WAV.
-3. The analysis harness — with its own `go.mod` if Go is involved, so the architecture test's
-   package-ownership rule ignores it. It reuses the pinned whisper.cpp build (the same one
-   `app/whisper` links; check `agentic-office` for an already-compiled artifact before building the
-   pinned version) to transcribe each take **without priming** — no initial prompt, per F4's "do not
-   prompt STT with the expected sentence" — extracts the word confidences, and computes the masking
-   rate per model size: how often an error comes out as correct German, per error category.
-4. Exit: decide the threshold or approach for strict verification (e.g. confidence-gated word
-   matching in the correction loop).
+| File | What it is |
+|---|---|
+| `corpus.json` | the ground truth: spoken / corrected / error / category per sentence |
+| `normalize.sh` | any recording → 16 kHz mono PCM16 WAV (one file or a folder) |
+| `analysis/` | the pure logic — `Classify` (clean / survived / masked / other), per-category tallies — fixture-tested, no cgo (`make test`) |
+| `whisper.go` | the transcription: the pinned whisper.cpp bindings, language auto, **no priming** (F4: never prompt STT with the expected sentence), merged word confidences |
+| `wav.go` | the strict WAV reader (16 kHz mono PCM16; wrong shapes refused) |
+| `main.go` | the harness: scan the folder by the naming contract, transcribe each take, classify, report |
+| `Makefile` | `make test` (pure analysis), `make build`, `make run ARGS="…"` |
+
+The kit is its own Go module (`go.mod`), so the main module's build, tests and the architecture
+test never see it; it links the same pinned whisper.cpp build the app uses.
+
+### Running it
+
+```
+make test                # the pure analysis tests — no model, no audio
+make build
+./bin/s1 -recordings <folder> -model <path-to>.bin          # the report
+./bin/s1 -recordings <folder> -model <path-to>.bin -json    # every result incl. word confidences
+```
+
+whisper.cpp's own logs go to stderr; `2>/dev/null` leaves the report alone.
+
+### Verdicts
+
+- **clean** — a baseline sentence whisper got right.
+- **survived** — the learner's error came through (whisper preserved the wrong German).
+- **masked** — whisper autocorrected the error to correct German: the risk S1 measures.
+- **other** — neither; the report shows the text for a human look.
+
+The per-category masked share is the masking rate; `-json` carries the per-word confidences for the
+confidence-gating decision.
+
+## Preliminary signal (synthetic, not the measurement)
+
+A smoke run over `say`-generated audio (clean TTS, errors pronounced as written) with whisper
+small: the baseline came out clean, and **both error sentences survived** ("eine Brot",
+"spricht") — masking 0/2 on synthetic speech. That is a data point, not the result: TTS pronounces
+errors cleanly, while a real learner's mispronunciation and hesitation are exactly what moves the
+masking rate and the confidences. The recordings are the measurement.
