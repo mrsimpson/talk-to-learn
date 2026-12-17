@@ -6,6 +6,9 @@
 # Local data
 *.sqlite
 *.sqlite-*
+# Spike recordings: the learner's audio stays out of the repository (large, and its redistribution
+# terms are the learner's to decide) — the S1 kit works from a folder outside the repo or from here
+/spikes/s1/recordings/
 # macOS
 .DS_Store
 # The docsite: dependencies, build output and the pages that the build makes from the Markdown

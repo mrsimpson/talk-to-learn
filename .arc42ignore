@@ -17,3 +17,7 @@ tests
 skills-lock.json
 AGENTS.md
 scripts
+# Spikes: timeboxed probes and their kits (the S1 corpus and analysis harness live here) — not
+# part of the modeled system, and the harness carries its own go.mod so the architecture test
+# never sees it as a package of this module.
+spikes
