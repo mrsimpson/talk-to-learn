@@ -1,1 +1,62 @@
 package models
+
+import "context"
+
+// WHY: the checksum is the contract — a download with any other checksum is thrown away, so the
+// app never loads a file it does not know.
+type Model struct {
+	Name      string
+	File      string
+	URL       string
+	SHA256    string
+	Size      int64
+	Languages []string
+	About     string
+}
+
+// WHY: if-models, the plain-data contract the engine adapters resolve their models through — no
+// engine types, channels or callbacks (design.md). The model manager is the only code that
+// reaches the network for models.
+type Catalog interface {
+	Get(name string) (Model, bool)
+	List() []Model
+	Ensure(ctx context.Context, name string) (string, error)
+}
+
+// WHY: the models the app downloads on first use — speech-to-text (whisper) and voice activity
+// detection (silero). The checksums and sizes are the ones Hugging Face reports for the files
+// (the x-linked-etag and x-linked-size headers); they are the same pins agentic-office ships,
+// so a model already on disk is reused, never re-downloaded or second-guessed.
+var catalog = []Model{
+	{
+		Name: "whisper-small", File: "ggml-small.bin",
+		URL:    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
+		SHA256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+		Size:   487601967,
+		About:  "speech-to-text, fast and multilingual; real time on a CPU",
+	},
+	{
+		Name: "whisper-large-v3-turbo", File: "ggml-large-v3-turbo.bin",
+		URL:    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
+		SHA256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+		Size:   1624555275,
+		About:  "speech-to-text, accurate and multilingual; needs a GPU for live use",
+	},
+	{
+		// WHY: the source is pinned to a commit of a repository that is not part of whisper.cpp,
+		// so the file can move under it; the checksum is the real guard.
+		Name: "whisper-large-v3-turbo-german", File: "ggml-large-v3-turbo-german.bin",
+		URL:       "https://huggingface.co/cstr/whisper-large-v3-turbo-german-ggml/resolve/d9431a78952938533dc46e75395a9b0b7237fa69/ggml-model.bin",
+		SHA256:    "6eb2e025198a6cbac7bdb1e86e278f5de002e583aae7bdfcf5183ef8da16decd",
+		Size:      1624555275,
+		Languages: []string{"de"},
+		About:     "speech-to-text, accurate and fine-tuned for German; needs a GPU for live use",
+	},
+	{
+		Name: "silero-v6.2.0", File: "ggml-silero-v6.2.0.bin",
+		URL:    "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin",
+		SHA256: "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987",
+		Size:   885098,
+		About:  "voice activity detection",
+	},
+}
