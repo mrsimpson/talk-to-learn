@@ -1,0 +1,106 @@
+package openai_test
+
+// WHY: M4 adaptation loop — the capability model's constraints must shape the reply before it
+// is generated, not only after: the scenario prompt carries the learner's level, the sentence
+// length cap and the known vocabulary, so the model writes within the difficulty target from
+// the start. The difficulty rides the request as session.Difficulty — the adapter reads it
+// without importing the learner package (bb-llm-http requires if-llm only).
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mrsimpson/talk-to-learn/app/openai"
+	"github.com/mrsimpson/talk-to-learn/app/session"
+)
+
+func TestSystemMessageCarriesTheDifficultyConstraints(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	req := session.LLMRequest{
+		Transcript: transcript,
+		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6, Vocabulary: []string{"brot", "kaufen"}},
+	}
+	if _, err := client.Complete(context.Background(), req); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+
+	sys := got.Messages[0]
+	if sys.Role != "system" {
+		t.Fatalf("first message role = %q, want \"system\"", sys.Role)
+	}
+	for _, want := range []string{"CEFR level A1", "at most 6 words", "brot, kaufen"} {
+		if !strings.Contains(sys.Content, want) {
+			t.Errorf("system message = %q, want it to carry the difficulty constraint %q", sys.Content, want)
+		}
+	}
+}
+
+// WHY: a request that carries no difficulty — a hand-built one in a test, or a judge request —
+// must produce the plain prompt: no level, no word cap, no vocabulary list.
+func TestSystemMessageWithoutDifficultyCarriesNoConstraints(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+
+	sys := got.Messages[0]
+	for _, unwanted := range []string{"CEFR level", "at most", "already knows"} {
+		if strings.Contains(sys.Content, unwanted) {
+			t.Errorf("system message = %q, want no difficulty guidance for a request without difficulty (found %q)", sys.Content, unwanted)
+		}
+	}
+}
+
+// WHY: difficulty is scenario guidance only — the judge compares a repeat against the target it
+// was given and needs no difficulty constraints, even from a request that carries both.
+func TestJudgePromptCarriesNoDifficulty(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	req := session.LLMRequest{
+		Transcript: transcript,
+		Target:     "Ich möchte ein Brot kaufen.",
+		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6, Vocabulary: []string{"brot"}},
+	}
+	if _, err := client.Complete(context.Background(), req); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+
+	sys := got.Messages[0]
+	if strings.Contains(sys.Content, "CEFR level") {
+		t.Errorf("judge system message = %q, want no difficulty guidance: a repeat is judged against its target", sys.Content)
+	}
+}
