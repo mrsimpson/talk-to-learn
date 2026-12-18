@@ -36,6 +36,11 @@ type Config struct {
 	// WHY: the voice input chain (microphone → pipeline → bridge → pump); the zero config
 	// keeps the keyboard-only session the shutdown tests pin.
 	Voice VoiceConfig
+
+	// WHY: the language pair, locked in as configuration (Key Decisions, 2026-12-18); empty
+	// takes the MVP pair — M9's language pack will feed it from data.
+	MotherTongue   string
+	TargetLanguage string
 }
 
 // WHY: voice input is wired when the config says so — the binary names the catalogue models
@@ -112,11 +117,28 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		}()
 	}
 
+	// WHY: the language pair defaults to the MVP pair (Key Decisions, 2026-12-18): the prompts
+	// anchor it, so an empty config must never produce a prompt with holes in it.
+	motherTongue, targetLanguage := cfg.MotherTongue, cfg.TargetLanguage
+	if motherTongue == "" {
+		motherTongue = "English"
+	}
+	if targetLanguage == "" {
+		targetLanguage = "German"
+	}
+
 	sess := session.New(session.Deps{
 		User:   cfg.User,
 		Inputs: pump,
 		LLM: timeoutLLM{
-			inner:   openai.New(openai.Config{BaseURL: cfg.BaseURL, Model: cfg.Model, APIKey: cfg.APIKey, ReasoningEffort: cfg.ReasoningEffort}),
+			inner: openai.New(openai.Config{
+				BaseURL:         cfg.BaseURL,
+				Model:           cfg.Model,
+				APIKey:          cfg.APIKey,
+				ReasoningEffort: cfg.ReasoningEffort,
+				MotherTongue:    motherTongue,
+				TargetLanguage:  targetLanguage,
+			}),
 			timeout: cfg.Timeout,
 		},
 		Voice:    silentVoice{},

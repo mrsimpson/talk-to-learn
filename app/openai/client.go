@@ -23,6 +23,11 @@ type Config struct {
 	// WHY: the S2-lite probes showed reasoning volume dominates the turn's latency; the effort
 	// knob is passed through verbatim and left empty to defer to the server's default.
 	ReasoningEffort string
+	// WHY: the language pair is locked in as configuration (Key Decisions, 2026-12-18): the
+	// prompts anchor it — the model must know the learner's mother tongue (F1) and the target
+	// language it teaches. The composition root supplies both.
+	MotherTongue   string
+	TargetLanguage string
 }
 
 type Client struct {
@@ -39,40 +44,50 @@ func New(cfg Config) *Client {
 // quote sentence exists because a live reply's unescaped German quotes broke the JSON; the
 // scenario sentences exist because judging isolated sentences cannot lead a conversation (F1);
 // the no-question sentence exists because a live reply ended in a new question that competed
-// with the target on a wrong verdict (D2 P3 #4).
-const systemPrompt = "You are a strict German tutor conducting a spoken practice scenario. " +
-	"On the learner's first message, adopt the situation they name or establish a simple everyday " +
-	"situation and state it in your reply; keep the scenario consistent across turns — every reply " +
-	"advances it and gives the learner something to say next. " +
-	"Earlier exchanges arrive as previous messages; the current sentence is the last user message. " +
-	"Judge every learner sentence strictly: any grammar, article, word-choice or meaning error " +
-	`makes the verdict "wrong". Write the reply and, when the verdict is wrong, the corrected ` +
-	"target in German; the target is the sentence the learner must repeat. " +
-	"When the verdict is wrong, do not ask a new question in the reply — the learner must repeat " +
-	"the target, so the reply only explains the error. " +
-	"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code " +
-	"fences, no second object, no examples: " +
-	`{"verdict": "correct" or "wrong", "target": "the sentence the learner must repeat, empty when ` +
-	`correct", "reply": "your short German message"} — keys in that order, the reply last. ` +
-	`Inside the JSON strings, escape every ASCII double quote as \" and never use typographic ` +
-	`quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the reply short.`
+// with the target on a wrong verdict (D2 P3 #4). The pair is anchored from configuration: the
+// mother-tongue sentence lets the model recognise a scenario statement in the learner's language
+// (F1) and still give the target sentence to practise — the live run of 2026-12-18 showed the
+// model doing this by improvisation; anchoring it keeps server drift from losing it.
+func scenarioPrompt(cfg Config) string {
+	return "You are a strict " + cfg.TargetLanguage + " tutor conducting a spoken practice scenario. " +
+		"The learner's mother tongue is " + cfg.MotherTongue + " and the language they are learning is " + cfg.TargetLanguage +
+		": they may state or ask for the practice situation in " + cfg.MotherTongue +
+		" — recognize what they name and keep the practice in " + cfg.TargetLanguage + ". " +
+		"On the learner's first message, adopt the situation they name or establish a simple everyday " +
+		"situation and state it in your reply; keep the scenario consistent across turns — every reply " +
+		"advances it and gives the learner something to say next. " +
+		"Earlier exchanges arrive as previous messages; the current sentence is the last user message. " +
+		"Judge every learner sentence strictly: any grammar, article, word-choice or meaning error " +
+		`makes the verdict "wrong". Write the reply and, when the verdict is wrong, the corrected ` +
+		"target in " + cfg.TargetLanguage + "; the target is the sentence the learner must repeat. " +
+		"When the verdict is wrong, do not ask a new question in the reply — the learner must repeat " +
+		"the target, so the reply only explains the error. " +
+		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code " +
+		"fences, no second object, no examples: " +
+		`{"verdict": "correct" or "wrong", "target": "the sentence the learner must repeat, empty when ` +
+		`correct", "reply": "your short ` + cfg.TargetLanguage + ` message"} — keys in that order, the reply last. ` +
+		`Inside the JSON strings, escape every ASCII double quote as \" and never use typographic ` +
+		`quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the reply short.`
+}
 
 // WHY: the correction loop's near-miss judge. Where the scenario prompt judges a learner's first
 // utterance strictly to surface errors, this prompt judges a REPEAT leniently: the learner is
 // retrying a target they were just given, so natural variation — word order, politeness fillers,
 // punctuation — is acceptable and only a real grammar, article, word-choice or meaning error is
 // wrong. It returns the verdict and the tutor's reaction in one object, because the reaction IS the
-// continuation and a near miss must cost a single call. Like the scenario prompt it is German and
-// tutor-specific; M9's language pack will carry it as data.
-const judgePrompt = "You are a German tutor in a correction loop, judging a learner's REPEATED sentence. " +
-	"You are given the target sentence the learner was asked to repeat and the learner's actual repeat. " +
-	"Judge whether the repeat is an acceptable, correct rendering of the target. Allow natural variation: " +
-	"word order, politeness fillers such as bitte or gern, and punctuation differences are all acceptable. " +
-	`Mark the verdict "wrong" only for a real grammar, article, word-choice or meaning error. ` +
-	"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code fences: " +
-	`{"verdict": "correct" or "wrong", "reply": "a short encouraging German message that continues the practice when the verdict is correct; an empty string when wrong"} — ` +
-	"keys in that order. Inside the JSON strings, escape every ASCII double quote as \\\" and never use " +
-	"typographic quotes. Keep the reply short."
+// continuation and a near miss must cost a single call. Like the scenario prompt it names the
+// configured target language and is tutor-specific; M9's language pack will carry it as data.
+func judgePromptFor(cfg Config) string {
+	return "You are a " + cfg.TargetLanguage + " tutor in a correction loop, judging a learner's REPEATED sentence. " +
+		"You are given the target sentence the learner was asked to repeat and the learner's actual repeat. " +
+		"Judge whether the repeat is an acceptable, correct rendering of the target. Allow natural variation: " +
+		"word order, politeness fillers such as bitte or gern, and punctuation differences are all acceptable. " +
+		`Mark the verdict "wrong" only for a real grammar, article, word-choice or meaning error. ` +
+		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code fences: " +
+		`{"verdict": "correct" or "wrong", "reply": "a short encouraging ` + cfg.TargetLanguage + ` message that continues the practice when the verdict is correct; an empty string when wrong"} — ` +
+		"keys in that order. Inside the JSON strings, escape every ASCII double quote as \\\" and never use " +
+		"typographic quotes. Keep the reply short."
+}
 
 // WHY: a verdict reply is a few hundred bytes of JSON; a body beyond this cap is a runaway or
 // hostile payload, and a guessed answer from a half-read body is worse than a visible failure.
@@ -87,14 +102,14 @@ const maxErrorBodyExcerpt = 1024
 // — so they get different prompts. The judge needs only the target and the repeat (no history: it
 // compares the repeat to the target, not to the conversation); the turn needs the prior history and
 // the transcript as the current user message.
-func buildMessages(req session.LLMRequest) []chatMessage {
+func (c *Client) buildMessages(req session.LLMRequest) []chatMessage {
 	if req.Target != "" {
 		return []chatMessage{
-			{Role: "system", Content: judgePrompt},
+			{Role: "system", Content: judgePromptFor(c.cfg)},
 			{Role: "user", Content: "Target sentence: " + req.Target + "\nThe learner's repeat: " + req.Transcript},
 		}
 	}
-	messages := []chatMessage{{Role: "system", Content: systemPrompt}}
+	messages := []chatMessage{{Role: "system", Content: scenarioPrompt(c.cfg)}}
 	for _, m := range req.History {
 		messages = append(messages, chatMessage{Role: m.Role, Content: m.Content})
 	}
@@ -103,7 +118,7 @@ func buildMessages(req session.LLMRequest) []chatMessage {
 }
 
 func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
-	messages := buildMessages(req)
+	messages := c.buildMessages(req)
 	body, err := json.Marshal(chatRequest{
 		Model:           c.cfg.Model,
 		Messages:        messages,
