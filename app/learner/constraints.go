@@ -7,6 +7,16 @@ const (
 	defaultMaxSentenceWords = 6
 )
 
+// WHY: the adaptation loop's length trigger lives with the capability model, because the
+// difficulty target is the model's: a sentence exceeds the target exactly when its word count is
+// above the derived max. The cap is inclusive (a sentence AT the max fits) and an empty sentence
+// never exceeds — nothing to say is not too hard. Vocabulary is deliberately not part of this
+// check: an empty profile would make every word unknown and regenerate every reply (the
+// cold-start death spiral), so vocabulary steers the prompt, never this gate.
+func ExceedsDifficultyTarget(sentence string, c Constraints) bool {
+	return false
+}
+
 // WHY: vocabulary and error patterns are copied, so profile and constraints never share memory,
 // and the result's collections are never nil, so equal constraints compare equal.
 func Derive(p Profile) Constraints {

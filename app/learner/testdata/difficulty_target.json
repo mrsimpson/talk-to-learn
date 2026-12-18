@@ -1,0 +1,46 @@
+{
+  "cases": [
+    {
+      "name": "a sentence at the cap fits",
+      "sentence": "Ich möchte ein frisches Brot kaufen",
+      "max_sentence_words": 6,
+      "exceeds": false
+    },
+    {
+      "name": "one word over the cap exceeds",
+      "sentence": "Ich möchte heute ein frisches Brot kaufen",
+      "max_sentence_words": 6,
+      "exceeds": true
+    },
+    {
+      "name": "far over the cap exceeds",
+      "sentence": "Ich möchte heute afternoon ein ganz frisches Brot aus dem Ofen kaufen",
+      "max_sentence_words": 6,
+      "exceeds": true
+    },
+    {
+      "name": "an empty sentence fits",
+      "sentence": "",
+      "max_sentence_words": 6,
+      "exceeds": false
+    },
+    {
+      "name": "attached punctuation does not change the count",
+      "sentence": "Ich möchte ein Brot, kaufen!",
+      "max_sentence_words": 6,
+      "exceeds": false
+    },
+    {
+      "name": "a single word fits any cap",
+      "sentence": "Hallo",
+      "max_sentence_words": 1,
+      "exceeds": false
+    },
+    {
+      "name": "two words exceed a one-word cap",
+      "sentence": "Hallo Welt",
+      "max_sentence_words": 1,
+      "exceeds": true
+    }
+  ]
+}
