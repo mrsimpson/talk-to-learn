@@ -72,6 +72,27 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		return fmt.Errorf("the LLM timeout must be positive, got %s", cfg.Timeout)
 	}
 
+	// WHY: the language pair defaults to the MVP pair (Key Decisions, 2026-12-18): the prompts
+	// anchor it and the STT gates on it, so an empty config must never produce holes.
+	motherTongue, targetLanguage := cfg.MotherTongue, cfg.TargetLanguage
+	if motherTongue == "" {
+		motherTongue = "English"
+	}
+	if targetLanguage == "" {
+		targetLanguage = "German"
+	}
+	// WHY: the composition root translates the display names into the ISO 639-1 codes the
+	// engines take (whisper's language table knows "de", not "German"); M9's language pack will
+	// carry both as data and retire this map. A name without a code fails the run visibly.
+	motherCode, ok := languageCodes[motherTongue]
+	if !ok {
+		return fmt.Errorf("run: no ISO code for the mother tongue %q", motherTongue)
+	}
+	targetCode, ok := languageCodes[targetLanguage]
+	if !ok {
+		return fmt.Errorf("run: no ISO code for the target language %q", targetLanguage)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 
 	// WHY: the voice chain is wired before the program starts — a missing recorder or an
@@ -82,7 +103,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	var closers []func() error
 	if cfg.Voice.enabled() {
 		var err error
-		pipeline, closers, err = buildVoicePipeline(ctx, cfg.Voice)
+		pipeline, closers, err = buildVoicePipeline(ctx, cfg.Voice, motherCode, targetCode)
 		if err != nil {
 			cancel()
 			return err
@@ -115,16 +136,6 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			}
 			bridge.run(ctx)
 		}()
-	}
-
-	// WHY: the language pair defaults to the MVP pair (Key Decisions, 2026-12-18): the prompts
-	// anchor it, so an empty config must never produce a prompt with holes in it.
-	motherTongue, targetLanguage := cfg.MotherTongue, cfg.TargetLanguage
-	if motherTongue == "" {
-		motherTongue = "English"
-	}
-	if targetLanguage == "" {
-		targetLanguage = "German"
 	}
 
 	sess := session.New(session.Deps{
@@ -269,8 +280,9 @@ func (realClock) Now() time.Time { return time.Now() }
 // WHY: the engines and the audio source — the composition root picks them (chapter 5: the root
 // "picks the engines per engine type"): injected ones are used as they are, missing ones are
 // built. The microphone comes from FindRecorder; the engine models go through the model
-// manager, so an engine never loads a file nobody verified.
-func buildVoicePipeline(ctx context.Context, cfg VoiceConfig) (*voice.Pipeline, []func() error, error) {
+// manager, so an engine never loads a file nobody verified. The STT engine gets the language
+// pair as ISO codes — the gate that keeps the system in the two languages it operates in.
+func buildVoicePipeline(ctx context.Context, cfg VoiceConfig, motherTongueCode, targetLanguageCode string) (*voice.Pipeline, []func() error, error) {
 	in := cfg.AudioIn
 	if in == nil {
 		rec, err := mic.FindRecorder("")
@@ -288,7 +300,7 @@ func buildVoicePipeline(ctx context.Context, cfg VoiceConfig) (*voice.Pipeline, 
 		if err != nil {
 			return nil, nil, err
 		}
-		client, err := whisper.New(path)
+		client, err := whisper.New(path, whisper.Config{MotherTongue: motherTongueCode, TargetLanguage: targetLanguageCode})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -343,4 +355,16 @@ func segmenterConfig() voice.SegmenterConfig {
 		MaxSpeech:    25 * time.Second,
 		PreRoll:      300 * time.Millisecond,
 	}
+}
+
+// WHY: the composition root's translation of display names into the ISO 639-1 codes the engines
+// take; M9's language pack will carry both as data and retire this map. A configured pair
+// outside the map fails the run visibly rather than guessing.
+var languageCodes = map[string]string{
+	"English": "en",
+	"German":  "de",
+	"French":  "fr",
+	"Spanish": "es",
+	"Italian": "it",
+	"Turkish": "tr",
 }
