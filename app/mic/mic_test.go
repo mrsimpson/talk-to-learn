@@ -121,11 +121,11 @@ func TestReadDeliversTheRecorderFrames(t *testing.T) {
 }
 
 func TestReadReportsARecorderThatDiedMidFrame(t *testing.T) {
-	// WHY: three and a half frames — the second Read hits a truncated frame. A stream that ends
+	// WHY: one and a half frames — the second Read hits a truncated frame. A stream that ends
 	// mid-frame is not a clean end: the error travels visibly, and it is terminal — every later
 	// Read reports it too, so the bridge's give-up rule can end the session instead of the
 	// source silently turning into io.EOF.
-	samples := make([]int16, 3*voice.AudioFrameSamples+voice.AudioFrameSamples/2)
+	samples := make([]int16, voice.AudioFrameSamples+voice.AudioFrameSamples/2)
 	useRecorderCommand(t, fmt.Sprintf("cat '%s'", writePCM(t, samples)))
 
 	src := mic.New(findRecorder(t))
