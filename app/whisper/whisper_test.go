@@ -19,11 +19,17 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/whisper"
 )
 
-// WHY: if the adapter drifts from the port, this line fails to compile — the pin IS the contract.
+// WHY: the compile pin — the pin IS the contract.
 var _ voice.STT = (*whisper.Client)(nil)
 
+// WHY: the engine's vocabulary is ISO 639-1 codes — the composition root translates the
+// configured display names ("German" → "de"); the tests speak the engine's language.
+func pair() whisper.Config {
+	return whisper.Config{MotherTongue: "en", TargetLanguage: "de"}
+}
+
 func TestNewRejectsAMissingModel(t *testing.T) {
-	client, err := whisper.New(filepath.Join(t.TempDir(), "absent.bin"))
+	client, err := whisper.New(filepath.Join(t.TempDir(), "absent.bin"), pair())
 	if err == nil {
 		client.Close()
 		t.Fatal("New(absent) = nil error, want a visible failure: a missing model must not surface later as a panic")
@@ -33,11 +39,56 @@ func TestNewRejectsAMissingModel(t *testing.T) {
 	}
 }
 
+// WHY: the pair is validated at load, before any model is read — an empty code would otherwise
+// surface only on the first utterance (a silent gate miss for the mother tongue: every
+// detection "outside" the pair would re-run the target forever).
+func TestNewRejectsAnIncompletePair(t *testing.T) {
+	for name, cfg := range map[string]whisper.Config{
+		"empty":       {},
+		"mother only": {TargetLanguage: "de"},
+		"target only": {MotherTongue: "en"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// WHY: an absent model path on purpose — the pair check must fire first, so the
+			// error names the pair, not the model.
+			client, err := whisper.New(filepath.Join(t.TempDir(), "absent.bin"), cfg)
+			if err == nil {
+				client.Close()
+				t.Fatalf("New with pair %+v = nil error, want a visible rejection at load", cfg)
+			}
+			if !strings.Contains(err.Error(), "language") {
+				t.Errorf("New error = %q, want it to name the language problem", err)
+			}
+		})
+	}
+}
+
+// WHY: an unknown code is caught at load too — the binding only knows the language table, and a
+// code outside it would otherwise surface on the first out-of-pair utterance.
+func TestNewRejectsUnknownLanguageCodes(t *testing.T) {
+	model := realModel(t, "ggml-small.bin")
+	for name, cfg := range map[string]whisper.Config{
+		"unknown mother": {MotherTongue: "xx", TargetLanguage: "de"},
+		"unknown target": {MotherTongue: "en", TargetLanguage: "zz"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, err := whisper.New(model, cfg)
+			if err == nil {
+				client.Close()
+				t.Fatalf("New with pair %+v = nil error, want a visible rejection at load", cfg)
+			}
+			if !strings.Contains(strings.ToLower(err.Error()), "language") {
+				t.Errorf("New error = %q, want it to name the language problem", err)
+			}
+		})
+	}
+}
+
 func TestTranscribeRealModelTurnsTheFixtureSentenceIntoWords(t *testing.T) {
 	model := realModel(t, "ggml-small.bin")
 
 	samples := readWAV16kMono(t, filepath.Join("testdata", "brot.wav"))
-	client, err := whisper.New(model)
+	client, err := whisper.New(model, pair())
 	if err != nil {
 		t.Fatalf("New(%s) = %v", model, err)
 	}
@@ -98,12 +149,42 @@ func TestTranscribeRealModelTurnsTheFixtureSentenceIntoWords(t *testing.T) {
 	}
 }
 
+// WHY: the user's decision (2026-12-18): the system operates in the pair only. An utterance
+// whisper detects outside the pair is never passed through — it is re-run with the target
+// forced. This pin exercises the re-run mechanism with a real model: the German fixture against
+// the pair {en, fr} — the detection (de) sits outside the pair, so the adapter must re-run with
+// fr forced and answer a well-formed transcript. The mechanism is the pin, not the quality of
+// the forced French: the audio is German, and the point is that the gate re-ran instead of
+// emitting the German transcript of a third-language detection.
+func TestTranscribeRealModelRerunsAnOutOfPairUtteranceWithTheTarget(t *testing.T) {
+	model := realModel(t, "ggml-small.bin")
+	samples := readWAV16kMono(t, filepath.Join("testdata", "brot.wav"))
+	client, err := whisper.New(model, whisper.Config{MotherTongue: "en", TargetLanguage: "fr"})
+	if err != nil {
+		t.Fatalf("New(%s) = %v", model, err)
+	}
+	defer client.Close()
+
+	got, err := client.Transcribe(context.Background(), samples)
+	if err != nil {
+		t.Fatalf("Transcribe = %v, want the re-run transcript, no error", err)
+	}
+	if strings.TrimSpace(got.Text) == "" {
+		t.Errorf("Transcribe = %+v, want a non-empty transcript: the forced re-run must produce text", got)
+	}
+	for i, w := range got.Words {
+		if w.Start < 0 || w.End <= w.Start || w.Confidence <= 0 || w.Confidence > 1 || strings.ContainsAny(w.Text, "[]") {
+			t.Errorf("word %d = %+v: re-run words must be well-formed", i, w)
+		}
+	}
+}
+
 // WHY: the M3.1 judge found Transcribe(nil) panicking inside the binding, which takes &data[0];
 // a VAD flush can hand an empty segment to the pump, and a crash is not a visible error. The
 // contract now rejects empty audio (app/voice/stt_test.go); this pin holds the adapter to it.
 func TestTranscribeRealModelRejectsEmptyAudio(t *testing.T) {
 	model := realModel(t, "ggml-small.bin")
-	client, err := whisper.New(model)
+	client, err := whisper.New(model, pair())
 	if err != nil {
 		t.Fatalf("New(%s) = %v", model, err)
 	}
@@ -128,7 +209,7 @@ func TestTranscribeRealModelAnswersSubSecondAudio(t *testing.T) {
 	// WHY: 8000 samples are half a second at 16 kHz — short enough that whisper may refuse,
 	// long enough that a panic instead of an answer would be a real bug for the pump.
 	short := readWAV16kMono(t, filepath.Join("testdata", "brot.wav"))[:8000]
-	client, err := whisper.New(model)
+	client, err := whisper.New(model, pair())
 	if err != nil {
 		t.Fatalf("New(%s) = %v", model, err)
 	}
@@ -152,7 +233,7 @@ func TestTranscribeRealModelAnswersSubSecondAudio(t *testing.T) {
 func TestTranscribeRealModelAfterCloseReactsVisibly(t *testing.T) {
 	model := realModel(t, "ggml-small.bin")
 	samples := readWAV16kMono(t, filepath.Join("testdata", "brot.wav"))
-	client, err := whisper.New(model)
+	client, err := whisper.New(model, pair())
 	if err != nil {
 		t.Fatalf("New(%s) = %v", model, err)
 	}

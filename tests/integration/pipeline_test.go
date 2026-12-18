@@ -71,7 +71,7 @@ func TestPipelineRealModelProducesTheSentenceAndTheTurn(t *testing.T) {
 		t.Fatalf("silero.New = %v", err)
 	}
 	defer vad.Close()
-	stt, err := whisper.New(sttModel)
+	stt, err := whisper.New(sttModel, whisper.Config{MotherTongue: "en", TargetLanguage: "de"})
 	if err != nil {
 		t.Fatalf("whisper.New = %v", err)
 	}
