@@ -54,9 +54,9 @@ func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 			if !reflect.DeepEqual(c.Expected.State, wantState) {
 				t.Fatalf("vector expected state = %+v, want %+v: the loop is over and the target cleared, the conversation continues", c.Expected.State, wantState)
 			}
-			wantEffects := []Effect{{Kind: EffectRequestLLM, Transcript: c.Input.Text}}
+			wantEffects := []Effect{{Kind: EffectRequestLLM, Transcript: c.Input.Text}, {Kind: EffectRecordEvidence, Text: c.Start.Expected}}
 			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
-				t.Fatalf("vector expected effects = %+v, want %+v: the repeat flows back as a fresh turn with its verbatim transcript", c.Expected.Effects, wantEffects)
+				t.Fatalf("vector expected effects = %+v, want %+v: the repeat flows back as a fresh turn with its verbatim transcript and demonstrates the target for the evidence effect", c.Expected.Effects, wantEffects)
 			}
 			start := c.Start
 

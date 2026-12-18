@@ -5,61 +5,61 @@
       "name": "exact repetition ends the loop",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte ein Brot kaufen" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte ein Brot kaufen" }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ] }
     },
     {
       "name": "case-only difference matches",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "ich möchte ein brot kaufen" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "ich möchte ein brot kaufen" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "ich möchte ein brot kaufen" }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ] }
     },
     {
       "name": "trailing punctuation matches",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen." },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte ein Brot kaufen." } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte ein Brot kaufen." }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ] }
     },
     {
       "name": "inner punctuation matches",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "Ich möchte, ein Brot kaufen" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte, ein Brot kaufen" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte, ein Brot kaufen" }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ] }
     },
     {
       "name": "punctuation in the expected sentence is stripped too",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
       "input": { "kind": "transcript", "text": "Ich möchte ein Brot kaufen" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte ein Brot kaufen" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte ein Brot kaufen" }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen." } ] }
     },
     {
       "name": "double space matches",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "Ich möchte  ein Brot kaufen" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte  ein Brot kaufen" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte  ein Brot kaufen" }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ] }
     },
     {
       "name": "leading and trailing whitespace matches",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "  Ich möchte ein Brot kaufen \n" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "  Ich möchte ein Brot kaufen \n" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "  Ich möchte ein Brot kaufen \n" }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ] }
     },
     {
       "name": "case, punctuation and whitespace together match",
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "transcript", "text": "  ICH  möchte, ein BROT kaufen!  " },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "  ICH  möchte, ein BROT kaufen!  " } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "  ICH  möchte, ein BROT kaufen!  " }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ] }
     },
     {
       "name": "umlaut ä and e match (live run 4: Kärnten heard as Kernten)",
       "start": { "mode": "correcting", "expected": "Ich möchte nach Kärnten fahren" },
       "input": { "kind": "transcript", "text": "Ich möchte nach Kernten fahren" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte nach Kernten fahren" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Ich möchte nach Kernten fahren" }, { "kind": "record-evidence", "text": "Ich möchte nach Kärnten fahren" } ] }
     },
     {
       "name": "a question mark is stripped like any punctuation (live run 5: the question mark is whisper's convention, not the learner's sound)",
       "start": { "mode": "correcting", "expected": "Wohin möchten Sie fahren?" },
       "input": { "kind": "transcript", "text": "Wohin möchten Sie fahren" },
-      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Wohin möchten Sie fahren" } ] }
+      "expected": { "state": { "mode": "awaiting-llm" }, "effects": [ { "kind": "request-llm", "transcript": "Wohin möchten Sie fahren" }, { "kind": "record-evidence", "text": "Wohin möchten Sie fahren?" } ] }
     }
   ]
 }

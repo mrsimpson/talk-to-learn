@@ -71,6 +71,11 @@ const (
 	EffectRequestLLM EffectKind = "request-llm"
 	EffectSpeak      EffectKind = "speak"
 	EffectJudge      EffectKind = "judge"
+	// WHY: the adaptation loop's evidence signal — the learner just demonstrated the target
+	// sentence, so the conductor records its words as known vocabulary. The machine stays
+	// language-blind and carries no capability types: the effect holds the demonstrated
+	// sentence as plain text (Text), and the conductor turns it into evidence.
+	EffectRecordEvidence EffectKind = "record-evidence"
 )
 
 type Effect struct {

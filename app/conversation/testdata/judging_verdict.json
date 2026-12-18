@@ -7,7 +7,7 @@
       "input": { "kind": "llm-answer", "answer": { "verdict": "correct", "feedback": "Sehr gut! Genau so.", "scenario": "" } },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Sehr gut! Genau so." } ]
+        "effects": [ { "kind": "speak", "text": "Sehr gut! Genau so." }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ]
       }
     },
     {
@@ -18,7 +18,8 @@
         "state": { "mode": "listening" },
         "effects": [
           { "kind": "speak", "text": "Sehr gut!" },
-          { "kind": "speak", "text": "Die Theke rechts bietet alles an." }
+          { "kind": "speak", "text": "Die Theke rechts bietet alles an." },
+          { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" }
         ]
       }
     },
@@ -28,7 +29,7 @@
       "input": { "kind": "llm-answer", "answer": { "verdict": "correct", "feedback": "", "scenario": "" } },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": []
+        "effects": [ { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ]
       }
     },
     {
