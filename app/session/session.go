@@ -41,10 +41,10 @@ type Session struct {
 	// with the same distinct rendering it first had.
 	lastSpokenPractice bool
 	history            []Message
-	// WHY: the difficulty constraints derived from the stored profile, loaded on the first
-	// scenario request — the capability model is only needed when a reply gets constrained, so a
-	// session that never asks the LLM never touches the store.
-	difficulty    Difficulty
+	// WHY: the capability model's constraints derived from the stored profile, loaded on the first
+	// scenario request — the adaptation loop checks every reply against them and the LLM request
+	// carries their projection, so a session that never asks the LLM never touches the store.
+	constraints   learner.Constraints
 	profileLoaded bool
 }
 
@@ -121,10 +121,10 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 		case conversation.EffectRequestLLM:
 			// WHY: the scenario request carries the difficulty constraints — the judge request
 			// below carries none, because a repeat is judged against its target.
-			if err := s.loadDifficulty(ctx); err != nil {
+			if err := s.loadConstraints(ctx); err != nil {
 				return err
 			}
-			err = s.requestLLM(ctx, LLMRequest{History: history, Transcript: e.Transcript, Difficulty: s.difficulty})
+			err = s.requestLLM(ctx, LLMRequest{History: history, Transcript: e.Transcript, Difficulty: toDifficulty(s.constraints)})
 		case conversation.EffectJudge:
 			// WHY: a near-miss repeat is judged against the target the machine carries in
 			// 'judging' — one call, no history (the judge compares the repeat to the target, not to
@@ -154,11 +154,10 @@ func cloneMessages(msgs []Message) []Message {
 	return clone
 }
 
-// WHY: the session owns the conversion — the LLM adapter reads session.Difficulty, never
-// learner.Constraints, so the learner package stays out of the adapter's imports. The
-// vocabulary is the derived copy, never the profile's own slice.
-func deriveDifficulty(p learner.Profile) Difficulty {
-	c := learner.Derive(p)
+// WHY: the session owns the projection — the LLM adapter reads session.Difficulty, never
+// learner.Constraints, so the learner package stays out of the adapter's imports. The vocabulary
+// is the derived copy, never the constraints' own slice.
+func toDifficulty(c learner.Constraints) Difficulty {
 	return Difficulty{
 		Level:            c.Level,
 		MaxSentenceWords: c.MaxSentenceWords,
@@ -170,7 +169,7 @@ func deriveDifficulty(p learner.Profile) Difficulty {
 // that only ever sends commands never asks the LLM and must not touch the store (the
 // commands-only TUI test runs the real conductor with a nil store on purpose). A store failure
 // ends the run visibly rather than tutoring with invented constraints.
-func (s *Session) loadDifficulty(ctx context.Context) error {
+func (s *Session) loadConstraints(ctx context.Context) error {
 	if s.profileLoaded {
 		return nil
 	}
@@ -178,7 +177,7 @@ func (s *Session) loadDifficulty(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load profile: %w", err)
 	}
-	s.difficulty = deriveDifficulty(profile)
+	s.constraints = learner.Derive(profile)
 	s.profileLoaded = true
 	return nil
 }
@@ -201,6 +200,8 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 		}
 		s.publish(Event{Kind: KindFailure, Stage: StageLLM, Text: err.Error()})
 		answer = LLMAnswer{}
+	} else {
+		answer = s.regenerateIfOverlong(ctx, req, answer)
 	}
 	return s.step(ctx, conversation.Input{
 		Kind: conversation.KindLLMAnswer,
@@ -215,6 +216,33 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 			Scenario: answer.Guidance.Scenario.MotherTongue,
 		},
 	})
+}
+
+// WHY: the adaptation loop's bounded regeneration — a scenario reply whose practice sentence
+// exceeds the difficulty target is asked for once more, carrying the rejected sentence so the
+// model can replace it. The second answer is used whatever its length, so a reply can never loop
+// the LLM; the judge path is left alone, because a repeat is judged against its target and its
+// reply carries no practice sentence. A failed regeneration keeps the first answer: the
+// conversation continues with what the LLM already gave rather than stalling on a best-effort
+// retry. Each attempt measures its own stage, so a regenerated turn's latency cost is visible in
+// the event stream as a second llm timing.
+func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answer LLMAnswer) LLMAnswer {
+	if req.Target != "" {
+		return answer
+	}
+	rejected := answer.Translation.Full.Target
+	if !learner.ExceedsDifficultyTarget(rejected, s.constraints) {
+		return answer
+	}
+	regen := req
+	regen.RejectedTarget = rejected
+	start := s.deps.Clock.Now()
+	regenAnswer, err := s.deps.LLM.Complete(ctx, regen)
+	s.publishTiming(StageLLM, start)
+	if err != nil {
+		return answer
+	}
+	return regenAnswer
 }
 
 func (s *Session) speak(ctx context.Context, text string, practice bool) error {
