@@ -58,5 +58,13 @@ func start() error {
 		Timeout:         *llmTimeout,
 		InitialWidth:    initialWidth,
 		ReasoningEffort: *llmEffort,
+		// WHY: voice input is on — the binary names the catalogue models; TALK_TO_LEARN_MODELS
+		// points the model manager at a directory of models (the variable the real-model tests
+		// use), so models already on disk are reused instead of downloaded again.
+		Voice: run.VoiceConfig{
+			WhisperModel: "whisper-small",
+			SileroModel:  "silero-v6.2.0",
+			ModelDir:     os.Getenv("TALK_TO_LEARN_MODELS"),
+		},
 	})
 }

@@ -4,15 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"charm.land/bubbletea/v2"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
+	"github.com/mrsimpson/talk-to-learn/app/mic"
+	"github.com/mrsimpson/talk-to-learn/app/models"
 	"github.com/mrsimpson/talk-to-learn/app/openai"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/silero"
 	"github.com/mrsimpson/talk-to-learn/app/tui"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/whisper"
 )
 
 type Config struct {
@@ -26,7 +32,32 @@ type Config struct {
 	// WHY: the S2-lite probes measured the reasoning-effort knob as the latency lever that holds
 	// the schema and the verdicts; empty leaves the server's own default in charge.
 	ReasoningEffort string
+
+	// WHY: the voice input chain (microphone → pipeline → bridge → pump); the zero config
+	// keeps the keyboard-only session the shutdown tests pin.
+	Voice VoiceConfig
 }
+
+// WHY: voice input is wired when the config says so — the binary names the catalogue models
+// and the microphone does the rest; a test injects scripted engines and a scripted source;
+// the zero config wires nothing.
+type VoiceConfig struct {
+	// WHY: the audio source and the engines are overridable so the composition can be driven
+	// headlessly; nil means "build the real one" — the microphone for the source, whisper.cpp
+	// and Silero for the engines.
+	AudioIn voice.AudioIn
+	VAD     voice.VAD
+	STT     voice.STT
+
+	// WHY: the catalogue names of the engines to build and the directory they live in; a name
+	// missing from the catalogue, or a download that fails, ends the run visibly.
+	WhisperModel string
+	SileroModel  string
+	ModelDir     string
+}
+
+// WHY: the zero config is the keyboard-only session; any field set wires the voice chain.
+func (v VoiceConfig) enabled() bool { return v != VoiceConfig{} }
 
 func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// WHY: a non-positive deadline wraps every request in an already-expired context, so every
@@ -37,10 +68,49 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
+
+	// WHY: the voice chain is wired before the program starts — a missing recorder or an
+	// unresolvable model must fail the run visibly instead of flashing a UI that cannot listen.
+	// The engines the wiring builds are the wiring's to close; injected engines belong to the
+	// caller.
+	var pipeline *voice.Pipeline
+	var closers []func() error
+	if cfg.Voice.enabled() {
+		var err error
+		pipeline, closers, err = buildVoicePipeline(ctx, cfg.Voice)
+		if err != nil {
+			cancel()
+			return err
+		}
+	}
+
 	pump := tui.NewPump()
 	shell := tui.NewShell(ctx, cfg.InitialWidth, pump, pumpSink{pump: pump}, cancel)
 	program := tea.NewProgram(tui.NewModel(shell), progOpts...)
 	listener := &programListener{program: program, done: make(chan struct{})}
+
+	// WHY: the bridge runs on its own goroutine — the pipeline is pulled, never pushed — and
+	// logs through the listener, so a dying microphone is visible in the UI instead of on the
+	// terminal behind it.
+	var bridgeDone chan struct{}
+	if pipeline != nil {
+		bridgeDone = make(chan struct{})
+		go func() {
+			defer close(bridgeDone)
+			bridge := &voiceBridge{
+				pump:   pump,
+				events: pipeline,
+				logf: func(format string, args ...any) {
+					listener.Publish(session.Event{
+						Kind:  session.KindFailure,
+						Stage: session.StageListen,
+						Text:  fmt.Sprintf(format, args...),
+					})
+				},
+			}
+			bridge.run(ctx)
+		}()
+	}
 
 	sess := session.New(session.Deps{
 		User:   cfg.User,
@@ -72,10 +142,21 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// WHY: the shutdown choreography, the same order on every path: cancel frees a conductor
 	// blocked on input or the LLM, the guard stops events crossing into the dead UI, the receive
 	// proves the conductor is gone before the pump closes — closing earlier would drop the queue
-	// of a still-running conductor.
+	// of a still-running conductor. The bridge stops before the engines close: the pipeline is
+	// single-caller and its caller is the bridge's goroutine, and closing an engine inside a
+	// Transcribe is the use-after-Close the silero cycle pinned against. The recorder is already
+	// dead — its context died with the run.
 	cancel()
 	listener.close()
 	runErr := <-runDone
+	if bridgeDone != nil {
+		<-bridgeDone
+	}
+	for _, fn := range closers {
+		if err := fn(); err != nil && runErr == nil && progErr == nil {
+			progErr = fmt.Errorf("run: close the voice engines: %w", err)
+		}
+	}
 	pump.Close()
 	if progErr != nil {
 		// WHY: defensive no-op — the program is already dead on this path, and the clean path
@@ -162,3 +243,82 @@ func (noOpStore) SaveEvidence(ctx context.Context, user string, evidence []learn
 type realClock struct{}
 
 func (realClock) Now() time.Time { return time.Now() }
+
+// WHY: the engines and the audio source — the composition root picks them (chapter 5: the root
+// "picks the engines per engine type"): injected ones are used as they are, missing ones are
+// built. The microphone comes from FindRecorder; the engine models go through the model
+// manager, so an engine never loads a file nobody verified.
+func buildVoicePipeline(ctx context.Context, cfg VoiceConfig) (*voice.Pipeline, []func() error, error) {
+	in := cfg.AudioIn
+	if in == nil {
+		rec, err := mic.FindRecorder("")
+		if err != nil {
+			return nil, nil, err
+		}
+		in = mic.New(rec)
+	}
+	var closers []func() error
+	if cfg.STT == nil {
+		if cfg.WhisperModel == "" {
+			return nil, nil, errors.New("run: voice input is on but no speech-to-text model is named")
+		}
+		path, err := ensureModel(ctx, cfg.ModelDir, cfg.WhisperModel)
+		if err != nil {
+			return nil, nil, err
+		}
+		client, err := whisper.New(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		cfg.STT = client
+		closers = append(closers, func() error { return client.Close() })
+	}
+	if cfg.VAD == nil {
+		if cfg.SileroModel == "" {
+			return nil, nil, errors.New("run: voice input is on but no voice-activity model is named")
+		}
+		path, err := ensureModel(ctx, cfg.ModelDir, cfg.SileroModel)
+		if err != nil {
+			return nil, nil, err
+		}
+		client, err := silero.New(path)
+		if err != nil {
+			return nil, nil, err
+		}
+		cfg.VAD = client
+		closers = append(closers, func() error { return client.Close() })
+	}
+	return voice.NewPipeline(in, cfg.VAD, cfg.STT, segmenterConfig(), realClock{}), closers, nil
+}
+
+// WHY: the model directory of the config, or the app's own XDG data directory — the same
+// convention the ears use for theirs; the manager downloads on first use and verifies the pin.
+func ensureModel(ctx context.Context, dir, name string) (string, error) {
+	if dir == "" {
+		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+			dir = filepath.Join(xdg, "talk-to-learn", "models")
+		} else {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", fmt.Errorf("run: find the model directory: %w", err)
+			}
+			dir = filepath.Join(home, ".local", "share", "talk-to-learn", "models")
+		}
+	}
+	return models.New(dir).Ensure(ctx, name)
+}
+
+// WHY: the endpointing geometry the voice block's tests pin — the thresholds and the silence
+// rules the segmenter runs on; F3 varies the silence durations per level, and this is the
+// canonical set until then.
+func segmenterConfig() voice.SegmenterConfig {
+	return voice.SegmenterConfig{
+		Threshold:    0.5,
+		NegThreshold: 0.35,
+		EndSilence:   500 * time.Millisecond,
+		TurnSilence:  1200 * time.Millisecond,
+		MinSpeech:    250 * time.Millisecond,
+		MaxSpeech:    25 * time.Second,
+		PreRoll:      300 * time.Millisecond,
+	}
+}
