@@ -29,7 +29,7 @@
       {"kind": "state", "mode": "correcting"},
       {"kind": "tutor-text", "text": "Fast richtig."},
       {"kind": "timing", "stage": "speak", "duration_ms": 400},
-      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause.", "practice": true},
       {"kind": "timing", "stage": "speak", "duration_ms": 400},
       {"kind": "dropped", "text": "rewind", "reason": "unknown-command"},
       {"kind": "dropped", "reason": "unknown-command"},

@@ -31,6 +31,7 @@ type wireEvent struct {
 	Stage      string `json:"stage,omitempty"`
 	DurationMS int64  `json:"duration_ms,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	Practice   bool   `json:"practice,omitempty"`
 }
 
 type scriptedInput struct {

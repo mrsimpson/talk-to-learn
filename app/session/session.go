@@ -36,7 +36,10 @@ type Session struct {
 	deps       Deps
 	state      conversation.State
 	lastSpoken string
-	history    []Message
+	// WHY: whether the last spoken text was the practice sentence, so listen-again replays it
+	// with the same distinct rendering it first had.
+	lastSpokenPractice bool
+	history            []Message
 }
 
 func New(deps Deps) *Session {
@@ -84,7 +87,7 @@ func (s *Session) command(ctx context.Context, c Command) error {
 			s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonNothingSpoken})
 			return nil
 		}
-		return s.speak(ctx, s.lastSpoken)
+		return s.speak(ctx, s.lastSpoken, s.lastSpokenPractice)
 	default:
 		s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonUnknownCommand})
 		return nil
@@ -119,7 +122,7 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			// the target.
 			err = s.requestLLM(ctx, LLMRequest{Transcript: e.Transcript, Target: s.state.Expected})
 		case conversation.EffectSpeak:
-			err = s.speak(ctx, e.Text)
+			err = s.speak(ctx, e.Text, e.Practice)
 			spoken = append(spoken, e.Text)
 		}
 		if err != nil {
@@ -174,14 +177,15 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 	})
 }
 
-func (s *Session) speak(ctx context.Context, text string) error {
-	s.publish(Event{Kind: KindTutorText, Text: text})
+func (s *Session) speak(ctx context.Context, text string, practice bool) error {
+	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice})
 	start := s.deps.Clock.Now()
 	if err := s.deps.Voice.Speak(ctx, voice.SpeakCommand{Text: text}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
 	s.publishTiming(StageSpeak, start)
 	s.lastSpoken = text
+	s.lastSpokenPractice = practice
 	return nil
 }
 

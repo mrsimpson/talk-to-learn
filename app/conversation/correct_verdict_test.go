@@ -40,7 +40,7 @@ func TestCorrectVerdictEndsTheRequestCycleWithTheReply(t *testing.T) {
 		}
 	}
 	if !withTarget {
-		t.Fatal("vector has no correct case with a non-empty target; the target must be proven irrelevant")
+		t.Fatal("vector has no correct case with a non-empty target; the next sentence must be proven spoken")
 	}
 	if !withEmptyGuidance {
 		t.Fatal("vector has no correct case with empty guidance")
@@ -62,7 +62,12 @@ func TestCorrectVerdictEndsTheRequestCycleWithTheReply(t *testing.T) {
 			if c.Expected.State != New() {
 				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, New())
 			}
+			// WHY: a correct verdict speaks the guidance and then the next sentence — the
+			// target when present, marked practice — and stays in listening.
 			wantEffects := guidanceEffects(c.Input.Answer)
+			if c.Input.Answer.Target != "" {
+				wantEffects = append(wantEffects, Effect{Kind: EffectSpeak, Text: c.Input.Answer.Target, Practice: true})
+			}
 			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
 				t.Fatalf("vector expected effects = %#v, want %#v", c.Expected.Effects, wantEffects)
 			}

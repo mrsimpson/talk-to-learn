@@ -23,9 +23,9 @@
       {"kind": "state", "mode": "correcting"},
       {"kind": "tutor-text", "text": "Fast richtig."},
       {"kind": "timing", "stage": "speak", "duration_ms": 400},
-      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause.", "practice": true},
       {"kind": "timing", "stage": "speak", "duration_ms": 400},
-      {"kind": "tutor-text", "text": "Ich gehe nach Hause."},
+      {"kind": "tutor-text", "text": "Ich gehe nach Hause.", "practice": true},
       {"kind": "timing", "stage": "speak", "duration_ms": 400}
     ],
     "port_calls": ["input.next", "llm.complete", "voice.speak", "voice.speak", "input.next", "voice.speak", "input.next"],

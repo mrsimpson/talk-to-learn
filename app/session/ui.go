@@ -37,6 +37,10 @@ type Event struct {
 	Stage      Stage     `json:"stage,omitempty"`
 	DurationMS int64     `json:"duration_ms"`
 	Reason     string    `json:"reason,omitempty"`
+	// WHY: set on a tutor-text event whose text is the practice sentence — the one the learner
+	// must say — so a client can surface it as the distinct "say this" line. Guidance text
+	// leaves it false.
+	Practice bool `json:"practice,omitempty"`
 }
 
 // WHY: the session calls Publish synchronously — a listener that blocks for long stalls the

@@ -25,6 +25,12 @@ func renderLine(e session.Event) string {
 	case session.KindTranscript:
 		return "> " + e.Text
 	case session.KindTutorText:
+		// WHY: the practice sentence — the one the learner must say — gets its own arrow line,
+		// distinct from the mother-tongue guidance, so the learner can see at a glance what to
+		// say; guidance stays the "<" tutor line.
+		if e.Practice {
+			return "→ " + e.Text
+		}
 		return "< " + e.Text
 	case session.KindState:
 		return "[" + e.Mode + "]"

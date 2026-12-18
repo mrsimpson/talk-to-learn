@@ -36,9 +36,11 @@ const (
 
 	// WHY: the structured answer the fake LLM returns — the nested shape the grammar enforces and
 	// the adapter resolves: the verdict, the mother-tongue guidance (feedback.en is the side the
-	// tutor speaks, hence the "< Sehr gut!" the exchange tests await), and an empty practice layer
-	// for a correct verdict. The language keys are the configured pair's codes (en/de).
-	correctAnswer = `{"verdict":"correct","guidance":{"feedback":{"en":"Sehr gut!","de":"Sehr gut!"},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"","de":""},"parts":[]}}`
+	// tutor speaks, hence the "< Sehr gut!" the exchange tests await), and the practice layer
+	// carrying the NEXT sentence the learner should say (a correct verdict continues the scenario
+	// with one — the live-run fix). The target side of "full" is the sentence to say, rendered as
+	// the distinct "→" practice line. The language keys are the configured pair's codes (en/de).
+	correctAnswer = `{"verdict":"correct","guidance":{"feedback":{"en":"Sehr gut!","de":"Sehr gut!"},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"I would like a coffee, please.","de":"Ich möchte einen Kaffee, bitte."},"parts":[]}}`
 )
 
 // WHY: the compile pins — every stub and the listener must satisfy the port the wiring plugs
@@ -394,7 +396,14 @@ func TestTypedExchangeReachesTheLLMAndTheTutorAnswers(t *testing.T) {
 	const line = "Ich möchte ein Brot kaufen"
 	s.typeKeys(t, line+"\r")
 
-	view := s.awaitView(t, "< Sehr gut!")
+	// WHY: the correct verdict continues the scenario with the next sentence — rendered as the
+	// distinct "→" practice line after the mother-tongue feedback. Waiting for the practice
+	// line (rendered last) pins the whole exchange: the transcript, the feedback, the sentence
+	// to say next. This is the live-run fix end to end: the learner is told what to say.
+	view := s.awaitView(t, "→ Ich möchte einen Kaffee, bitte.")
+	if !strings.Contains(view, "< Sehr gut!") {
+		t.Errorf("the view = %q, want the feedback line %q rendered", view, "< Sehr gut!")
+	}
 	if !strings.Contains(view, "> "+line) {
 		t.Errorf("the view = %q, want the transcript event %q rendered", view, "> "+line)
 	}

@@ -45,12 +45,12 @@ const (
 	CommandRepeatTarget Command = "repeat-target"
 )
 
-// WHY: the machine's view of one LLM answer, flattened by the conductor from the wire's nested
-// bilingual payload — the machine stays language-blind and never sees a language code or a
-// translation map. Target is the practice sentence (the wire's translation.full in the target
-// language); Feedback and Scenario are the mother-tongue guidance (the wire's guidance.feedback
-// and guidance.scenario in the mother tongue). Empty means "nothing here": an empty Target keeps
-// a wrong verdict out of the correction loop, and empty guidance parts are simply not spoken.
+// WHY: the conversation's own view of one LLM answer, flattened by the conductor from the
+// wire's nested bilingual payload. The machine stays language-blind: it never sees a language
+// code, a translation map, or the guidance's two layers beyond the flat strings it speaks.
+// Target is the practice sentence — the wire's translation.full in the target language — and
+// Feedback/Scenario are the mother-tongue guidance. An empty Target means "nothing to say
+// next": the correct path simply has no practice sentence to present.
 type Answer struct {
 	Verdict  Verdict `json:"verdict"`
 	Target   string  `json:"target"`
@@ -77,6 +77,10 @@ type Effect struct {
 	Kind       EffectKind `json:"kind"`
 	Transcript string     `json:"transcript,omitempty"`
 	Text       string     `json:"text,omitempty"`
+	// WHY: marks the speak that carries the practice sentence — the one the learner must say —
+	// so the conductor surfaces it as the distinct "say this" line instead of a guidance line.
+	// Guidance speaks (feedback, scenario) leave it false.
+	Practice bool `json:"practice,omitempty"`
 }
 
 // WHY: Step is pure — same state and input, same result, the input state is never modified —
@@ -93,7 +97,7 @@ func Step(s State, in Input) (State, []Effect) {
 		// WHY: silence is not worth a judge call — an empty or whitespace-only transcript
 		// re-speaks the target by rule, so the loop stays alive without spending the LLM.
 		if normalize(in.Text) == "" {
-			return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+			return s, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true}}
 		}
 		// WHY: a near miss goes to the LLM judge instead of a deterministic re-speaks — the
 		// deliberate retirement of the "the LLM never judges the repetition" invariant. The machine
@@ -102,7 +106,7 @@ func Step(s State, in Input) (State, []Effect) {
 		return State{Mode: ModeJudging, Expected: s.Expected}, []Effect{{Kind: EffectJudge, Transcript: in.Text}}
 	}
 	if s.Mode == ModeCorrecting && in.Kind == KindCommand && in.Command == CommandRepeatTarget {
-		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true}}
 	}
 	if s.Mode == ModeJudging && in.Kind == KindLLMAnswer {
 		switch in.Answer.Verdict {
@@ -114,7 +118,7 @@ func Step(s State, in Input) (State, []Effect) {
 			// WHY: the judge rejected the repeat — re-speak the SAME target (expected unchanged,
 			// never the answer's target or guidance: the learner repeats the sentence they were
 			// asked to repeat) and the loop continues in correcting.
-			return State{Mode: ModeCorrecting, Expected: s.Expected}, []Effect{{Kind: EffectSpeak, Text: s.Expected}}
+			return State{Mode: ModeCorrecting, Expected: s.Expected}, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true}}
 		default:
 			// WHY: a malformed verdict falls back per ADR 0006 — the request cycle ends; the
 			// machine never re-enters correcting on garbage.
@@ -131,19 +135,23 @@ func Step(s State, in Input) (State, []Effect) {
 		case VerdictWrong:
 			if hasContent(in.Answer.Target) {
 				// WHY: never a speak effect with empty text — the learner hears the guidance
-				// first, then the target, so they always hear what to repeat. Whitespace-only
-				// text is not empty and is spoken verbatim; text cleanup belongs to the speech
-				// adapter, not to the machine.
+				// first, then the target, so they always hear what to repeat. The target is
+				// marked practice: it is the sentence to repeat, rendered as the distinct line.
+				// Whitespace-only text is not empty and is spoken verbatim; text cleanup belongs
+				// to the speech adapter, not to the machine.
 				effects := guidanceEffects(in.Answer)
-				effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Target})
+				effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Target, Practice: true})
 				return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, effects
 			}
 			// WHY: a wrong verdict without a usable target is malformed — unguarded, the
 			// correction loop would end on silence or on "?!".
 			return fallback(in.Answer)
 		case VerdictCorrect:
-			// WHY: the target is irrelevant for a correct verdict: never spoken, never kept.
-			return endRequestCycle(in.Answer)
+			// WHY: on a correct verdict the target is the NEXT sentence to say — the scenario
+			// continuation, not a correction — so it is spoken (marked practice) but the machine
+			// stays in listening with no expected: the learner's attempt is a fresh turn, judged
+			// on its own. An empty target (a pure interaction) simply leaves nothing to say.
+			return endRequestCycleWithTarget(in.Answer)
 		default:
 			return fallback(in.Answer)
 		}
@@ -163,10 +171,26 @@ func fallback(a Answer) (State, []Effect) {
 
 // WHY: there is no replying mode — speaking is an effect the session executes. The request cycle
 // ends by speaking the mother-tongue guidance (feedback, then scenario), each only when
-// non-empty; the practice target is never spoken here, because a correct verdict has nothing to
-// repeat.
+// non-empty. Used where no practice sentence follows: the judge's accepted repeat (the reaction
+// IS the continuation) and the malformed fallback (the target is ignored, never spoken).
 func endRequestCycle(a Answer) (State, []Effect) {
 	effects := guidanceEffects(a)
+	if len(effects) == 0 {
+		return New(), []Effect{}
+	}
+	return New(), effects
+}
+
+// WHY: a correct verdict ends the request cycle in listening, speaking the guidance and then the
+// practice sentence — on a correct verdict the target is the NEXT sentence the learner should say
+// (the scenario continuation), not a correction to repeat, so it is spoken but marked practice and
+// no expected is set: the learner's attempt is a fresh turn, judged on its own. An empty target (a
+// pure interaction) leaves nothing to say, so the cycle ends on the guidance alone.
+func endRequestCycleWithTarget(a Answer) (State, []Effect) {
+	effects := guidanceEffects(a)
+	if a.Target != "" {
+		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Target, Practice: true})
+	}
 	if len(effects) == 0 {
 		return New(), []Effect{}
 	}

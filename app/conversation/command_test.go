@@ -57,7 +57,7 @@ func TestRepeatTargetCommand(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			wantEffects := []Effect{}
 			if c.Start.Mode == ModeCorrecting && c.Input.Command == CommandRepeatTarget {
-				wantEffects = []Effect{{Kind: EffectSpeak, Text: c.Start.Expected}}
+				wantEffects = []Effect{{Kind: EffectSpeak, Text: c.Start.Expected, Practice: true}}
 			}
 			if !reflect.DeepEqual(c.Expected.State, c.Start) {
 				t.Fatalf("vector expected state = %+v, want the start state %+v", c.Expected.State, c.Start)

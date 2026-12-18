@@ -29,7 +29,7 @@
       {"kind": "state", "mode": "correcting"},
       {"kind": "tutor-text", "text": "Fast richtig."},
       {"kind": "timing", "stage": "speak", "duration_ms": 500},
-      {"kind": "tutor-text", "text": "Ich möchte ein Brot kaufen."},
+      {"kind": "tutor-text", "text": "Ich möchte ein Brot kaufen.", "practice": true},
       {"kind": "timing", "stage": "speak", "duration_ms": 500},
       {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
       {"kind": "timing", "stage": "listen"},

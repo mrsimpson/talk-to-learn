@@ -37,7 +37,7 @@
       "input": { "kind": "llm-answer", "answer": { "verdict": "wrong", "target": "Ich möchte eine Brot kaufen", "feedback": "Achte auf den Artikel.", "scenario": "" } },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
-        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen" } ]
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true } ]
       }
     },
     {
