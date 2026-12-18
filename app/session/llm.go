@@ -31,6 +31,11 @@ type LLMRequest struct {
 	// the reply without importing the learner package. Zero on the judge request: a repeat is
 	// judged against the target it was given, never against the learner's difficulty.
 	Difficulty Difficulty
+	// WHY: the adaptation loop's bounded regeneration — the practice sentence the previous attempt
+	// produced and the difficulty check rejected. Non-empty turns this scenario request into a
+	// regeneration: the adapter tells the model to replace that sentence with one within the
+	// difficulty target. Empty on every first attempt and on the judge request.
+	RejectedTarget string
 }
 
 // WHY: the learner's difficulty constraints in the form the LLM adapter reads — derived from the

@@ -193,6 +193,10 @@ type fakeLLM struct {
 	// WHY: the difficulty each request carried, recorded for the conductor-wiring tests — the
 	// vectors pin the request transcripts, not the difficulty.
 	difficulties []session.Difficulty
+	// WHY: the rejected target each request carried — the adaptation loop's regeneration hint.
+	// Recorded so the regeneration tests can pin that the second attempt carries the sentence the
+	// difficulty check rejected.
+	rejected []string
 }
 
 func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
@@ -206,6 +210,7 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 		l.requests = append(l.requests, req.Transcript)
 	}
 	l.difficulties = append(l.difficulties, req.Difficulty)
+	l.rejected = append(l.rejected, req.RejectedTarget)
 	if len(l.script) == 0 {
 		l.t.Errorf("unscripted LLM request for %q", req.Transcript)
 		return session.LLMAnswer{}, errors.New("unscripted request")
