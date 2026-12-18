@@ -1,5 +1,7 @@
 package learner
 
+import "strings"
+
 const (
 	// WHY: the profile carries no measured level yet, so every learner starts at the easiest
 	// one — the first session begins at CEFR A1.
@@ -14,7 +16,7 @@ const (
 // check: an empty profile would make every word unknown and regenerate every reply (the
 // cold-start death spiral), so vocabulary steers the prompt, never this gate.
 func ExceedsDifficultyTarget(sentence string, c Constraints) bool {
-	return false
+	return len(strings.Fields(sentence)) > c.MaxSentenceWords
 }
 
 // WHY: vocabulary and error patterns are copied, so profile and constraints never share memory,
