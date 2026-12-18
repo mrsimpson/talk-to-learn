@@ -9,7 +9,8 @@
         "answer": {
           "verdict": "wrong",
           "target": "Ich möchte eine Brezel kaufen",
-          "reply": "Das war nicht ganz richtig. Sag: eine Brezel."
+          "feedback": "Das war nicht ganz richtig. Sag: eine Brezel.",
+          "scenario": ""
         }
       },
       "expected": {
@@ -22,7 +23,7 @@
       "start": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": "?!", "reply": "Das war nicht ganz richtig." }
+        "answer": { "verdict": "wrong", "target": "?!", "feedback": "Das war nicht ganz richtig.", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },

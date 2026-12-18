@@ -10,11 +10,11 @@
     "llm": [
       {
         "advance_ms": 500,
-        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "reply": "Fast richtig."}
+        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "feedback": "Fast richtig."}
       },
       {
         "advance_ms": 500,
-        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut! Genau richtig."}
+        "answer": {"verdict": "correct", "target": "", "feedback": "Sehr gut! Genau richtig."}
       }
     ]
   },

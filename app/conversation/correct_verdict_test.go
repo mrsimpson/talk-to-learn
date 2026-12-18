@@ -30,20 +30,20 @@ func loadDefaultsVector(t *testing.T, file string) defaultsVector {
 func TestCorrectVerdictEndsTheRequestCycleWithTheReply(t *testing.T) {
 	v := loadDefaultsVector(t, "testdata/correct_verdict_ends_request_cycle.json")
 
-	var withTarget, withEmptyReply bool
+	var withTarget, withEmptyGuidance bool
 	for _, c := range v.Cases {
 		if c.Input.Answer.Target != "" {
 			withTarget = true
 		}
-		if c.Input.Answer.Reply == "" {
-			withEmptyReply = true
+		if c.Input.Answer.Feedback == "" && c.Input.Answer.Scenario == "" {
+			withEmptyGuidance = true
 		}
 	}
 	if !withTarget {
 		t.Fatal("vector has no correct case with a non-empty target; the target must be proven irrelevant")
 	}
-	if !withEmptyReply {
-		t.Fatal("vector has no correct case with an empty reply")
+	if !withEmptyGuidance {
+		t.Fatal("vector has no correct case with empty guidance")
 	}
 
 	for _, c := range v.Cases {
@@ -62,10 +62,7 @@ func TestCorrectVerdictEndsTheRequestCycleWithTheReply(t *testing.T) {
 			if c.Expected.State != New() {
 				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, New())
 			}
-			wantEffects := []Effect{}
-			if c.Input.Answer.Reply != "" {
-				wantEffects = []Effect{{Kind: EffectSpeak, Text: c.Input.Answer.Reply}}
-			}
+			wantEffects := guidanceEffects(c.Input.Answer)
 			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
 				t.Fatalf("vector expected effects = %#v, want %#v", c.Expected.Effects, wantEffects)
 			}
@@ -102,8 +99,8 @@ func TestCorrectVerdictCannotEndOrChangeTheLoop(t *testing.T) {
 			if c.Input.Kind != KindLLMAnswer || c.Input.Answer.Verdict != VerdictCorrect {
 				t.Fatalf("vector input = %+v, want an llm-answer with verdict %q", c.Input, VerdictCorrect)
 			}
-			if c.Input.Answer.Reply == "" || c.Input.Answer.Target == "" {
-				t.Fatalf("vector answer = %+v, want a non-empty reply and target", c.Input.Answer)
+			if c.Input.Answer.Feedback == "" || c.Input.Answer.Target == "" {
+				t.Fatalf("vector answer = %+v, want a non-empty feedback and target", c.Input.Answer)
 			}
 			start := c.Start
 

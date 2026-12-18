@@ -11,7 +11,7 @@
       {"advance_ms": 400, "error": "llm unavailable"},
       {
         "advance_ms": 650,
-        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut."}
+        "answer": {"verdict": "correct", "target": "", "feedback": "Sehr gut."}
       }
     ]
   },

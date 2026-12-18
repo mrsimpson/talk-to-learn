@@ -1,18 +1,20 @@
 {
-  "description": "Entry into the correction loop: while the machine awaits the LLM, a well-formed answer with verdict 'wrong' and a corrected target sentence moves it to the mode 'correcting'. The state carries the target the learner must repeat as 'expected'. The machine asks the session to speak, in this order: first the reply (the explanation of the mistake), then the corrected target sentence, so that the learner always hears what to repeat. Input kind 'llm-answer' carries 'answer' with 'verdict' ('wrong'), 'target' (the corrected sentence) and 'reply' (the text for the learner). Effect kind 'speak' carries 'text'. The reply text is not kept in the state.",
+  "description": "Entry into the correction loop: while the machine awaits the LLM, a well-formed answer with verdict 'wrong' and a corrected practice sentence moves it to the mode 'correcting'. The state carries the target the learner must repeat as 'expected'. The machine asks the session to speak, in this order: the mother-tongue feedback, then the mother-tongue scenario (each only when non-empty), then the practice sentence, so that the learner always hears what to repeat. Input kind 'llm-answer' carries 'answer' with 'verdict' ('wrong'), 'target' (the practice sentence), 'feedback' (the mother-tongue reaction) and 'scenario' (the mother-tongue situation). Effect kind 'speak' carries 'text'. The guidance text is not kept in the state. This case carries both guidance parts, pinning the full three-utterance order; the empty-guidance and single-part variants are pinned in wrong_verdict_empty_reply.json.",
   "start": { "mode": "awaiting-llm" },
   "input": {
     "kind": "llm-answer",
     "answer": {
       "verdict": "wrong",
       "target": "Ich möchte ein Brot kaufen",
-      "reply": "Fast richtig. Das Brot ist sächlich: ein Brot, nicht eine Brot."
+      "feedback": "Fast richtig. Das Brot ist sächlich: ein Brot, nicht eine Brot.",
+      "scenario": "Du bist in der Bäckerei und möchtest ein Brot kaufen."
     }
   },
   "expected": {
     "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
     "effects": [
       { "kind": "speak", "text": "Fast richtig. Das Brot ist sächlich: ein Brot, nicht eine Brot." },
+      { "kind": "speak", "text": "Du bist in der Bäckerei und möchtest ein Brot kaufen." },
       { "kind": "speak", "text": "Ich möchte ein Brot kaufen" }
     ]
   }

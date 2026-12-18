@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -25,9 +24,15 @@ type Config struct {
 	ReasoningEffort string
 	// WHY: the language pair is locked in as configuration (Key Decisions, 2026-12-18): the
 	// prompts anchor it — the model must know the learner's mother tongue (F1) and the target
-	// language it teaches. The composition root supplies both.
+	// language it teaches. The composition root supplies both as display names.
 	MotherTongue   string
 	TargetLanguage string
+	// WHY: the wire's bilingual text fields are keyed by ISO 639-1 code, not display name — the
+	// schema and the decoder must agree on the keys, and a code is the stable identifier (the
+	// prompt keeps the display name, which reads better to the model). The composition root
+	// translates display names into these codes; a pack that changes the pair changes both.
+	MotherTongueCode   string
+	TargetLanguageCode string
 }
 
 type Client struct {
@@ -52,24 +57,26 @@ func New(cfg Config) *Client {
 // learning process answered instead of "corrected" into a German target — the strict verdict is
 // scoped to the target-language practice sentences.
 func scenarioPrompt(cfg Config) string {
+	mt, tl := cfg.MotherTongueCode, cfg.TargetLanguageCode
 	return "You are a strict " + cfg.TargetLanguage + " tutor conducting a spoken practice scenario. " +
 		"The learner's mother tongue is " + cfg.MotherTongue + " and the language they are learning is " + cfg.TargetLanguage + ". " +
-		"Utterances in " + cfg.MotherTongue + " are interactions, not practice: the learner may name the practice situation, ask about the language, or question the practice itself — answer them in the reply (verdict \"correct\", empty target) and keep the practice in " + cfg.TargetLanguage + ". " +
+		"Utterances in " + cfg.MotherTongue + " are interactions, not practice: the learner may name the practice situation, ask about the language, or question the practice itself — answer them in the guidance (verdict \"correct\", translation empty) and keep the practice in " + cfg.TargetLanguage + ". " +
 		"On the learner's first message, adopt the situation they name or establish a simple everyday " +
-		"situation and state it in your reply; keep the scenario consistent across turns — every reply " +
+		"situation and state it in the scenario; keep the scenario consistent across turns — every turn " +
 		"advances it and gives the learner something to say next. " +
 		"Earlier exchanges arrive as previous messages; the current sentence is the last user message. " +
 		"Judge the " + cfg.TargetLanguage + " practice sentences strictly: any grammar, article, word-choice or meaning error " +
-		`makes the verdict "wrong". Write the reply and, when the verdict is wrong, the corrected ` +
-		"target in " + cfg.TargetLanguage + "; the target is the sentence the learner must repeat. " +
-		"When the verdict is wrong, do not ask a new question in the reply — the learner must repeat " +
-		"the target, so the reply only explains the error. " +
+		`makes the verdict "wrong". ` +
+		"Your answer is one JSON object with three keys. " +
+		`"verdict" is "correct" or "wrong". ` +
+		`"guidance" is the mother-tongue instruction layer: "feedback" is your short reaction to the learner's last utterance and "scenario" narrates the situation; each is an object whose ` + mt + ` key is the text the tutor speaks and whose ` + tl + ` key is the same content for the interface to show beside it. ` +
+		`"translation" is the practice layer: "full" is the sentence the learner must repeat — its ` + tl + ` key is the sentence, its ` + mt + ` key the translation — and "parts" glosses it word by word or in meaningful chunks, each an object with a ` + tl + ` key and a ` + mt + ` key. ` +
+		"When the verdict is \"wrong\", the " + tl + " side of \"full\" is the corrected sentence to repeat — do not ask a new question, the learner must repeat it. " +
+		"When the verdict is \"correct\", there is nothing to practise: leave \"translation\" empty. " +
 		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code " +
-		"fences, no second object, no examples: " +
-		`{"verdict": "correct" or "wrong", "target": "the sentence the learner must repeat, empty when ` +
-		`correct", "reply": "your short ` + cfg.TargetLanguage + ` message"} — keys in that order, the reply last. ` +
+		"fences, no second object, no examples. " +
 		`Inside the JSON strings, escape every ASCII double quote as \" and never use typographic ` +
-		`quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the reply short.`
+		"quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the guidance short."
 }
 
 // WHY: the correction loop's near-miss judge. Where the scenario prompt judges a learner's first
@@ -85,16 +92,18 @@ func scenarioPrompt(cfg Config) string {
 // judging+correct path speaks the answer and returns to listening instead of trapping the learner
 // in a target re-spoken.
 func judgePromptFor(cfg Config) string {
+	mt, tl := cfg.MotherTongueCode, cfg.TargetLanguageCode
 	return "You are a " + cfg.TargetLanguage + " tutor in a correction loop, judging a learner's REPEATED sentence. " +
 		"You are given the target sentence the learner was asked to repeat and the learner's actual repeat. " +
 		"Judge whether the repeat is an acceptable, correct rendering of the target. Allow natural variation: " +
 		"word order, politeness fillers such as bitte or gern, and punctuation differences are all acceptable. " +
 		`Mark the verdict "wrong" only for a real grammar, article, word-choice or meaning error. ` +
-		"The learner's mother tongue is " + cfg.MotherTongue + ": if the utterance is not a repeat attempt — a question or comment in " + cfg.MotherTongue + " about the language, the practice, or a request for another situation — it is an interaction, not an error, so mark the verdict \"correct\" and answer it in the reply, redirecting the practice if the learner asks. " +
-		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code fences: " +
-		`{"verdict": "correct" or "wrong", "reply": "a short ` + cfg.TargetLanguage + ` message that continues the practice or answers the learner when the verdict is correct; an empty string when wrong"} — ` +
-		"keys in that order. Inside the JSON strings, escape every ASCII double quote as \\\" and never use " +
-		"typographic quotes. Keep the reply short."
+		"The learner's mother tongue is " + cfg.MotherTongue + ": if the utterance is not a repeat attempt — a question or comment in " + cfg.MotherTongue + " about the language, the practice, or a request for another situation — it is an interaction, not an error, so mark the verdict \"correct\" and answer it in the feedback, redirecting the practice if the learner asks. " +
+		"Your answer is one JSON object with three keys. " +
+		`"verdict" is "correct" or "wrong". ` +
+		`"guidance"."feedback" is your reaction: a short message that continues the practice or answers the learner when the verdict is correct, written for the ` + cfg.MotherTongue + ` learner — its ` + mt + ` key is what the tutor speaks and its ` + tl + ` key is the same content for the interface. The other guidance fields and all of "translation" stay empty: the machine re-speaks the target itself when the verdict is wrong. ` +
+		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code fences. " +
+		"Inside the JSON strings, escape every ASCII double quote as \\\" and never use typographic quotes. Keep the feedback short."
 }
 
 // WHY: a verdict reply is a few hundred bytes of JSON; a body beyond this cap is a runaway or
@@ -132,7 +141,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 		Messages:        messages,
 		Temperature:     0,
 		ReasoningEffort: c.cfg.ReasoningEffort,
-		ResponseFormat:  verdictFormat,
+		ResponseFormat:  verdictSchema(c.cfg.MotherTongueCode, c.cfg.TargetLanguageCode),
 	})
 	if err != nil {
 		return session.LLMAnswer{}, fmt.Errorf("openai: encode request: %w", err)
@@ -184,7 +193,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	if content == "" {
 		return session.LLMAnswer{}, errors.New("openai: the model returned empty content")
 	}
-	answer, ok := extractAnswer(content)
+	answer, ok := c.extractAnswer(content)
 	if !ok {
 		return session.LLMAnswer{}, errors.New("openai: the model returned no structured verdict JSON")
 	}
@@ -277,40 +286,37 @@ func (c *Client) errorBodyExcerpt(body io.Reader) string {
 	return strings.TrimSpace(text)
 }
 
-// WHY: the verdict key must be present — an object without it is not an answer, and the adapter
-// never guesses one. The values themselves pass through untouched; judging them is the machine's job.
+// WHY: the wire's answer shape — the verdict plus the nested guidance and translation objects.
+// Each bilingual text field is keyed by the configured language codes, so it decodes as a plain
+// string map and the adapter resolves the codes into roles. The verdict key must be present — an
+// object without it is not an answer, and the adapter never guesses one.
 type rawAnswer struct {
-	Verdict *string `json:"verdict"`
-	Target  string  `json:"target"`
-	Reply   string  `json:"reply"`
+	Verdict     *string        `json:"verdict"`
+	Guidance    rawGuidance    `json:"guidance"`
+	Translation rawTranslation `json:"translation"`
 }
+
+type rawGuidance struct {
+	Feedback rawBilingual `json:"feedback"`
+	Scenario rawBilingual `json:"scenario"`
+}
+
+type rawTranslation struct {
+	Full  rawBilingual   `json:"full"`
+	Parts []rawBilingual `json:"parts"`
+}
+
+// WHY: a bilingual text field on the wire is {"<motherCode>": "...", "<targetCode>": "..."} — the
+// keys are the configured ISO codes, so the field decodes as a string map and resolveBilingual
+// picks the two roles out of it by those codes.
+type rawBilingual map[string]string
 
 // WHY: real models wrap the answer in code fences or prose, so the adapter scans for the first
-// balanced object that decodes to an answer instead of trusting the payload to be pure JSON.
-// The lenient field scan runs only when this yields nothing — a well-formed payload must never
-// be rewritten by a looser reading.
-func extractAnswer(content string) (session.LLMAnswer, bool) {
-	if answer, ok := extractAnswerStrict(content); ok {
-		return answer, true
-	}
-	return extractAnswerLenient(content)
-}
-
-// WHY: a verdict JSON is a few hundred bytes and a realistic prose prefix is short, so the
-// strict scan reads only this window — a generous margin over the 16 KiB the parser pins
-// demand, and the bound that keeps a pathological body of unmatched braces from making the
-// scan quadratic in the full content. Content beyond the window is not strictly scanned: the
-// window bounds the strict path's work, and a verdict arbitrarily far in fails visibly or
-// recovers through the lenient scan (linear regexp passes).
-const maxStrictScanWindow = 64 * 1024
-
-// WHY: every examined candidate costs at most a window scan, so the candidate count is
-// bounded too — a body of nothing but unmatched braces or declined objects stops the strict
-// scan after this many attempts instead of once per brace. Worst-case work stays at
-// window × candidates (a few MiB), which keeps the strict path in milliseconds.
-const maxStrictCandidates = 64
-
-func extractAnswerStrict(content string) (session.LLMAnswer, bool) {
+// balanced object that decodes to an answer instead of trusting the payload to be pure JSON. The
+// grammar-enforced response_format already guarantees schema-valid JSON at the source (the user's
+// live-run-5 fix), so there is no lenient fallback: a payload that yields no decodable answer
+// fails visibly and the session falls back, rather than the adapter guessing a reading.
+func (c *Client) extractAnswer(content string) (session.LLMAnswer, bool) {
 	window := content
 	if len(window) > maxStrictScanWindow {
 		window = window[:maxStrictScanWindow]
@@ -335,46 +341,56 @@ func extractAnswerStrict(content string) (session.LLMAnswer, bool) {
 		}
 		var raw rawAnswer
 		if err := json.Unmarshal([]byte(content[i:end+1]), &raw); err == nil && raw.Verdict != nil {
-			// WHY: an unescaped quote inside a string throws the quote tracking off, and the
-			// object then ends early while the reply lives on — a trailing continuation is that
-			// leftover, and the lenient whole-content scan owns it. Trailing content carrying a
-			// new object is no continuation: the first decodable answer must not be flipped.
-			// WHY: the trailing check reads the full content, not just the window — a second
-			// object behind the window edge must still decline the continuation reading.
-			if !looksLikeReplyContinuation(content[end+1:]) {
-				return session.LLMAnswer{Verdict: *raw.Verdict, Target: raw.Target, Reply: raw.Reply}, true
-			}
+			return c.resolveAnswer(raw), true
 		}
 		i++
 	}
 	return session.LLMAnswer{}, false
 }
 
-// WHY: the trailing text is the reply's continuation only when it ends the way the reply's own
-// string would — an unescaped quote closing into a brace — and carries no second object: a
-// trailing "{...}" is a different answer whose reading must not silently flip the first
-// decodable object's verdict. A trailing text that merely carries the word "verdict" has no
-// braces and is no second object, so it stays a continuation and the lenient scan recovers the
-// full reply.
-func looksLikeReplyContinuation(trailing string) bool {
-	if strings.Contains(trailing, "{") {
-		return false
+// WHY: a verdict JSON is a few hundred bytes and a realistic prose prefix is short, so the scan
+// reads only this window — the bound that keeps a pathological body of unmatched braces from
+// making the scan quadratic in the full content.
+const maxStrictScanWindow = 64 * 1024
+
+// WHY: every examined candidate costs at most a window scan, so the candidate count is bounded
+// too — a body of nothing but unmatched braces or non-answer objects stops the scan after this
+// many attempts instead of once per brace. Worst-case work stays at window × candidates (a few
+// MiB), which keeps the path in milliseconds.
+const maxStrictCandidates = 64
+
+// WHY: the adapter resolves the wire's language-keyed maps into the conductor's role-based answer
+// — the mother-tongue and target sides picked out by the configured ISO codes. The conductor and
+// the machine never see a language code; judging the verdict is the machine's job, never the
+// adapter's, so an unknown verdict string passes through untouched.
+func (c *Client) resolveAnswer(raw rawAnswer) session.LLMAnswer {
+	parts := make([]session.BilingualText, 0, len(raw.Translation.Parts))
+	for _, part := range raw.Translation.Parts {
+		parts = append(parts, c.resolveBilingual(part))
 	}
-	for i := 0; i < len(trailing); i++ {
-		switch trailing[i] {
-		case '\\':
-			i++ // WHY: the escaped character is neither a quote nor a brace, so it never counts
-		case '"':
-			if strings.HasPrefix(strings.TrimLeft(trailing[i+1:], " \t\n\r"), "}") {
-				return true
-			}
-		}
+	return session.LLMAnswer{
+		Verdict: *raw.Verdict,
+		Guidance: session.Guidance{
+			Feedback: c.resolveBilingual(raw.Guidance.Feedback),
+			Scenario: c.resolveBilingual(raw.Guidance.Scenario),
+		},
+		Translation: session.Translation{
+			Full:  c.resolveBilingual(raw.Translation.Full),
+			Parts: parts,
+		},
 	}
-	return false
+}
+
+func (c *Client) resolveBilingual(raw rawBilingual) session.BilingualText {
+	return session.BilingualText{
+		MotherTongue: raw[c.cfg.MotherTongueCode],
+		Target:       raw[c.cfg.TargetLanguageCode],
+	}
 }
 
 // WHY: braces and quotes inside JSON strings must not count toward the depth — a naive count
-// would end the object early inside a string like "er sagt {hallo}".
+// would end the object early inside a string like "er sagt {hallo}". The answer nests objects
+// (guidance and translation inside the answer), and the same depth count tracks them.
 func balancedObject(s string, start int) (int, bool) {
 	depth, inString, escaped := 0, false, false
 	for i := start; i < len(s); i++ {
@@ -396,75 +412,4 @@ func balancedObject(s string, start int) (int, bool) {
 		}
 	}
 	return 0, false
-}
-
-// WHY: the schema is fixed at three keys, so malformed-but-recoverable content still has one
-// reading — but the verdict comes only from this pattern: a payload without "verdict": "correct"
-// or "wrong" is no answer, and leniency must never guess one.
-var verdictPattern = regexp.MustCompile(`"verdict"\s*:\s*"(correct|wrong)"`)
-
-func extractAnswerLenient(content string) (session.LLMAnswer, bool) {
-	match := verdictPattern.FindStringSubmatch(content)
-	if match == nil {
-		return session.LLMAnswer{}, false
-	}
-	reply, ok := lenientReply(content)
-	if !ok {
-		return session.LLMAnswer{}, false
-	}
-	return session.LLMAnswer{Verdict: match[1], Target: lenientTarget(content), Reply: reply}, true
-}
-
-// WHY: the target ends where the reply key begins — the whitespace-tolerant quote-comma-quote
-// sequence before "reply" — because stray quotes inside the target must not end it and a compact
-// or spaced payload has exactly one reading. Without a reply key, the target's own closing quote
-// ends it at the object end.
-var targetReplyBoundary = regexp.MustCompile(`"\s*,\s*"reply"`)
-
-func lenientTarget(content string) string {
-	key := strings.Index(content, `"target"`)
-	if key < 0 {
-		return ""
-	}
-	value := content[key+len(`"target"`):]
-	open := strings.IndexByte(value, '"')
-	if open < 0 {
-		return ""
-	}
-	value = value[open+1:]
-	if boundary := targetReplyBoundary.FindStringIndex(value); boundary != nil {
-		return value[:boundary[0]]
-	}
-	if strings.Contains(content, `"reply"`) {
-		return ""
-	}
-	endQuote := strings.LastIndexByte(value, '"')
-	if endQuote < 0 {
-		return ""
-	}
-	return value[:endQuote]
-}
-
-// WHY: the reply is the object's last string, so it runs to the LAST whitespace-tolerant
-// quote-brace of the content — the first one would cut it short at a stray quote inside the
-// reply. A reply key whose string never closes is a truncation, not an answer: the session must
-// fall back on a visible failure instead of a half-recovered success.
-var replyClosePattern = regexp.MustCompile(`"\s*}`)
-
-func lenientReply(content string) (string, bool) {
-	key := strings.Index(content, `"reply"`)
-	if key < 0 {
-		return "", true
-	}
-	value := content[key+len(`"reply"`):]
-	open := strings.IndexByte(value, '"')
-	if open < 0 {
-		return "", false
-	}
-	value = value[open+1:]
-	closes := replyClosePattern.FindAllStringIndex(value, -1)
-	if len(closes) == 0 {
-		return "", false
-	}
-	return value[:closes[len(closes)-1][0]], true
 }

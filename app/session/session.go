@@ -161,10 +161,15 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 	}
 	return s.step(ctx, conversation.Input{
 		Kind: conversation.KindLLMAnswer,
+		// WHY: the conductor projects the structured answer onto the machine's flat,
+		// language-blind input: the practice sentence is the target side of the full
+		// translation, and the guidance the machine speaks is the mother-tongue side of
+		// feedback and scenario. The machine never sees a language code or a translation map.
 		Answer: conversation.Answer{
-			Verdict: conversation.Verdict(answer.Verdict),
-			Target:  answer.Target,
-			Reply:   answer.Reply,
+			Verdict:  conversation.Verdict(answer.Verdict),
+			Target:   answer.Translation.Full.Target,
+			Feedback: answer.Guidance.Feedback.MotherTongue,
+			Scenario: answer.Guidance.Scenario.MotherTongue,
 		},
 	})
 }

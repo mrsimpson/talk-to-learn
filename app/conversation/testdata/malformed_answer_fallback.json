@@ -1,12 +1,12 @@
 {
-  "description": "Fallback for a malformed LLM answer (ADR 0006: speak the reply, no verdict, no capability update). In the mode 'awaiting-llm', an answer is MALFORMED when its verdict is empty or unknown (neither 'wrong' nor 'correct'), or when its verdict is 'wrong' but the target carries no repeatable words (empty, whitespace-only, punctuation-only — a lone '?' counts as punctuation, so it has none either), because the learner would have nothing to repeat. (The verdict 'correct' is NOT part of this vector: it is not handled yet and is pinned in a later cycle.) DECISION, end state: the machine returns to 'listening' with no 'expected', so that the request cycle is over and the machine never stays stuck in 'awaiting-llm'; the correction loop is NOT entered. DECISION, effects: speak the reply once, and nothing else: no target is spoken, no verdict, no capability update. DECISION, empty reply: there is nothing to speak, so the effects are the empty list [], and the machine still returns to 'listening'. The target of a malformed answer is ignored, even when it is non-empty. 'effects' is the empty list [], not absent. Each case has a name, a start state in 'awaiting-llm', an llm-answer input and the expected state and effects.",
+  "description": "Fallback for a malformed LLM answer (ADR 0006: speak the guidance, no verdict, no capability update). In the mode 'awaiting-llm', an answer is MALFORMED when its verdict is empty or unknown (neither 'wrong' nor 'correct'), or when its verdict is 'wrong' but the target carries no repeatable words (empty, whitespace-only, punctuation-only — a lone '?' counts as punctuation, so it has none either), because the learner would have nothing to repeat. (The verdict 'correct' is NOT part of this vector: it is not handled here and is pinned in a later cycle.) DECISION, end state: the machine returns to 'listening' with no 'expected', so that the request cycle is over and the machine never stays stuck in 'awaiting-llm'; the correction loop is NOT entered. DECISION, effects: speak the mother-tongue guidance once — the feedback, then the scenario, each only when non-empty — and nothing else: no target is spoken, no verdict, no capability update. DECISION, empty guidance: there is nothing to speak, so the effects are the empty list [], and the machine still returns to 'listening'. The target of a malformed answer is ignored, even when it is non-empty. 'effects' is the empty list [], not absent. Each case has a name, a start state in 'awaiting-llm', an llm-answer input and the expected state and effects.",
   "cases": [
     {
-      "name": "unknown verdict with a reply speaks the reply and returns to listening",
+      "name": "unknown verdict with guidance speaks the guidance and returns to listening",
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "maybe", "target": "Ich möchte ein Brot kaufen", "reply": "Das klingt interessant. Erzähl mir mehr." }
+        "answer": { "verdict": "maybe", "target": "Ich möchte ein Brot kaufen", "feedback": "Das klingt interessant. Erzähl mir mehr.", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "listening" },
@@ -14,11 +14,11 @@
       }
     },
     {
-      "name": "empty verdict with a reply speaks the reply and returns to listening",
+      "name": "empty verdict with guidance speaks the guidance and returns to listening",
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "", "target": "", "reply": "Entschuldigung, kannst du das wiederholen?" }
+        "answer": { "verdict": "", "target": "", "feedback": "Entschuldigung, kannst du das wiederholen?", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "listening" },
@@ -30,7 +30,7 @@
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": "", "reply": "Das war nicht ganz richtig." }
+        "answer": { "verdict": "wrong", "target": "", "feedback": "Das war nicht ganz richtig.", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "listening" },
@@ -42,7 +42,7 @@
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": " \t ", "reply": "Das war nicht ganz richtig." }
+        "answer": { "verdict": "wrong", "target": " \t ", "feedback": "Das war nicht ganz richtig.", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "listening" },
@@ -54,7 +54,7 @@
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": "?!", "reply": "Das war nicht ganz richtig." }
+        "answer": { "verdict": "wrong", "target": "?!", "feedback": "Das war nicht ganz richtig.", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "listening" },
@@ -62,11 +62,11 @@
       }
     },
     {
-      "name": "malformed unknown verdict with an empty reply returns to listening and speaks nothing",
+      "name": "malformed unknown verdict with empty guidance returns to listening and speaks nothing",
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "maybe", "target": "", "reply": "" }
+        "answer": { "verdict": "maybe", "target": "", "feedback": "", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "listening" },
@@ -74,11 +74,11 @@
       }
     },
     {
-      "name": "wrong verdict with a punctuation-only target and an empty reply returns to listening and speaks nothing",
+      "name": "wrong verdict with a punctuation-only target and empty guidance returns to listening and speaks nothing",
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": "?!", "reply": "" }
+        "answer": { "verdict": "wrong", "target": "?!", "feedback": "", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "listening" },

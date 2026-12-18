@@ -1,12 +1,12 @@
 {
-  "description": "The machine never emits a speak effect with empty text: the conductor must not receive no-op speak effects, on any path. In the mode 'awaiting-llm', an llm-answer with verdict 'wrong' and a usable target enters 'correcting' with the target as 'expected' (unchanged). The learner hears the reply first, then the target, but an EMPTY reply (the empty string) leaves nothing to say, so it is dropped like on every other path (correct verdict, malformed fallback): the effects are exactly [speak(target)], one effect, never [speak(''), speak(target)]. 'Empty' is defined literally as the empty string, the same test endRequestCycle applies. A whitespace-only reply is NOT empty for this rule: it is spoken verbatim, like on every other path today. Reason: one rule for all paths with one definition of empty; trimming or normalizing reply text is the job of the speech adapter, not of the state machine, and the machine does not rewrite the LLM's text. A non-empty reply keeps the pinned order [speak(reply), speak(target)] (contrast case). Each case has a name, a start state in 'awaiting-llm', an llm-answer input and the expected state and effects. The invariant 'no speak effect has empty text' is checked by the test over every case of this vector, in the expected and in the actual effects.",
+  "description": "The machine never emits a speak effect with empty text: the conductor must not receive no-op speak effects, on any path. In the mode 'awaiting-llm', an llm-answer with verdict 'wrong' and a usable target enters 'correcting' with the target as 'expected' (unchanged). The learner hears the guidance first (feedback, then scenario), then the target, but an EMPTY guidance part (the empty string) leaves nothing to say, so it is dropped like on every other path: the effects are exactly the non-empty parts plus the target, never a speak effect with empty text. 'Empty' is defined literally as the empty string, the same test guidanceEffects applies. A whitespace-only guidance part is NOT empty for this rule: it is spoken verbatim, like on every other path today. Reason: one rule for all paths with one definition of empty; trimming or normalizing guidance text is the job of the speech adapter, not of the state machine, and the machine does not rewrite the LLM's text. The invariant 'no speak effect has empty text' is checked by the test over every case of this vector, in the expected and in the actual effects.",
   "cases": [
     {
-      "name": "wrong verdict with a usable target and an empty reply speaks only the target",
+      "name": "wrong verdict with a usable target and empty guidance speaks only the target",
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": "Ich möchte ein Brot kaufen", "reply": "" }
+        "answer": { "verdict": "wrong", "target": "Ich möchte ein Brot kaufen", "feedback": "", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
@@ -14,11 +14,11 @@
       }
     },
     {
-      "name": "wrong verdict with a usable target and a non-empty reply still speaks reply then target",
+      "name": "wrong verdict with feedback but no scenario speaks feedback then target",
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": "Ich möchte ein Brot kaufen", "reply": "Fast richtig." }
+        "answer": { "verdict": "wrong", "target": "Ich möchte ein Brot kaufen", "feedback": "Fast richtig.", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
@@ -29,11 +29,26 @@
       }
     },
     {
-      "name": "wrong verdict with a whitespace-only reply is not empty and is spoken verbatim",
+      "name": "wrong verdict with a scenario but no feedback speaks scenario then target",
       "start": { "mode": "awaiting-llm" },
       "input": {
         "kind": "llm-answer",
-        "answer": { "verdict": "wrong", "target": "Ich möchte ein Brot kaufen", "reply": " " }
+        "answer": { "verdict": "wrong", "target": "Ich möchte ein Brot kaufen", "feedback": "", "scenario": "Du bist in der Bäckerei." }
+      },
+      "expected": {
+        "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
+        "effects": [
+          { "kind": "speak", "text": "Du bist in der Bäckerei." },
+          { "kind": "speak", "text": "Ich möchte ein Brot kaufen" }
+        ]
+      }
+    },
+    {
+      "name": "wrong verdict with a whitespace-only feedback is not empty and is spoken verbatim",
+      "start": { "mode": "awaiting-llm" },
+      "input": {
+        "kind": "llm-answer",
+        "answer": { "verdict": "wrong", "target": "Ich möchte ein Brot kaufen", "feedback": " ", "scenario": "" }
       },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },

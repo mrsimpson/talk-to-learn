@@ -28,13 +28,40 @@ type LLMRequest struct {
 	Target string
 }
 
-// WHY: plain strings owned by this module — an adapter maps its wire format in, the session
-// maps into the machine's input. Anything but "correct" or "wrong" is malformed and the machine
-// falls back.
+// WHY: one text field in both languages of the locked pair, resolved by the adapter from the
+// wire's language-keyed map — the conductor and the machine never see a language code, only the
+// two roles. MotherTongue is the instruction language (the tutor speaks it); Target is the
+// language being learned (the practice sentence). Either side is empty when the answer has
+// nothing to say in that language.
+type BilingualText struct {
+	MotherTongue string
+	Target       string
+}
+
+// WHY: the instruction layer, in the mother tongue. Feedback is the reaction to the learner's
+// last utterance; Scenario is the situation narration. Both are carried bilingually so a client
+// may visualize both, but the conductor speaks the mother-tongue side.
+type Guidance struct {
+	Feedback BilingualText
+	Scenario BilingualText
+}
+
+// WHY: the practice layer. Full is the practice sentence in both languages — its Target side is
+// the sentence the learner must repeat, which the conductor projects into the machine's expected
+// sentence. Parts are word-or-phrase glosses of that sentence, the evidence the capability model
+// will read; the machine never sees them.
+type Translation struct {
+	Full  BilingualText
+	Parts []BilingualText
+}
+
+// WHY: the structured answer the LLM port returns — the wire's nested payload with the language
+// keys already resolved into roles. Anything but "correct" or "wrong" as the verdict is malformed
+// and the machine falls back; the adapter never judges it.
 type LLMAnswer struct {
-	Verdict string
-	Target  string
-	Reply   string
+	Verdict     string
+	Guidance    Guidance
+	Translation Translation
 }
 
 type LLM interface {

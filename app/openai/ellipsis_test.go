@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -51,7 +52,7 @@ func TestErrorExcerptKeepsTheEllipsisWhenRedactionShrankTheWindow(t *testing.T) 
 			}
 		}
 	}
-	if got != (session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }

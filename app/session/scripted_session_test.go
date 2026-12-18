@@ -53,9 +53,10 @@ type scriptedVector struct {
 			Error             string          `json:"error"`
 			ArrivesDuringCall []scriptedInput `json:"arrives_during_call"`
 			Answer            *struct {
-				Verdict string `json:"verdict"`
-				Target  string `json:"target"`
-				Reply   string `json:"reply"`
+				Verdict  string `json:"verdict"`
+				Target   string `json:"target"`
+				Feedback string `json:"feedback"`
+				Scenario string `json:"scenario"`
 			} `json:"answer"`
 		} `json:"llm"`
 	} `json:"script"`
@@ -262,7 +263,21 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 		case s.Error != "":
 			step.err = errors.New(s.Error)
 		case s.Answer != nil:
-			step.answer = session.LLMAnswer{Verdict: s.Answer.Verdict, Target: s.Answer.Target, Reply: s.Answer.Reply}
+			// WHY: the vector carries the flat content the machine consumes — the practice
+			// sentence and the mother-tongue guidance — and the harness places it where the
+			// conductor's projection reads it back: the target side of the full translation and
+			// the mother-tongue side of feedback and scenario. The bilingual target side is the
+			// adapter's concern, pinned in the openai package, not here.
+			step.answer = session.LLMAnswer{
+				Verdict: s.Answer.Verdict,
+				Guidance: session.Guidance{
+					Feedback: session.BilingualText{MotherTongue: s.Answer.Feedback},
+					Scenario: session.BilingualText{MotherTongue: s.Answer.Scenario},
+				},
+				Translation: session.Translation{
+					Full: session.BilingualText{Target: s.Answer.Target},
+				},
+			}
 		default:
 			t.Fatal("test vector: an LLM step needs an error or an answer")
 		}

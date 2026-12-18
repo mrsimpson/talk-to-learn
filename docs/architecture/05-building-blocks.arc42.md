@@ -357,9 +357,13 @@ path: app/session/ui.go
 ### LLM Port
 
 A chat request carrying the conductor's log of prior exchanges and the current learner
-sentence, and the structured answer the machine acts on: verdict, corrected target sentence
-and reply text. The request is one-shot today; streaming (ADR 0003), capability constraints
-(adaptation-loop concept) and redirect intent join the contract as those land.
+sentence, and the structured answer the machine acts on. The answer separates the
+instruction layer — the verdict, the mother-tongue feedback and the scenario narration —
+from the practice layer: the sentence to repeat in both languages of the pair, with
+word-part glosses. The conductor reduces the answer to the machine's language-blind
+input; clients consume the layers separately. The request is one-shot today; streaming
+(ADR 0003), capability constraints (adaptation-loop concept) and redirect intent join
+the contract as those land.
 
 ```arc42
 :::interface

@@ -12,11 +12,11 @@
         "arrives_during_call": [
           {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}
         ],
-        "answer": {"verdict": "wrong", "target": "Ich möchte ein Brot kaufen.", "reply": "Fast richtig."}
+        "answer": {"verdict": "wrong", "target": "Ich möchte ein Brot kaufen.", "feedback": "Fast richtig."}
       },
       {
         "advance_ms": 300,
-        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut! Genau richtig."}
+        "answer": {"verdict": "correct", "target": "", "feedback": "Sehr gut! Genau richtig."}
       }
     ]
   },

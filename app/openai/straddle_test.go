@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode"
@@ -63,7 +64,7 @@ func TestErrorExcerptRedactsAKeyStraddlingTheCut(t *testing.T) {
 			}
 		}
 	}
-	if got != (session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }
@@ -148,7 +149,7 @@ func TestErrorExcerptFiltersDELAndC1AndInvalidBytes(t *testing.T) {
 			if strings.Contains(text, "\ufffd") {
 				t.Errorf("error text carries U+FFFD: invalid body bytes must map to a space, the replacement rune must never surface")
 			}
-			if got != (session.LLMAnswer{}) {
+			if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 				t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 			}
 		})

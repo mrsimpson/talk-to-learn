@@ -1,8 +1,10 @@
 package openai_test
 
-// WHY: the reply language is fixed by the system prompt until the M9 language packs: the
-// learner-facing reply — and the correction target — are German. The pin reads the request the
-// server really receives, not the Go constant: the wire is the contract.
+// WHY: the languages are fixed by the system prompt until the M9 language packs carry them as
+// data: the PRACTICE language — the sentence the learner repeats — is the configured target
+// (German here), while the guidance layer is the mother tongue (the instruction language, the
+// user's decision). The pin reads the request the server really receives, not the Go constant:
+// the wire is the contract.
 
 import (
 	"context"
@@ -17,7 +19,7 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-func TestSystemMessageFixesTheReplyLanguageToGerman(t *testing.T) {
+func TestSystemMessageFixesThePracticeLanguageAndTheMotherTongueGuidance(t *testing.T) {
 	var got wireChatRequest
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
@@ -40,13 +42,18 @@ func TestSystemMessageFixesTheReplyLanguageToGerman(t *testing.T) {
 	if sys.Role != "system" {
 		t.Fatalf("first message role = %q, want \"system\"", sys.Role)
 	}
+	// WHY: naming the tutor is not enough — the prompt must fix the language of the practice
+	// sentence, or a reasoning model may drift; the practice stays in the target language until
+	// the language packs (M9) carry the language as data.
 	if !strings.Contains(sys.Content, "German") {
 		t.Errorf("system message = %q, want it to mention German: the tutor is a German tutor until the language packs (M9)", sys.Content)
 	}
-	// WHY: naming the tutor is not enough — the prompt must fix the language of the
-	// learner-facing reply, or a reasoning model may answer in English; the reply and the target
-	// are German until the language packs (M9) carry the language as data.
 	if !strings.Contains(sys.Content, "in German") {
-		t.Errorf("system message = %q, want it to fix the reply language: the learner-facing reply and the target are German until the language packs (M9)", sys.Content)
+		t.Errorf("system message = %q, want it to fix the practice language: the sentence to repeat is German until the language packs (M9)", sys.Content)
+	}
+	// WHY: the guidance layer is the mother tongue — the instruction language the tutor speaks —
+	// so the prompt must anchor it to the configured mother tongue, not leave it to the model.
+	if !strings.Contains(sys.Content, "mother-tongue instruction layer") {
+		t.Errorf("system message = %q, want it to fix the guidance to the mother tongue (the instruction language)", sys.Content)
 	}
 }

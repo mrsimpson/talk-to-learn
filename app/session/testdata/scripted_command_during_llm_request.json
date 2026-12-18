@@ -12,7 +12,7 @@
         "arrives_during_call": [
           {"kind": "command", "command": "repeat-target"}
         ],
-        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "reply": "Fast."}
+        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "feedback": "Fast."}
       }
     ]
   },

@@ -28,12 +28,22 @@ var _ session.LLM = (*openai.Client)(nil)
 
 const transcript = "Ich möchte ein Brot kaufen"
 
-const answer = `{"verdict":"wrong","target":"Ich möchte ein Brot kaufen.","reply":"Fast richtig."}`
+// WHY: the wire answer is the nested bilingual shape the grammar enforces — the verdict, the
+// guidance layer (feedback + scenario, each in both languages), and the practice layer (the full
+// sentence in both languages plus word glosses). The text keys are the configured ISO codes
+// (en/de), resolved by the adapter into the mother-tongue and target roles.
+const answer = `{"verdict":"wrong","guidance":{"feedback":{"en":"Almost right.","de":"Fast richtig."},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"I would like to buy a bread.","de":"Ich möchte ein Brot kaufen."},"parts":[{"en":"bread","de":"das Brot"}]}}`
 
 var wantAnswer = session.LLMAnswer{
 	Verdict: "wrong",
-	Target:  "Ich möchte ein Brot kaufen.",
-	Reply:   "Fast richtig.",
+	Guidance: session.Guidance{
+		Feedback: session.BilingualText{MotherTongue: "Almost right.", Target: "Fast richtig."},
+		Scenario: session.BilingualText{},
+	},
+	Translation: session.Translation{
+		Full:  session.BilingualText{MotherTongue: "I would like to buy a bread.", Target: "Ich möchte ein Brot kaufen."},
+		Parts: []session.BilingualText{{MotherTongue: "bread", Target: "das Brot"}},
+	},
 }
 
 // WHY: the test-side mirror of the wire vocabulary it needs — minimal on purpose, and it
@@ -52,20 +62,25 @@ type wireChatRequest struct {
 	ResponseFormat *wireResponseFormat `json:"response_format"`
 }
 
+// WHY: the test-side mirror of the response_format schema — recursive because the answer schema
+// nests (guidance and translation are objects, translation.parts is an array of objects). The
+// test decodes the request's schema as JSON and asserts against the nested structure, pinning the
+// wire contract without importing the adapter's own schema types.
+type wireSchema struct {
+	Type       string                 `json:"type"`
+	Enum       []string               `json:"enum"`
+	Properties map[string]*wireSchema `json:"properties"`
+	Required   []string               `json:"required"`
+	Additional *bool                  `json:"additionalProperties"`
+	Items      *wireSchema            `json:"items"`
+}
+
 type wireResponseFormat struct {
 	Type       string `json:"type"`
 	JSONSchema struct {
-		Name   string `json:"name"`
-		Strict bool   `json:"strict"`
-		Schema struct {
-			Type       string `json:"type"`
-			Properties map[string]struct {
-				Type string   `json:"type"`
-				Enum []string `json:"enum"`
-			} `json:"properties"`
-			Required             []string `json:"required"`
-			AdditionalProperties bool     `json:"additionalProperties"`
-		} `json:"schema"`
+		Name   string      `json:"name"`
+		Strict bool        `json:"strict"`
+		Schema *wireSchema `json:"schema"`
 	} `json:"json_schema"`
 }
 
@@ -131,10 +146,12 @@ func TestCompleteSendsAnOpenAICompatibleRequest(t *testing.T) {
 }
 
 // WHY: structured output via the OpenAI response_format (the user's idea, live run 5): the
-// server enforces the verdict schema with grammar-constrained decoding — omlx compiles an
-// xgrammar grammar for it — so the model cannot drift into prose and "no structured verdict
-// JSON" is eliminated at the source, not guessed after. The schema is the answer the machine
-// consumes (verdict enum, target, reply), strict, all required, and sent on every request.
+// server enforces the answer schema with grammar-constrained decoding — omlx compiles an xgrammar
+// grammar for it — so the model cannot drift into prose and "no structured verdict JSON" is
+// eliminated at the source, not guessed after. The schema is the nested answer the machine
+// consumes (verdict enum, the guidance layer, the practice layer), strict, every key required,
+// and sent on every request. The bilingual text fields are keyed by the configured ISO codes, so
+// the schema is language data, never a hardcoded pair.
 func TestCompleteRequestsStructuredVerdictOutput(t *testing.T) {
 	var got wireChatRequest
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +170,7 @@ func TestCompleteRequestsStructuredVerdictOutput(t *testing.T) {
 
 	rf := got.ResponseFormat
 	if rf == nil {
-		t.Fatal("response_format was not sent: the server must enforce the verdict schema")
+		t.Fatal("response_format was not sent: the server must enforce the answer schema")
 	}
 	if rf.Type != "json_schema" {
 		t.Errorf("response_format type = %q, want json_schema", rf.Type)
@@ -163,27 +180,69 @@ func TestCompleteRequestsStructuredVerdictOutput(t *testing.T) {
 	}
 	sc := rf.JSONSchema.Schema
 	if sc.Type != "object" {
-		t.Errorf("schema type = %q, want object", sc.Type)
+		t.Fatalf("schema type = %q, want object", sc.Type)
 	}
 	if enum := sc.Properties["verdict"].Enum; len(enum) != 2 || enum[0] != "correct" || enum[1] != "wrong" {
 		t.Errorf("verdict enum = %v, want [correct wrong]", enum)
 	}
-	if sc.Properties["target"].Type != "string" || sc.Properties["reply"].Type != "string" {
-		t.Errorf("target/reply = %+v / %+v, want strings", sc.Properties["target"], sc.Properties["reply"])
-	}
-	if sc.AdditionalProperties {
-		t.Error("additionalProperties must be false: the strict schema allows no extra keys")
-	}
-	required := map[string]bool{}
-	for _, r := range sc.Required {
-		required[r] = true
-	}
-	for _, key := range []string{"verdict", "target", "reply"} {
-		if !required[key] {
+	for _, key := range []string{"verdict", "guidance", "translation"} {
+		if !schemaHas(sc.Required, key) {
 			t.Errorf("required = %v, want it to contain %q", sc.Required, key)
 		}
 	}
+	if !schemaIsFalse(sc.Additional) {
+		t.Error("top-level additionalProperties must be false: the strict schema allows no extra keys")
+	}
+	// WHY: guidance is the instruction layer — feedback and scenario, each a bilingual object.
+	guidance := sc.Properties["guidance"]
+	if guidance == nil || guidance.Type != "object" {
+		t.Fatalf("guidance = %+v, want an object", guidance)
+	}
+	requireBilingual(t, guidance.Properties["feedback"], "guidance.feedback")
+	requireBilingual(t, guidance.Properties["scenario"], "guidance.scenario")
+	// WHY: translation is the practice layer — full is bilingual, parts is an array of bilingual.
+	translation := sc.Properties["translation"]
+	if translation == nil || translation.Type != "object" {
+		t.Fatalf("translation = %+v, want an object", translation)
+	}
+	requireBilingual(t, translation.Properties["full"], "translation.full")
+	parts := translation.Properties["parts"]
+	if parts == nil || parts.Type != "array" || parts.Items == nil {
+		t.Fatalf("translation.parts = %+v, want an array with items", parts)
+	}
+	requireBilingual(t, parts.Items, "translation.parts[]")
 }
+
+// WHY: a bilingual text field is a strict object with exactly the two configured language keys,
+// both required strings and no extra keys — the shape every text field of the answer shares.
+func requireBilingual(t *testing.T, node *wireSchema, name string) {
+	t.Helper()
+	if node == nil || node.Type != "object" {
+		t.Fatalf("%s = %+v, want an object", name, node)
+	}
+	for _, lang := range []string{"en", "de"} {
+		if node.Properties[lang] == nil || node.Properties[lang].Type != "string" {
+			t.Errorf("%s.%s = %+v, want a string", name, lang, node.Properties[lang])
+		}
+		if !schemaHas(node.Required, lang) {
+			t.Errorf("%s required = %v, want it to contain %q", name, node.Required, lang)
+		}
+	}
+	if !schemaIsFalse(node.Additional) {
+		t.Errorf("%s additionalProperties must be false: the strict schema allows no extra keys", name)
+	}
+}
+
+func schemaHas(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+func schemaIsFalse(b *bool) bool { return b != nil && !*b }
 
 // WHY: the correction loop's near-miss path sends a judge request (LLMRequest.Target set). The
 // adapter must switch to the lenient repeat-judgment prompt — the strict scenario prompt would
@@ -197,7 +256,7 @@ func TestCompleteJudgeRequestUsesTheRepeatJudgmentPrompt(t *testing.T) {
 			t.Errorf("decode request body: %v", err)
 		}
 		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","reply":"Sehr gut! Genau richtig."}`, ""))
+		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","guidance":{"feedback":{"en":"Very good! Exactly right.","de":"Sehr gut! Genau richtig."},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"","de":""},"parts":[]}}`, ""))
 	}))
 	defer srv.Close()
 
@@ -209,7 +268,7 @@ func TestCompleteJudgeRequestUsesTheRepeatJudgmentPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Complete = %v, want the parsed judge answer", err)
 	}
-	if gotAnswer.Verdict != "correct" || gotAnswer.Reply != "Sehr gut! Genau richtig." {
+	if gotAnswer.Verdict != "correct" || gotAnswer.Guidance.Feedback.MotherTongue != "Very good! Exactly right." {
 		t.Errorf("answer = %+v, want the judge's correct verdict and reaction", gotAnswer)
 	}
 
@@ -245,7 +304,7 @@ func TestCompleteJudgePromptTreatsMotherTongueAsInteractions(t *testing.T) {
 			t.Errorf("decode request body: %v", err)
 		}
 		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","reply":"Natürlich — wir üben jetzt am Flughafen."}`, ""))
+		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","guidance":{"feedback":{"en":"Of course — we practise at the airport now.","de":"Natürlich — wir üben jetzt am Flughafen."},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"","de":""},"parts":[]}}`, ""))
 	}))
 	defer srv.Close()
 
@@ -260,7 +319,7 @@ func TestCompleteJudgePromptTreatsMotherTongueAsInteractions(t *testing.T) {
 		t.Fatalf("messages = %+v, want a system message first", got.Messages)
 	}
 	sys := got.Messages[0].Content
-	for _, want := range []string{"mother tongue is English", "interaction, not an error", "answer it in the reply"} {
+	for _, want := range []string{"mother tongue is English", "interaction, not an error", "answer it in the feedback"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("judge system message = %q, want it to contain %q", sys, want)
 		}
@@ -279,7 +338,7 @@ func TestCompleteScenarioPromptTreatsMotherTongueUtterancesAsInteractions(t *tes
 			t.Errorf("decode request body: %v", err)
 		}
 		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","target":"","reply":"Sehr gut!"}`, ""))
+		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","guidance":{"feedback":{"en":"Very good!","de":"Sehr gut!"},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"","de":""},"parts":[]}}`, ""))
 	}))
 	defer srv.Close()
 
@@ -291,7 +350,7 @@ func TestCompleteScenarioPromptTreatsMotherTongueUtterancesAsInteractions(t *tes
 		t.Fatalf("messages = %+v, want a system message first", got.Messages)
 	}
 	sys := got.Messages[0].Content
-	for _, want := range []string{"interactions", "answer them in the reply", "practice sentences strictly"} {
+	for _, want := range []string{"interactions", "answer them in the guidance", "practice sentences strictly"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("system message = %q, want it to contain %q", sys, want)
 		}
@@ -306,7 +365,7 @@ func TestCompleteParsesTheStructuredAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
-	if got != wantAnswer {
+	if !reflect.DeepEqual(got, wantAnswer) {
 		t.Errorf("Complete = %+v, want %+v", got, wantAnswer)
 	}
 }
@@ -338,7 +397,7 @@ func TestCompleteToleratesWhatRealModelsSend(t *testing.T) {
 				if err == nil {
 					t.Fatalf("Complete = %+v, nil: this content carries no structured answer; the failure must be visible, never a guessed verdict", got)
 				}
-				if got != (session.LLMAnswer{}) {
+				if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 					t.Errorf("answer = %+v, want the zero answer: on error the session falls back, a partial answer would confuse it", got)
 				}
 				return
@@ -346,7 +405,7 @@ func TestCompleteToleratesWhatRealModelsSend(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Complete = %v, want the parsed answer", err)
 			}
-			if got != wantAnswer {
+			if !reflect.DeepEqual(got, wantAnswer) {
 				t.Errorf("Complete = %+v, want %+v", got, wantAnswer)
 			}
 		})
@@ -356,7 +415,9 @@ func TestCompleteToleratesWhatRealModelsSend(t *testing.T) {
 // WHY: the adapter does not judge — the machine owns the rules and treats an unknown verdict
 // as malformed, so an unexpected verdict string passes through untouched.
 func TestCompletePassesAnUnknownVerdictThroughUnjudged(t *testing.T) {
-	content := `{"verdict":"maybe","target":"Ich möchte ein Brot kaufen.","reply":"Fast richtig."}`
+	// WHY: the same nested answer as the parse pin, with the verdict swapped to an unknown value —
+	// the adapter must hand it through untouched, judging the verdict being the machine's job.
+	content := strings.Replace(answer, `"verdict":"wrong"`, `"verdict":"maybe"`, 1)
 	srv := serve(t, http.StatusOK, chatResponseBody(t, content, ""))
 	client := openai.New(testConfig(srv.URL))
 
@@ -366,7 +427,7 @@ func TestCompletePassesAnUnknownVerdictThroughUnjudged(t *testing.T) {
 	}
 	want := wantAnswer
 	want.Verdict = "maybe"
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Complete = %+v, want %+v", got, want)
 	}
 }
@@ -391,7 +452,7 @@ func TestCompleteFailsWithTheHTTPStatus(t *testing.T) {
 			if !strings.Contains(err.Error(), fmt.Sprintf("%d", tc.status)) {
 				t.Errorf("error = %q, want it to carry the status %d", err, tc.status)
 			}
-			if got != (session.LLMAnswer{}) {
+			if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 				t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 			}
 		})
@@ -465,7 +526,7 @@ func TestConfigIsPlainData(t *testing.T) {
 }
 
 func testConfig(baseURL string) openai.Config {
-	return openai.Config{BaseURL: baseURL, Model: "test-model", APIKey: "test-key", MotherTongue: "English", TargetLanguage: "German"}
+	return openai.Config{BaseURL: baseURL, Model: "test-model", APIKey: "test-key", MotherTongue: "English", TargetLanguage: "German", MotherTongueCode: "en", TargetLanguageCode: "de"}
 }
 
 // WHY: the language pair is locked in as configuration (Key Decisions, 2026-12-18): the

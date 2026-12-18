@@ -149,6 +149,11 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 				ReasoningEffort: cfg.ReasoningEffort,
 				MotherTongue:    motherTongue,
 				TargetLanguage:  targetLanguage,
+				// WHY: the wire's bilingual text fields are keyed by these ISO codes — the
+				// schema and the decoder must agree on them, and the composition root owns
+				// the display-name→code translation (languageCodes above).
+				MotherTongueCode:   motherCode,
+				TargetLanguageCode: targetCode,
 			}),
 			timeout: cfg.Timeout,
 		},

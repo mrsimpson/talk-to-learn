@@ -10,7 +10,7 @@
     "llm": [
       {
         "advance_ms": 500,
-        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "reply": "Fast richtig."}
+        "answer": {"verdict": "wrong", "target": "Ich gehe nach Hause.", "feedback": "Fast richtig."}
       }
     ]
   },

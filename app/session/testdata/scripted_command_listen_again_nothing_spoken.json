@@ -11,7 +11,7 @@
     "llm": [
       {
         "advance_ms": 800,
-        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut."}
+        "answer": {"verdict": "correct", "target": "", "feedback": "Sehr gut."}
       }
     ]
   },

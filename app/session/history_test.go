@@ -91,8 +91,8 @@ func TestConductorFeedsHistoryToTheLLM(t *testing.T) {
 			{Kind: session.InputTurnEnd, Text: "Mir geht es gut, danke."},
 		},
 		[]fakeLLMStep{
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: "Hallo! Wie geht es dir?"}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: "Schön zu hören."}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Hallo! Wie geht es dir?"}}}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Schön zu hören."}}}},
 		})
 	runToCompletion(t, s)
 
@@ -134,9 +134,9 @@ func TestHistoryRecordsCorrectionLoopSpeech(t *testing.T) {
 			{Kind: session.InputTurnEnd, Text: "Ich möchte einen Kaffee bestellen."},
 		},
 		[]fakeLLMStep{
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "wrong", Target: "Ich möchte ein Brot kaufen.", Reply: "Fast richtig."}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: "Sehr gut! Genau so."}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: ""}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "wrong", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Fast richtig."}}, Translation: session.Translation{Full: session.BilingualText{Target: "Ich möchte ein Brot kaufen."}}}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Sehr gut! Genau so."}}}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: ""}}}},
 		})
 	runToCompletion(t, s)
 
@@ -185,10 +185,10 @@ func TestBargeInIsProcessedAndLogged(t *testing.T) {
 			{
 				advanceMS: 100,
 				arrivals:  []session.Input{{Kind: session.InputTurnEnd, Text: "Moment, ich meine ein Brötchen"}},
-				answer:    session.LLMAnswer{Verdict: "correct", Reply: "Gern, ein Brot."},
+				answer:    session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Gern, ein Brot."}}},
 			},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: "Kein Problem."}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Reply: ""}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Kein Problem."}}}},
+			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: ""}}}},
 		})
 	runToCompletion(t, s)
 

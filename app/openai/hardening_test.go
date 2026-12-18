@@ -12,6 +12,7 @@ package openai_test
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func TestCompleteBoundsTheExtractionWork(t *testing.T) {
 		if err == nil {
 			t.Fatalf("Complete = %+v, nil: %d unterminated braces carry no answer; the failure must be visible, never a guessed verdict", got, braces)
 		}
-		if got != (session.LLMAnswer{}) {
+		if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 			t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 		}
 		const deadline = 2 * time.Second
@@ -73,7 +74,7 @@ func TestCompleteBoundsTheExtractionWork(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Complete = %v, want the answer behind the prose prefix: bounding the extraction window must not lose a realistic payload", err)
 		}
-		if got != wantAnswer {
+		if !reflect.DeepEqual(got, wantAnswer) {
 			t.Errorf("Complete = %+v, want %+v", got, wantAnswer)
 		}
 	})
@@ -101,7 +102,7 @@ func TestErrorExcerptRedactsTheAPIKey(t *testing.T) {
 	if !strings.Contains(err.Error(), "401") {
 		t.Errorf("error = %q, want it to carry the status 401", err)
 	}
-	if got != (session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }
@@ -154,7 +155,7 @@ func TestErrorExcerptIsRuneSafeAndControlFree(t *testing.T) {
 					break
 				}
 			}
-			if got != (session.LLMAnswer{}) {
+			if !reflect.DeepEqual(got, session.LLMAnswer{}) {
 				t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 			}
 		})

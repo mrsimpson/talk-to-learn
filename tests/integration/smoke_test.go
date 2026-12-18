@@ -34,8 +34,11 @@ const (
 	smokeWidth  = 80
 	smokeHeight = 24
 
-	// WHY: the structured verdict the fake LLM answers with — the exact shape the machine reads.
-	correctAnswer = `{"verdict":"correct","target":"","reply":"Sehr gut!"}`
+	// WHY: the structured answer the fake LLM returns — the nested shape the grammar enforces and
+	// the adapter resolves: the verdict, the mother-tongue guidance (feedback.en is the side the
+	// tutor speaks, hence the "< Sehr gut!" the exchange tests await), and an empty practice layer
+	// for a correct verdict. The language keys are the configured pair's codes (en/de).
+	correctAnswer = `{"verdict":"correct","guidance":{"feedback":{"en":"Sehr gut!","de":"Sehr gut!"},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"","de":""},"parts":[]}}`
 )
 
 // WHY: the compile pins — every stub and the listener must satisfy the port the wiring plugs
@@ -118,10 +121,16 @@ func (s *stack) startConductor(t *testing.T) {
 	s.llm = &fakeLLM{}
 	s.srv = httptest.NewServer(s.llm.handler())
 	sess := session.New(session.Deps{
-		User:     "learner-1",
-		Inputs:   s.pump,
-		Voice:    silentVoice{},
-		LLM:      openai.New(openai.Config{BaseURL: s.srv.URL, Model: "test-model", APIKey: "test-key"}),
+		User:   "learner-1",
+		Inputs: s.pump,
+		Voice:  silentVoice{},
+		LLM: openai.New(openai.Config{
+			BaseURL: s.srv.URL, Model: "test-model", APIKey: "test-key",
+			// WHY: the wire's bilingual fields are keyed by these ISO codes — the schema and the
+			// decoder must agree on them, exactly as the composition root supplies them.
+			MotherTongue: "English", TargetLanguage: "German",
+			MotherTongueCode: "en", TargetLanguageCode: "de",
+		}),
 		Store:    noOpStore{},
 		Clock:    realClock{},
 		Listener: s.listener,

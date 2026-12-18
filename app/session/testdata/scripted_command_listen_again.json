@@ -10,7 +10,7 @@
     "llm": [
       {
         "advance_ms": 800,
-        "answer": {"verdict": "correct", "target": "", "reply": "Sehr gut,  du möchtest ein Brot kaufen. "}
+        "answer": {"verdict": "correct", "target": "", "feedback": "Sehr gut,  du möchtest ein Brot kaufen. "}
       }
     ]
   },

@@ -6,20 +6,21 @@ import (
 )
 
 // WHY: never a speak effect with empty text, on any path — "empty" is literally the empty
-// string on every path, and a whitespace-only reply is spoken verbatim (the case defeats
-// trimming: the machine does not rewrite the LLM's text; cleanup is the speech adapter's job).
+// string on every path, and a whitespace-only guidance part is spoken verbatim (the case
+// defeats trimming: the machine does not rewrite the LLM's text; cleanup is the speech
+// adapter's job).
 
 func TestWrongVerdictNeverSpeaksEmptyText(t *testing.T) {
 	v := loadDefaultsVector(t, "testdata/wrong_verdict_empty_reply.json")
 
-	var withEmptyReply bool
+	var withEmptyGuidance bool
 	for _, c := range v.Cases {
-		if c.Input.Answer.Reply == "" {
-			withEmptyReply = true
+		if c.Input.Answer.Feedback == "" && c.Input.Answer.Scenario == "" {
+			withEmptyGuidance = true
 		}
 	}
-	if !withEmptyReply {
-		t.Fatal("vector has no wrong case with an empty reply")
+	if !withEmptyGuidance {
+		t.Fatal("vector has no wrong case with empty guidance")
 	}
 
 	for _, c := range v.Cases {
@@ -37,13 +38,10 @@ func TestWrongVerdictNeverSpeaksEmptyText(t *testing.T) {
 			if c.Expected.State != wantState {
 				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, wantState)
 			}
-			wantEffects := []Effect{{Kind: EffectSpeak, Text: c.Input.Answer.Target}}
-			if c.Input.Answer.Reply != "" {
-				wantEffects = []Effect{
-					{Kind: EffectSpeak, Text: c.Input.Answer.Reply},
-					{Kind: EffectSpeak, Text: c.Input.Answer.Target},
-				}
-			}
+			// WHY: the guidance (feedback, then scenario, each only when non-empty) is spoken
+			// before the target, so the learner always hears the explanation first and the
+			// sentence to repeat last.
+			wantEffects := append(guidanceEffects(c.Input.Answer), Effect{Kind: EffectSpeak, Text: c.Input.Answer.Target})
 			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
 				t.Fatalf("vector expected effects = %#v, want %#v", c.Expected.Effects, wantEffects)
 			}
@@ -71,7 +69,7 @@ func TestWrongVerdictNeverSpeaksEmptyText(t *testing.T) {
 				t.Errorf("step is not reproducible: %+v %+v vs %+v %+v", gotState, gotEffects, againState, againEffects)
 			}
 			if !reflect.DeepEqual(start, c.Start) {
-				t.Errorf("input state was modified: %+v", start)
+				t.Errorf("input state was modified: %+v", c.Start)
 			}
 		})
 	}

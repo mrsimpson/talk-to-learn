@@ -1,5 +1,5 @@
 {
-  "description": "Invariant of the correction loop (ADR 0006), extended to the verdict 'correct': the LLM can never end or change the loop with ANY verdict. In the mode 'correcting', a well-formed llm-answer with verdict 'correct' (non-empty reply and non-empty target) leaves the state byte-equal, including the ORIGINAL 'expected', and there are no effects. The only way out of the loop is the repeat check. It lives in its own file because llm_cannot_end_the_loop.json is pinned to the verdict 'wrong'. 'effects' is the empty list [], not absent.",
+  "description": "Invariant of the correction loop (ADR 0006), extended to the verdict 'correct': the LLM can never end or change the loop with ANY verdict. In the mode 'correcting', a well-formed llm-answer with verdict 'correct' (non-empty guidance and a non-empty target) leaves the state byte-equal, including the ORIGINAL 'expected', and there are no effects. The only way out of the loop is the repeat check. It lives in its own file because llm_cannot_end_the_loop.json is pinned to the verdict 'wrong'. 'effects' is the empty list [], not absent.",
   "cases": [
     {
       "name": "correct verdict while correcting keeps the original target and speaks nothing",
@@ -9,7 +9,8 @@
         "answer": {
           "verdict": "correct",
           "target": "Ich möchte eine Brezel kaufen",
-          "reply": "Das war richtig."
+          "feedback": "Das war richtig.",
+          "scenario": ""
         }
       },
       "expected": {

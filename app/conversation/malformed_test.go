@@ -9,10 +9,10 @@ import (
 
 // WHY: an answer is malformed when its verdict is unknown or empty, or when it is wrong without
 // a target that has repeatable words — unguarded, the correction loop would end on silence or on
-// "?!". The fallback ends the request cycle: listening, reply only, never correcting, never
+// "?!". The fallback ends the request cycle: listening, guidance only, never correcting, never
 // stuck in awaiting-llm (ADR 0006).
 
-func TestMalformedAnswerFallsBackToSpeakingTheReply(t *testing.T) {
+func TestMalformedAnswerFallsBackToSpeakingTheGuidance(t *testing.T) {
 	raw, err := os.ReadFile("testdata/malformed_answer_fallback.json")
 	if err != nil {
 		t.Fatalf("read test vector: %v", err)
@@ -46,10 +46,9 @@ func TestMalformedAnswerFallsBackToSpeakingTheReply(t *testing.T) {
 			if c.Expected.State != New() {
 				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, New())
 			}
-			wantEffects := []Effect{}
-			if c.Input.Answer.Reply != "" {
-				wantEffects = []Effect{{Kind: EffectSpeak, Text: c.Input.Answer.Reply}}
-			}
+			// WHY: the fallback speaks the mother-tongue guidance (feedback, then scenario,
+			// each only when non-empty) and nothing else — no target, no verdict.
+			wantEffects := guidanceEffects(c.Input.Answer)
 			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
 				t.Fatalf("vector expected effects = %#v, want %#v", c.Expected.Effects, wantEffects)
 			}
