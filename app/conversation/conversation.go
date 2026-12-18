@@ -165,22 +165,19 @@ func endRequestCycle(reply string) (State, []Effect) {
 	return New(), []Effect{{Kind: EffectSpeak, Text: reply}}
 }
 
-// WHY: case folding, whitespace collapsed, applied to both sides of the repeat check. Punctuation
-// and symbols are dropped EXCEPT the question mark: the question mark is audible (interrogative
-// intonation), so a question and the same words as a statement are different repetitions and must
-// not auto-match. Commas, periods, exclamation marks and the rest are the transcript's punctuation
-// convention — never a sound the learner produced — so they are dropped. One language-specific
-// tolerance lives here by user decision (live run 4, 2026-12-18): ä and e are equivalent — whisper
-// confuses the two, and the fold is the smallest tolerance that rescues a clean umlaut swap
-// (Kärnten/Kernten) without matching a degraded repeat. The full per-language rule set (other
-// umlaut pairs, NFC/NFD) still comes from M9's language packs as data, not from here.
+// WHY: case folding, whitespace collapsed, applied to both sides of the repeat check. Punctuation and
+// symbols are dropped — the question mark included: like commas and periods it is the transcript's
+// convention, never a sound the learner produced, and a text-based check cannot hear intonation, so
+// keeping it would only manufacture false near-misses on question targets (user decision, live run 5,
+// reversing the earlier keep-the-question-mark rule). A question and the same words as a statement match.
+// One language-specific tolerance lives here by user decision (live run 4, 2026-12-18): ä and e are
+// equivalent — whisper confuses the two, and the fold is the smallest tolerance that rescues a clean
+// umlaut swap (Kärnten/Kernten) without matching a degraded repeat. The full per-language rule set
+// (other umlaut pairs, NFC/NFD) still comes from M9's language packs as data, not from here.
 func normalize(text string) string {
 	kept := strings.Map(func(r rune) rune {
 		if r == 'ä' {
 			return 'e'
-		}
-		if r == '?' {
-			return r
 		}
 		if unicode.IsPunct(r) || unicode.IsSymbol(r) {
 			return -1
@@ -191,10 +188,10 @@ func normalize(text string) string {
 }
 
 // WHY: a wrong verdict is only usable when the target gives the learner a sentence to repeat — at
-// least one letter or digit. This is deliberately NOT "normalize != empty": normalize keeps the
-// question mark, so a punctuation-only target like "?!" would normalize to "?" and slip through,
-// while a lone "?" is still nothing to repeat. Checking for words is robust to whatever
-// normalization the repeat check uses.
+// least one letter or digit. This is deliberately NOT "normalize != empty": normalize's strip rules
+// evolve (the question mark was kept once, now dropped — user decision, live run 5) and it strips only
+// punctuation and symbols, so checking for words directly is robust to whatever normalization the
+// repeat check uses — a target with no letter or digit has nothing to repeat.
 func hasContent(text string) bool {
 	for _, r := range text {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
