@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/conversation"
+	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
@@ -40,6 +41,11 @@ type Session struct {
 	// with the same distinct rendering it first had.
 	lastSpokenPractice bool
 	history            []Message
+	// WHY: the difficulty constraints derived from the stored profile, loaded on the first
+	// scenario request — the capability model is only needed when a reply gets constrained, so a
+	// session that never asks the LLM never touches the store.
+	difficulty    Difficulty
+	profileLoaded bool
 }
 
 func New(deps Deps) *Session {
@@ -113,7 +119,12 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 		var err error
 		switch e.Kind {
 		case conversation.EffectRequestLLM:
-			err = s.requestLLM(ctx, LLMRequest{History: history, Transcript: e.Transcript})
+			// WHY: the scenario request carries the difficulty constraints — the judge request
+			// below carries none, because a repeat is judged against its target.
+			if err := s.loadDifficulty(ctx); err != nil {
+				return err
+			}
+			err = s.requestLLM(ctx, LLMRequest{History: history, Transcript: e.Transcript, Difficulty: s.difficulty})
 		case conversation.EffectJudge:
 			// WHY: a near-miss repeat is judged against the target the machine carries in
 			// 'judging' — one call, no history (the judge compares the repeat to the target, not to
@@ -141,6 +152,35 @@ func cloneMessages(msgs []Message) []Message {
 	clone := make([]Message, len(msgs))
 	copy(clone, msgs)
 	return clone
+}
+
+// WHY: the session owns the conversion — the LLM adapter reads session.Difficulty, never
+// learner.Constraints, so the learner package stays out of the adapter's imports. The
+// vocabulary is the derived copy, never the profile's own slice.
+func deriveDifficulty(p learner.Profile) Difficulty {
+	c := learner.Derive(p)
+	return Difficulty{
+		Level:            c.Level,
+		MaxSentenceWords: c.MaxSentenceWords,
+		Vocabulary:       c.KnownVocabulary,
+	}
+}
+
+// WHY: the profile loads once, on the first scenario request — not in Run, because a session
+// that only ever sends commands never asks the LLM and must not touch the store (the
+// commands-only TUI test runs the real conductor with a nil store on purpose). A store failure
+// ends the run visibly rather than tutoring with invented constraints.
+func (s *Session) loadDifficulty(ctx context.Context) error {
+	if s.profileLoaded {
+		return nil
+	}
+	profile, err := s.deps.Store.LoadProfile(ctx, s.deps.User)
+	if err != nil {
+		return fmt.Errorf("load profile: %w", err)
+	}
+	s.difficulty = deriveDifficulty(profile)
+	s.profileLoaded = true
+	return nil
 }
 
 // WHY: an LLM error is answered with a malformed (empty) answer so the machine's fallback ends

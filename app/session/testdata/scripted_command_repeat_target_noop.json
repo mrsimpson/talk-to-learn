@@ -12,10 +12,10 @@
     "events": [
       {"kind": "state", "mode": "listening"}
     ],
-    "port_calls": ["store.load-profile", "input.next", "input.next"],
+    "port_calls": ["input.next", "input.next"],
     "spoken": [],
     "llm_requests": [],
-    "store_calls": 1,
+    "store_calls": 0,
     "final_mode": "listening"
   }
 }

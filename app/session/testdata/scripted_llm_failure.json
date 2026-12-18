@@ -31,7 +31,7 @@
       {"kind": "tutor-text", "text": "Sehr gut."},
       {"kind": "timing", "stage": "speak", "duration_ms": 450}
     ],
-    "port_calls": ["store.load-profile", "input.next", "llm.complete", "input.next", "llm.complete", "voice.speak", "input.next"],
+    "port_calls": ["input.next", "store.load-profile", "llm.complete", "input.next", "llm.complete", "voice.speak", "input.next"],
     "spoken": ["Sehr gut."],
     "llm_requests": ["Ich bin gehen nach Hause", "Ich möchte ein Brot kaufen"],
     "store_calls": 1,
