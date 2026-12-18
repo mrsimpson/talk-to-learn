@@ -158,6 +158,37 @@ func TestCompleteJudgeRequestUsesTheRepeatJudgmentPrompt(t *testing.T) {
 	}
 }
 
+// WHY: the user's refinement (live run 3, 2026-12-18): mother-tongue utterances must still be
+// interpreted — the learner may question the learning process ("why einen?", "what does that
+// mean?") — so the scenario prompt treats them as interactions to answer, not target-language
+// errors to correct, and the strict verdict applies to the practice sentences. The unit pin
+// holds the rule in the prompt; the model's actual behaviour is a live-run watch item.
+func TestCompleteScenarioPromptTreatsMotherTongueUtterancesAsInteractions(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","target":"","reply":"Sehr gut!"}`, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: "why is it einen Kaffee?"}); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+	if len(got.Messages) == 0 || got.Messages[0].Role != "system" {
+		t.Fatalf("messages = %+v, want a system message first", got.Messages)
+	}
+	sys := got.Messages[0].Content
+	for _, want := range []string{"interactions", "answer them in the reply", "practice sentences strictly"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("system message = %q, want it to contain %q", sys, want)
+		}
+	}
+}
+
 func TestCompleteParsesTheStructuredAnswer(t *testing.T) {
 	srv := serve(t, http.StatusOK, chatResponseBody(t, answer, ""))
 	client := openai.New(testConfig(srv.URL))
