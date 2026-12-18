@@ -325,7 +325,82 @@ func TestConfigIsPlainData(t *testing.T) {
 }
 
 func testConfig(baseURL string) openai.Config {
-	return openai.Config{BaseURL: baseURL, Model: "test-model", APIKey: "test-key"}
+	return openai.Config{BaseURL: baseURL, Model: "test-model", APIKey: "test-key", MotherTongue: "English", TargetLanguage: "German"}
+}
+
+// WHY: the language pair is locked in as configuration (Key Decisions, 2026-12-18): the
+// scenario prompt must state the pair — the model needs to know the learner's mother tongue
+// (F1: an English scenario statement is the learner directing the conversation, and the live
+// run showed the tutor must then still give the German sentence to practise) and the target
+// language it teaches. Both fields flow from configuration — no hardcoded pair.
+func TestCompleteAnchorsTheLanguagePair(t *testing.T) {
+	for _, tc := range []struct{ name, mother, target string }{
+		{"the MVP pair", "English", "German"},
+		{"another target", "English", "French"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got wireChatRequest
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+					t.Errorf("decode request body: %v", err)
+				}
+				w.WriteHeader(http.StatusOK)
+				io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","target":"","reply":"Sehr gut!"}`, ""))
+			}))
+			defer srv.Close()
+
+			cfg := testConfig(srv.URL)
+			cfg.MotherTongue = tc.mother
+			cfg.TargetLanguage = tc.target
+			client := openai.New(cfg)
+			if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: "Hi there."}); err != nil {
+				t.Fatalf("Complete = %v, want the parsed answer", err)
+			}
+
+			if len(got.Messages) == 0 || got.Messages[0].Role != "system" {
+				t.Fatalf("messages = %+v, want a system message first", got.Messages)
+			}
+			sys := got.Messages[0].Content
+			for _, want := range []string{
+				"strict " + tc.target + " tutor",
+				"mother tongue is " + tc.mother,
+			} {
+				if !strings.Contains(sys, want) {
+					t.Errorf("system message = %q, want it to contain %q", sys, want)
+				}
+			}
+		})
+	}
+}
+
+// WHY: the judge prompt teaches the same target language as the scenario prompt — a locked pair
+// must not leave the correction loop with a hardcoded one.
+func TestCompleteJudgePromptAnchorsTheTarget(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","reply":"Sehr gut!"}`, ""))
+	}))
+	defer srv.Close()
+
+	cfg := testConfig(srv.URL)
+	cfg.TargetLanguage = "French"
+	client := openai.New(cfg)
+	if _, err := client.Complete(context.Background(), session.LLMRequest{
+		Transcript: "Je vais à la maison",
+		Target:     "Je vais à la maison.",
+	}); err != nil {
+		t.Fatalf("Complete = %v, want the parsed judge answer", err)
+	}
+	if len(got.Messages) == 0 || got.Messages[0].Role != "system" {
+		t.Fatalf("messages = %+v, want a system message first", got.Messages)
+	}
+	if !strings.Contains(got.Messages[0].Content, "French tutor in a correction loop") {
+		t.Errorf("judge system message = %q, want the target language anchored", got.Messages[0].Content)
+	}
 }
 
 func serve(t *testing.T, status int, body string) *httptest.Server {
