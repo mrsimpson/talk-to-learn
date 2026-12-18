@@ -132,6 +132,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 		Messages:        messages,
 		Temperature:     0,
 		ReasoningEffort: c.cfg.ReasoningEffort,
+		ResponseFormat:  verdictFormat,
 	})
 	if err != nil {
 		return session.LLMAnswer{}, fmt.Errorf("openai: encode request: %w", err)

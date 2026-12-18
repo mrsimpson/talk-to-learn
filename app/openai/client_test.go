@@ -171,8 +171,8 @@ func TestCompleteRequestsStructuredVerdictOutput(t *testing.T) {
 	if sc.Properties["target"].Type != "string" || sc.Properties["reply"].Type != "string" {
 		t.Errorf("target/reply = %+v / %+v, want strings", sc.Properties["target"], sc.Properties["reply"])
 	}
-	if !sc.AdditionalProperties {
-		t.Error("additionalProperties is not false: the strict schema must allow no extra keys")
+	if sc.AdditionalProperties {
+		t.Error("additionalProperties must be false: the strict schema allows no extra keys")
 	}
 	required := map[string]bool{}
 	for _, r := range sc.Required {
