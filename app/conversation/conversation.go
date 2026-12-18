@@ -165,15 +165,20 @@ func endRequestCycle(reply string) (State, []Effect) {
 	return New(), []Effect{{Kind: EffectSpeak, Text: reply}}
 }
 
-// WHY: language-neutral on purpose — case folding, whitespace collapsed, applied to both sides
-// of the repeat check. Punctuation and symbols are dropped EXCEPT the question mark: the question
-// mark is audible (interrogative intonation), so a question and the same words as a statement are
-// different repetitions and must not auto-match. Commas, periods, exclamation marks and the rest
-// are the transcript's punctuation convention — never a sound the learner produced — so they are
-// dropped. Language-specific rules (umlaut transliteration, Unicode normalization forms) come from
-// language packs as data, never from the machine.
+// WHY: case folding, whitespace collapsed, applied to both sides of the repeat check. Punctuation
+// and symbols are dropped EXCEPT the question mark: the question mark is audible (interrogative
+// intonation), so a question and the same words as a statement are different repetitions and must
+// not auto-match. Commas, periods, exclamation marks and the rest are the transcript's punctuation
+// convention — never a sound the learner produced — so they are dropped. One language-specific
+// tolerance lives here by user decision (live run 4, 2026-12-18): ä and e are equivalent — whisper
+// confuses the two, and the fold is the smallest tolerance that rescues a clean umlaut swap
+// (Kärnten/Kernten) without matching a degraded repeat. The full per-language rule set (other
+// umlaut pairs, NFC/NFD) still comes from M9's language packs as data, not from here.
 func normalize(text string) string {
 	kept := strings.Map(func(r rune) rune {
+		if r == 'ä' {
+			return 'e'
+		}
 		if r == '?' {
 			return r
 		}

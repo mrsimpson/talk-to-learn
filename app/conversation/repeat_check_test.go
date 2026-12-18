@@ -9,9 +9,10 @@ import (
 
 // WHY: the repeat check has two paths — an exact normalized match still exits by rule inside the
 // machine (the fast path), while a near miss now goes to the LLM judge through the 'judging' mode,
-// so the machine's old "the LLM never judges the repetition" invariant is retired. Only
-// language-neutral normalization is pinned here; language-specific rules (umlaut transliteration,
-// Unicode NFC/NFD) come later from language packs as data.
+// so the machine's old "the LLM never judges the repetition" invariant is retired. The ä/e fold (a
+// user decision, live run 4) is the one language-specific tolerance pinned here; the full
+// language-specific rule set (other umlaut pairs, Unicode NFC/NFD) still comes later from language
+// packs as data.
 
 func loadCorrectingCases(t *testing.T, file string) defaultsVector {
 	t.Helper()
