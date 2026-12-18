@@ -190,6 +190,9 @@ type fakeLLM struct {
 	source   *fakeSource
 	script   []fakeLLMStep
 	requests []string
+	// WHY: the difficulty each request carried, recorded for the conductor-wiring tests — the
+	// vectors pin the request transcripts, not the difficulty.
+	difficulties []session.Difficulty
 }
 
 func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
@@ -202,6 +205,7 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 	} else {
 		l.requests = append(l.requests, req.Transcript)
 	}
+	l.difficulties = append(l.difficulties, req.Difficulty)
 	if len(l.script) == 0 {
 		l.t.Errorf("unscripted LLM request for %q", req.Transcript)
 		return session.LLMAnswer{}, errors.New("unscripted request")
@@ -216,7 +220,8 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 	return step.answer, nil
 }
 
-// WHY: in M2 the conductor must not call the store at all — evidence effects are deferred debt.
+// WHY: the conductor loads the profile once per Run (M4 conductor wiring); saving evidence stays
+// deferred debt until the adaptation loop's evidence effect lands.
 type fakeStore struct{ log *callLog }
 
 func (s *fakeStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
@@ -383,7 +388,7 @@ func assertOutcome(t *testing.T, v scriptedVector, got outcome) {
 		}
 	}
 	if storeCalls != v.Expected.StoreCalls {
-		t.Errorf("store calls = %d, want %d: evidence effects are deferred", storeCalls, v.Expected.StoreCalls)
+		t.Errorf("store calls = %d, want %d: the conductor loads the profile once per Run", storeCalls, v.Expected.StoreCalls)
 	}
 	for _, e := range got.events {
 		if e.Kind == "timing" && (e.Stage == "" || e.DurationMS < 0) {

@@ -26,6 +26,21 @@ type LLMRequest struct {
 	// prompt. Reusing Complete (not a second port method) keeps the timeout wrapper and the single
 	// scripted request queue working for both.
 	Target string
+	// WHY: the difficulty constraints stamped by the conductor on every scenario request — the
+	// session-owned representation of the learner's capability model, so the adapter can constrain
+	// the reply without importing the learner package. Zero on the judge request: a repeat is
+	// judged against the target it was given, never against the learner's difficulty.
+	Difficulty Difficulty
+}
+
+// WHY: the learner's difficulty constraints in the form the LLM adapter reads — derived from the
+// stored profile by the session, which owns the conversion because the adapter may not import the
+// learner package (bb-llm-http requires if-llm only). The Vocabulary slice is shared between the
+// session and its requests, never mutated after derivation.
+type Difficulty struct {
+	Level            string
+	MaxSentenceWords int
+	Vocabulary       []string
 }
 
 // WHY: one text field in both languages of the locked pair, resolved by the adapter from the

@@ -31,10 +31,10 @@
       {"kind": "tutor-text", "text": "Ich gehe nach Hause.", "practice": true},
       {"kind": "timing", "stage": "speak", "duration_ms": 300}
     ],
-    "port_calls": ["input.next", "llm.complete", "voice.speak", "voice.speak", "input.next", "voice.speak", "input.next"],
+    "port_calls": ["store.load-profile", "input.next", "llm.complete", "voice.speak", "voice.speak", "input.next", "voice.speak", "input.next"],
     "spoken": ["Fast.", "Ich gehe nach Hause.", "Ich gehe nach Hause."],
     "llm_requests": ["Ich bin gehen nach Hause"],
-    "store_calls": 0,
+    "store_calls": 1,
     "final_mode": "correcting",
     "final_expected": "Ich gehe nach Hause."
   }
