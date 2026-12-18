@@ -158,6 +158,42 @@ func TestCompleteJudgeRequestUsesTheRepeatJudgmentPrompt(t *testing.T) {
 	}
 }
 
+// WHY: the user's refinement (live run 4, 2026-12-18): a mother-tongue utterance during
+// correcting — a question about the language or the practice, a request for another situation, a
+// complaint — is an interaction, not a failed repeat. The judge must answer it (verdict correct +
+// an answering reply) instead of forcing another target repeat; the machine's existing
+// judging+correct path already speaks the reply and returns to listening. Live run 4 showed the
+// opposite: two English utterances were each treated as failed repeats, the target re-spoken
+// twice, and the learner stuck.
+func TestCompleteJudgePromptTreatsMotherTongueAsInteractions(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, `{"verdict":"correct","reply":"Natürlich — wir üben jetzt am Flughafen."}`, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	if _, err := client.Complete(context.Background(), session.LLMRequest{
+		Transcript: "can't you just give me another travel destination?",
+		Target:     "Ich möchte nach Kärnten fahren.",
+	}); err != nil {
+		t.Fatalf("Complete = %v, want the parsed judge answer", err)
+	}
+	if len(got.Messages) == 0 || got.Messages[0].Role != "system" {
+		t.Fatalf("messages = %+v, want a system message first", got.Messages)
+	}
+	sys := got.Messages[0].Content
+	for _, want := range []string{"mother tongue is English", "interaction, not an error", "answer it in the reply"} {
+		if !strings.Contains(sys, want) {
+			t.Errorf("judge system message = %q, want it to contain %q", sys, want)
+		}
+	}
+}
+
 // WHY: the user's refinement (live run 3, 2026-12-18): mother-tongue utterances must still be
 // interpreted — the learner may question the learning process ("why einen?", "what does that
 // mean?") — so the scenario prompt treats them as interactions to answer, not target-language
