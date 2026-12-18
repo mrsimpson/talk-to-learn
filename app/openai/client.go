@@ -56,10 +56,11 @@ func New(cfg Config) *Client {
 // interaction rule (user refinement, same live run) keeps mother-tongue questions about the
 // learning process answered instead of "corrected" into a German target — the strict verdict is
 // scoped to the target-language practice sentences.
-func scenarioPrompt(cfg Config) string {
+func scenarioPrompt(cfg Config, d session.Difficulty) string {
 	mt, tl := cfg.MotherTongueCode, cfg.TargetLanguageCode
 	return "You are a strict " + cfg.TargetLanguage + " tutor conducting a spoken practice scenario. " +
 		"The learner's mother tongue is " + cfg.MotherTongue + " and the language they are learning is " + cfg.TargetLanguage + ". " +
+		difficultyGuidance(d) +
 		"Utterances in " + cfg.MotherTongue + " are interactions, not practice: the learner may name the practice situation, ask about the language, or question the practice itself — answer them in the guidance (verdict \"correct\"), then keep the practice in " + cfg.TargetLanguage + " going with the next sentence. " +
 		"On the learner's first message, adopt the situation they name or establish a simple everyday " +
 		"situation and state it in the scenario; keep the scenario consistent across turns — every turn " +
@@ -77,6 +78,25 @@ func scenarioPrompt(cfg Config) string {
 		"fences, no second object, no examples. " +
 		`Inside the JSON strings, escape every ASCII double quote as \" and never use typographic ` +
 		"quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the guidance short."
+}
+
+// WHY: the capability model's constraints shape the reply before it is generated: the level and
+// the sentence-length cap anchor the difficulty target the adaptation loop will check the reply
+// against, and the known vocabulary steers the model toward words the learner can already use.
+// The difficulty rides the request (session.Difficulty), so the adapter never imports the learner
+// package; a request that carries no difficulty adds nothing to the prompt.
+func difficultyGuidance(d session.Difficulty) string {
+	var parts []string
+	if d.Level != "" {
+		parts = append(parts, "The learner is at CEFR level "+d.Level+".")
+	}
+	if d.MaxSentenceWords > 0 {
+		parts = append(parts, fmt.Sprintf("Keep every sentence you give the learner at most %d words long.", d.MaxSentenceWords))
+	}
+	if len(d.Vocabulary) > 0 {
+		parts = append(parts, "Prefer these words the learner already knows where they fit: "+strings.Join(d.Vocabulary, ", ")+".")
+	}
+	return strings.Join(parts, " ")
 }
 
 // WHY: the correction loop's near-miss judge. Where the scenario prompt judges a learner's first
@@ -126,7 +146,7 @@ func (c *Client) buildMessages(req session.LLMRequest) []chatMessage {
 			{Role: "user", Content: "Target sentence: " + req.Target + "\nThe learner's repeat: " + req.Transcript},
 		}
 	}
-	messages := []chatMessage{{Role: "system", Content: scenarioPrompt(c.cfg)}}
+	messages := []chatMessage{{Role: "system", Content: scenarioPrompt(c.cfg, req.Difficulty)}}
 	for _, m := range req.History {
 		messages = append(messages, chatMessage{Role: m.Role, Content: m.Content})
 	}
