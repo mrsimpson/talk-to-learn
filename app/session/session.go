@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mrsimpson/talk-to-learn/app/conversation"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
@@ -41,9 +42,12 @@ type Session struct {
 	// with the same distinct rendering it first had.
 	lastSpokenPractice bool
 	history            []Message
-	// WHY: the capability model's constraints derived from the stored profile, loaded on the first
-	// scenario request — the adaptation loop checks every reply against them and the LLM request
-	// carries their projection, so a session that never asks the LLM never touches the store.
+	// WHY: the capability model's state — the stored profile the evidence effect applies to, and
+	// the constraints derived from it. Loaded on the first scenario request: the adaptation loop
+	// checks every reply against the constraints, the LLM request carries their projection, and a
+	// demonstrated repeat grows the profile in-session — so a session that never asks the LLM never
+	// touches the store.
+	profile       learner.Profile
 	constraints   learner.Constraints
 	profileLoaded bool
 }
@@ -135,6 +139,11 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 		case conversation.EffectSpeak:
 			err = s.speak(ctx, e.Text, e.Practice)
 			spoken = append(spoken, e.Text)
+		case conversation.EffectRecordEvidence:
+			// WHY: the learner demonstrated the target — the conductor records its words as known
+			// vocabulary, in-session and through the store. The machine carried the sentence as
+			// plain text; interpreting it is the conductor's job.
+			err = s.recordEvidence(ctx, e.Text)
 		}
 		if err != nil {
 			return err
@@ -177,9 +186,41 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load profile: %w", err)
 	}
+	s.profile = profile
 	s.constraints = learner.Derive(profile)
 	s.profileLoaded = true
 	return nil
+}
+
+// WHY: the adaptation loop's evidence effect — the learner demonstrated the sentence, so its
+// words become known vocabulary. They are applied in-session (later requests in this run prefer
+// them) and saved through the store (persisted for future runs once M6's adapter lands; the
+// no-op store keeps it per-run for now). A sentence with no word content records nothing.
+func (s *Session) recordEvidence(ctx context.Context, sentence string) error {
+	evidence := evidenceFromSentence(sentence)
+	if len(evidence) == 0 {
+		return nil
+	}
+	s.profile = learner.Apply(s.profile, evidence)
+	s.constraints = learner.Derive(s.profile)
+	return s.deps.Store.SaveEvidence(ctx, s.deps.User, evidence)
+}
+
+// WHY: the demonstrated sentence becomes one Evidence per word, each marked correct — the learner
+// just produced them. Surrounding punctuation is trimmed (a sentence-final period is the model's
+// and whisper's convention, never part of the word), and a punctuation-only token yields nothing.
+// Language-neutral for now; M9's packs carry the full per-language rule set.
+func evidenceFromSentence(sentence string) []learner.Evidence {
+	var evidence []learner.Evidence
+	for _, token := range strings.Fields(sentence) {
+		word := strings.TrimFunc(token, func(r rune) bool {
+			return unicode.IsPunct(r) || unicode.IsSymbol(r)
+		})
+		if word != "" {
+			evidence = append(evidence, learner.Evidence{Word: word, Correct: true})
+		}
+	}
+	return evidence
 }
 
 // WHY: an LLM error is answered with a malformed (empty) answer so the machine's fallback ends
