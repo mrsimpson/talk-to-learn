@@ -42,10 +42,12 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 	clock := newFakeClock()
 	src := &fakeSource{log: log, clock: clock}
 	// WHY: a wrong verdict puts the machine into correcting; the learner then repeats the target
-	// and it matches by the fast path — the demonstration the conductor must record.
+	// and it matches by the fast path — the demonstration the conductor must record. A third turn
+	// follows so the next scenario request shows the in-session vocabulary the demonstration grew.
 	src.script = []inputStep{
 		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
 		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich gehe nach Hause."}},
+		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich möchte einen Kaffee"}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
@@ -57,6 +59,10 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 		{answer: session.LLMAnswer{
 			Verdict:  "correct",
 			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Sehr gut."}},
+		}},
+		{answer: session.LLMAnswer{
+			Verdict:  "correct",
+			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Gut."}},
 		}},
 	}
 	store := &recordingStore{log: log, profile: learner.NewProfile()}
@@ -94,5 +100,15 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 	}
 	if !reflect.DeepEqual(gotWords, wantWords) {
 		t.Errorf("saved words = %v, want %v", gotWords, wantWords)
+	}
+	// WHY: the demonstration grew the in-session profile, so the next scenario request carries the
+	// demonstrated words — the adaptation made visible in the conductor's own constraint projection.
+	// Sorted byte-wise: capitals before lowercase.
+	if len(fl.difficulties) != 3 {
+		t.Fatalf("recorded %d LLM requests, want 3: two scenario turns and the repeat's reaction", len(fl.difficulties))
+	}
+	wantVocab := []string{"Hause", "Ich", "gehe", "nach"}
+	if !reflect.DeepEqual(fl.difficulties[2].Vocabulary, wantVocab) {
+		t.Errorf("third request's vocabulary = %v, want %v: the demonstrated words must grow the in-session constraints", fl.difficulties[2].Vocabulary, wantVocab)
 	}
 }
