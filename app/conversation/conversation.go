@@ -97,7 +97,13 @@ func Step(s State, in Input) (State, []Effect) {
 		// fast path — it leaves the loop by rule and flows back as a fresh turn (the tutor reacts
 		// and continues the scenario), with no judge call.
 		if normalize(in.Text) == normalize(s.Expected) {
-			return State{Mode: ModeAwaitingLLM}, []Effect{{Kind: EffectRequestLLM, Transcript: in.Text}}
+			// WHY: the exact repeat demonstrates the target, so the adaptation loop records it as
+			// evidence. The repeat still flows back as a fresh turn (request-llm); the evidence
+			// effect is additive, and the conductor turns the demonstrated sentence into words.
+			return State{Mode: ModeAwaitingLLM}, []Effect{
+				{Kind: EffectRequestLLM, Transcript: in.Text},
+				{Kind: EffectRecordEvidence, Text: s.Expected},
+			}
 		}
 		// WHY: silence is not worth a judge call — an empty or whitespace-only transcript
 		// re-speaks the target by rule, so the loop stays alive without spending the LLM.
@@ -118,7 +124,11 @@ func Step(s State, in Input) (State, []Effect) {
 		case VerdictCorrect:
 			// WHY: the judge accepted the repeat — the reaction IS the continuation, so the
 			// request cycle ends like any correct verdict; a near miss cost one call, not two.
-			return endRequestCycle(in.Answer)
+			// The accepted repeat demonstrates the target, so the evidence effect carries it; the
+			// shared endRequestCycle stays malformed-only, because a fallback never records evidence.
+			effects := guidanceEffects(in.Answer)
+			effects = append(effects, Effect{Kind: EffectRecordEvidence, Text: s.Expected})
+			return New(), effects
 		case VerdictWrong:
 			// WHY: the judge rejected the repeat — re-speak the SAME target (expected unchanged,
 			// never the answer's target or guidance: the learner repeats the sentence they were
