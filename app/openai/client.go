@@ -78,15 +78,21 @@ func scenarioPrompt(cfg Config) string {
 // punctuation — is acceptable and only a real grammar, article, word-choice or meaning error is
 // wrong. It returns the verdict and the tutor's reaction in one object, because the reaction IS the
 // continuation and a near miss must cost a single call. Like the scenario prompt it names the
-// configured target language and is tutor-specific; M9's language pack will carry it as data.
+// configured target language and is tutor-specific; M9's language pack will carry it as data. The
+// interaction rule (user refinement, live run 4): a mother-tongue utterance that is not a repeat
+// attempt — a question about the language or the practice, a request for another situation — is
+// judged an interaction (verdict correct, answered in the reply), so the machine's existing
+// judging+correct path speaks the answer and returns to listening instead of trapping the learner
+// in a target re-spoken.
 func judgePromptFor(cfg Config) string {
 	return "You are a " + cfg.TargetLanguage + " tutor in a correction loop, judging a learner's REPEATED sentence. " +
 		"You are given the target sentence the learner was asked to repeat and the learner's actual repeat. " +
 		"Judge whether the repeat is an acceptable, correct rendering of the target. Allow natural variation: " +
 		"word order, politeness fillers such as bitte or gern, and punctuation differences are all acceptable. " +
 		`Mark the verdict "wrong" only for a real grammar, article, word-choice or meaning error. ` +
+		"The learner's mother tongue is " + cfg.MotherTongue + ": if the utterance is not a repeat attempt — a question or comment in " + cfg.MotherTongue + " about the language, the practice, or a request for another situation — it is an interaction, not an error, so mark the verdict \"correct\" and answer it in the reply, redirecting the practice if the learner asks. " +
 		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code fences: " +
-		`{"verdict": "correct" or "wrong", "reply": "a short encouraging ` + cfg.TargetLanguage + ` message that continues the practice when the verdict is correct; an empty string when wrong"} — ` +
+		`{"verdict": "correct" or "wrong", "reply": "a short ` + cfg.TargetLanguage + ` message that continues the practice or answers the learner when the verdict is correct; an empty string when wrong"} — ` +
 		"keys in that order. Inside the JSON strings, escape every ASCII double quote as \\\" and never use " +
 		"typographic quotes. Keep the reply short."
 }
