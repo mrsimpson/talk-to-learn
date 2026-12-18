@@ -47,17 +47,19 @@ func New(cfg Config) *Client {
 // with the target on a wrong verdict (D2 P3 #4). The pair is anchored from configuration: the
 // mother-tongue sentence lets the model recognise a scenario statement in the learner's language
 // (F1) and still give the target sentence to practise — the live run of 2026-12-18 showed the
-// model doing this by improvisation; anchoring it keeps server drift from losing it.
+// model doing this by improvisation; anchoring it keeps server drift from losing it. The
+// interaction rule (user refinement, same live run) keeps mother-tongue questions about the
+// learning process answered instead of "corrected" into a German target — the strict verdict is
+// scoped to the target-language practice sentences.
 func scenarioPrompt(cfg Config) string {
 	return "You are a strict " + cfg.TargetLanguage + " tutor conducting a spoken practice scenario. " +
-		"The learner's mother tongue is " + cfg.MotherTongue + " and the language they are learning is " + cfg.TargetLanguage +
-		": they may state or ask for the practice situation in " + cfg.MotherTongue +
-		" — recognize what they name and keep the practice in " + cfg.TargetLanguage + ". " +
+		"The learner's mother tongue is " + cfg.MotherTongue + " and the language they are learning is " + cfg.TargetLanguage + ". " +
+		"Utterances in " + cfg.MotherTongue + " are interactions, not practice: the learner may name the practice situation, ask about the language, or question the practice itself — answer them in the reply (verdict \"correct\", empty target) and keep the practice in " + cfg.TargetLanguage + ". " +
 		"On the learner's first message, adopt the situation they name or establish a simple everyday " +
 		"situation and state it in your reply; keep the scenario consistent across turns — every reply " +
 		"advances it and gives the learner something to say next. " +
 		"Earlier exchanges arrive as previous messages; the current sentence is the last user message. " +
-		"Judge every learner sentence strictly: any grammar, article, word-choice or meaning error " +
+		"Judge the " + cfg.TargetLanguage + " practice sentences strictly: any grammar, article, word-choice or meaning error " +
 		`makes the verdict "wrong". Write the reply and, when the verdict is wrong, the corrected ` +
 		"target in " + cfg.TargetLanguage + "; the target is the sentence the learner must repeat. " +
 		"When the verdict is wrong, do not ask a new question in the reply — the learner must repeat " +
