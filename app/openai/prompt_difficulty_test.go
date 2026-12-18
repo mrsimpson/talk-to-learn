@@ -104,3 +104,65 @@ func TestJudgePromptCarriesNoDifficulty(t *testing.T) {
 		t.Errorf("judge system message = %q, want no difficulty guidance: a repeat is judged against its target", sys.Content)
 	}
 }
+
+// WHY: the adaptation loop's bounded regeneration — when the request carries a rejected target,
+// the scenario prompt must tell the model to replace that too-long sentence with one within the
+// difficulty target. Without the hint the regeneration re-asks the same question and the model,
+// at temperature 0, would answer it the same way.
+func TestSystemMessageCarriesTheRegenerationHint(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	rejected := "Ich möchte heute ein ganz frisches Brot kaufen"
+	req := session.LLMRequest{
+		Transcript:     transcript,
+		Difficulty:     session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+		RejectedTarget: rejected,
+	}
+	if _, err := client.Complete(context.Background(), req); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+
+	sys := got.Messages[0]
+	if !strings.Contains(sys.Content, rejected) {
+		t.Errorf("system message = %q, want it to carry the rejected sentence %q so the model knows what to replace", sys.Content, rejected)
+	}
+	if !strings.Contains(sys.Content, "within the difficulty target") {
+		t.Errorf("system message = %q, want the regeneration to ask for a sentence within the difficulty target", sys.Content)
+	}
+}
+
+// WHY: a first attempt carries no rejected target, so the prompt must stay plain — the
+// regeneration hint belongs only to the bounded regeneration, never to the first ask.
+func TestSystemMessageWithoutRejectedTargetCarriesNoRegenerationHint(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	req := session.LLMRequest{
+		Transcript: transcript,
+		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+	}
+	if _, err := client.Complete(context.Background(), req); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+
+	if strings.Contains(got.Messages[0].Content, "was rejected") {
+		t.Errorf("system message = %q, want no regeneration hint on a first attempt", got.Messages[0].Content)
+	}
+}
