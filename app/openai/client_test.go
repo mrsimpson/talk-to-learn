@@ -46,9 +46,27 @@ type wireChatMessage struct {
 }
 
 type wireChatRequest struct {
-	Model       string            `json:"model"`
-	Messages    []wireChatMessage `json:"messages"`
-	Temperature *float64          `json:"temperature"`
+	Model          string              `json:"model"`
+	Messages       []wireChatMessage   `json:"messages"`
+	Temperature    *float64            `json:"temperature"`
+	ResponseFormat *wireResponseFormat `json:"response_format"`
+}
+
+type wireResponseFormat struct {
+	Type       string `json:"type"`
+	JSONSchema struct {
+		Name   string `json:"name"`
+		Strict bool   `json:"strict"`
+		Schema struct {
+			Type       string `json:"type"`
+			Properties map[string]struct {
+				Type string   `json:"type"`
+				Enum []string `json:"enum"`
+			} `json:"properties"`
+			Required             []string `json:"required"`
+			AdditionalProperties bool     `json:"additionalProperties"`
+		} `json:"schema"`
+	} `json:"json_schema"`
 }
 
 type wireChatResponse struct {
@@ -109,6 +127,61 @@ func TestCompleteSendsAnOpenAICompatibleRequest(t *testing.T) {
 	}
 	if !strings.Contains(user.Content, transcript) {
 		t.Errorf("user message = %q, want it to carry the transcript %q", user.Content, transcript)
+	}
+}
+
+// WHY: structured output via the OpenAI response_format (the user's idea, live run 5): the
+// server enforces the verdict schema with grammar-constrained decoding — omlx compiles an
+// xgrammar grammar for it — so the model cannot drift into prose and "no structured verdict
+// JSON" is eliminated at the source, not guessed after. The schema is the answer the machine
+// consumes (verdict enum, target, reply), strict, all required, and sent on every request.
+func TestCompleteRequestsStructuredVerdictOutput(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+
+	rf := got.ResponseFormat
+	if rf == nil {
+		t.Fatal("response_format was not sent: the server must enforce the verdict schema")
+	}
+	if rf.Type != "json_schema" {
+		t.Errorf("response_format type = %q, want json_schema", rf.Type)
+	}
+	if !rf.JSONSchema.Strict {
+		t.Error("response_format strict is not set: the schema must be enforced, not best-effort")
+	}
+	sc := rf.JSONSchema.Schema
+	if sc.Type != "object" {
+		t.Errorf("schema type = %q, want object", sc.Type)
+	}
+	if enum := sc.Properties["verdict"].Enum; len(enum) != 2 || enum[0] != "correct" || enum[1] != "wrong" {
+		t.Errorf("verdict enum = %v, want [correct wrong]", enum)
+	}
+	if sc.Properties["target"].Type != "string" || sc.Properties["reply"].Type != "string" {
+		t.Errorf("target/reply = %+v / %+v, want strings", sc.Properties["target"], sc.Properties["reply"])
+	}
+	if !sc.AdditionalProperties {
+		t.Error("additionalProperties is not false: the strict schema must allow no extra keys")
+	}
+	required := map[string]bool{}
+	for _, r := range sc.Required {
+		required[r] = true
+	}
+	for _, key := range []string{"verdict", "target", "reply"} {
+		if !required[key] {
+			t.Errorf("required = %v, want it to contain %q", sc.Required, key)
+		}
 	}
 }
 
