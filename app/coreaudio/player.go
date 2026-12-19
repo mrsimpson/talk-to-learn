@@ -1,8 +1,12 @@
 package coreaudio
 
 import (
+	"bytes"
 	"context"
-	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
 
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
@@ -30,6 +34,35 @@ func New(cfg Config) *Player {
 }
 
 func (p *Player) Play(ctx context.Context, audio []byte) error {
-	// WHY: red phase — the contract is pinned; the implementation lands in the green phase.
-	return errors.New("coreaudio: not implemented")
+	// WHY: the player reads a file — afplay cannot read stdin — so the audio lands in a temp WAV
+	// that dies with the sentence: every path removes it, and a long run leaves no files behind.
+	f, err := os.CreateTemp("", "talk-to-learn-*.wav")
+	if err != nil {
+		return fmt.Errorf("coreaudio: create temp audio: %w", err)
+	}
+	path := f.Name()
+	defer os.Remove(path)
+	if _, err := f.Write(audio); err != nil {
+		f.Close()
+		return fmt.Errorf("coreaudio: write temp audio: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("coreaudio: close temp audio: %w", err)
+	}
+
+	command := exec.CommandContext(ctx, p.cfg.Player, path)
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	if err := command.Run(); err != nil {
+		// WHY: a cancelled run surfaces the context error, never the killed process — the kill
+		// IS the cancellation stopping the sound.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+		if tail := strings.TrimSpace(stderr.String()); tail != "" {
+			return fmt.Errorf("coreaudio: play: %w: %s", err, tail)
+		}
+		return fmt.Errorf("coreaudio: play: %w", err)
+	}
+	return nil
 }
