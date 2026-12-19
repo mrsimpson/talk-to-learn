@@ -15,8 +15,47 @@ func NewSpeaker(tts TTS, player Playback) *Speaker {
 }
 
 func (s *Speaker) Speak(ctx context.Context, cmd SpeakCommand) error {
-	// WHY: red phase — the contract is pinned; the implementation lands in the green phase.
+	sentences := SplitSentences(cmd.Text)
+	if len(sentences) == 0 {
+		return nil
+	}
+	// WHY: the pipeline — the first sentence is synthesized before the loop and every sentence
+	// is synthesized while the previous one plays, so playback starts with the first synthesized
+	// sentence (ADR 0003) instead of waiting for the whole reply.
+	pending := s.startSynthesis(ctx, sentences[0], cmd.Language)
+	for i := range sentences {
+		audio, err := pending.await(ctx)
+		if err != nil {
+			return err
+		}
+		var next *synthesis
+		if i+1 < len(sentences) {
+			next = s.startSynthesis(ctx, sentences[i+1], cmd.Language)
+		}
+		if err := s.player.Play(ctx, audio); err != nil {
+			if next != nil {
+				// WHY: the failed utterance ends — the sentence already being synthesized for
+				// it stops too, so no engine keeps working for a sound nobody will hear.
+				next.cancel()
+			}
+			return err
+		}
+		pending = next
+	}
 	return nil
+}
+
+// WHY: the synthesis runs on its own goroutine and reports through a buffered channel, so the
+// speaker can hold the next sentence in flight while the current one plays; the child context
+// ties the engine to the run — cancelling the run kills the work in flight.
+func (s *Speaker) startSynthesis(ctx context.Context, sentence, language string) *synthesis {
+	synCtx, cancel := context.WithCancel(ctx)
+	result := make(chan synthResult, 1)
+	go func() {
+		audio, err := s.tts.Synthesize(synCtx, SynthesizeCommand{Text: sentence, Language: language})
+		result <- synthResult{audio: audio, err: err}
+	}()
+	return &synthesis{result: result, cancel: cancel}
 }
 
 type synthesis struct {
@@ -38,6 +77,9 @@ func (s *synthesis) await(ctx context.Context) ([]byte, error) {
 	}
 	select {
 	case r := <-s.result:
+		// WHY: the goroutine has reported — the child context has served its purpose and is
+		// released, so a long run does not accumulate them.
+		s.cancel()
 		return r.audio, r.err
 	case <-ctx.Done():
 		s.cancel()
