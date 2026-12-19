@@ -168,6 +168,9 @@ type fakeVoice struct {
 	clock   *fakeClock
 	speakMS int64
 	spoken  []string
+	// WHY: the language every Speak carried — the conductor's tag (practice → target language,
+	// guidance → mother tongue), recorded beside the text.
+	languages []string
 }
 
 func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
@@ -181,6 +184,7 @@ func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 		return err
 	}
 	v.spoken = append(v.spoken, cmd.Text)
+	v.languages = append(v.languages, cmd.Language)
 	v.clock.advance(v.speakMS)
 	return nil
 }

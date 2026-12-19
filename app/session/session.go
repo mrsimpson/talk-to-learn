@@ -28,6 +28,16 @@ type Deps struct {
 	Store    Store
 	Clock    Clock
 	Listener Listener
+	// WHY: the language codes the conductor tags the spoken texts with — empty takes the
+	// engine's default (the fakes and the zero-config runs).
+	Languages Languages
+}
+
+// WHY: the language pair the conductor speaks in — the practice sentence is the target language,
+// the guidance the mother tongue. ISO 639-1 codes; the voice picks the speaker for them.
+type Languages struct {
+	MotherTongueCode   string
+	TargetLanguageCode string
 }
 
 // WHY: conductor-local state beside the machine's state: the last spoken text is machine-
