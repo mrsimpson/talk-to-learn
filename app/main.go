@@ -69,6 +69,12 @@ func start() error {
 			WhisperModel: "whisper-small",
 			SileroModel:  "silero-v6.2.0",
 			ModelDir:     os.Getenv("TALK_TO_LEARN_MODELS"),
+			// WHY: the tutor speaks — the guidance in the mother tongue (English), the practice
+			// sentence in the target (German); the pair is locked (Key Decisions, 2026-12-18),
+			// and M9's language pack will feed these from data. TALK_TO_LEARN_PIPER overrides
+			// the piper binary, like TALK_TO_LEARN_MIC_COMMAND does for the recorder.
+			TTSVoices:   map[string]string{"en": "en_US-lessac-medium", "de": "de_DE-thorsten-medium"},
+			PiperBinary: os.Getenv("TALK_TO_LEARN_PIPER"),
 		},
 	})
 }

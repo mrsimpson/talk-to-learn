@@ -5,16 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"charm.land/bubbletea/v2"
+	"github.com/mrsimpson/talk-to-learn/app/coreaudio"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/mic"
 	"github.com/mrsimpson/talk-to-learn/app/models"
 	"github.com/mrsimpson/talk-to-learn/app/openai"
+	"github.com/mrsimpson/talk-to-learn/app/piper"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 	"github.com/mrsimpson/talk-to-learn/app/silero"
 	"github.com/mrsimpson/talk-to-learn/app/tui"
@@ -50,9 +53,10 @@ type Config struct {
 	MaxSentenceWords int
 }
 
-// WHY: voice input is wired when the config says so — the binary names the catalogue models
-// and the microphone does the rest; a test injects scripted engines and a scripted source;
-// the zero config wires nothing.
+// WHY: the voice chain is wired when the config says so — the input side names the catalogue
+// models and the microphone does the rest, the output side names the TTS voices and piper + the
+// player speak them; a test injects scripted engines and a scripted source; the zero config
+// wires nothing.
 type VoiceConfig struct {
 	// WHY: the audio source and the engines are overridable so the composition can be driven
 	// headlessly; nil means "build the real one" — the microphone for the source, whisper.cpp
@@ -66,10 +70,21 @@ type VoiceConfig struct {
 	WhisperModel string
 	SileroModel  string
 	ModelDir     string
+
+	// WHY: the voice output chain — the tutor speaks the guidance in the mother tongue and the
+	// practice sentence in the target. The map is language code → catalogue voice name (the
+	// config travels with it: name + ".json"); empty keeps the silent voice — the keyboard-only
+	// session and the tests. PiperBinary overrides the piper binary (the escape for a piper not
+	// on PATH, like TALK_TO_LEARN_MIC_COMMAND does for the recorder).
+	TTSVoices   map[string]string
+	PiperBinary string
 }
 
-// WHY: the zero config is the keyboard-only session; any field set wires the voice chain.
-func (v VoiceConfig) enabled() bool { return v != VoiceConfig{} }
+// WHY: any field set wires its side of the chain; the zero config is the keyboard-only session.
+func (v VoiceConfig) enabled() bool {
+	return v.AudioIn != nil || v.VAD != nil || v.STT != nil ||
+		v.WhisperModel != "" || v.SileroModel != "" || len(v.TTSVoices) > 0
+}
 
 func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// WHY: a non-positive deadline wraps every request in an already-expired context, so every
@@ -126,6 +141,39 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		}
 	}
 
+	// WHY: the voice output — the tutor speaks the guidance in the mother tongue and the practice
+	// sentence in the target, through piper and the player. Without configured voices the silent
+	// voice keeps the event flow honest (the keyboard-only session, the tests); a binary that is
+	// not there fails the run visibly instead of silence at the first turn.
+	spokenVoice := voice.Voice(silentVoice{})
+	if len(cfg.Voice.TTSVoices) > 0 {
+		modelDir, err := resolveModelDir(cfg.Voice.ModelDir)
+		if err != nil {
+			cancel()
+			return err
+		}
+		piperBin, err := resolveBinary(cfg.Voice.PiperBinary, "piper")
+		if err != nil {
+			cancel()
+			return err
+		}
+		playerBin, err := resolveBinary("", "afplay")
+		if err != nil {
+			cancel()
+			return err
+		}
+		voices := make(map[string]piper.Voice, len(cfg.Voice.TTSVoices))
+		for lang, model := range cfg.Voice.TTSVoices {
+			// WHY: the catalogue carries the config beside the model (name + ".json") — piper
+			// discovers it next to the model, and both are verified files.
+			voices[lang] = piper.Voice{Model: model, Config: model + ".json"}
+		}
+		spokenVoice = voice.NewSpeaker(
+			piper.New(piper.Config{Binary: piperBin, Models: models.New(modelDir), Voices: voices}),
+			coreaudio.New(coreaudio.Config{Player: playerBin}),
+		)
+	}
+
 	pump := tui.NewPump()
 	shell := tui.NewShell(ctx, cfg.InitialWidth, pump, pumpSink{pump: pump}, cancel)
 	program := tea.NewProgram(tui.NewModel(shell), progOpts...)
@@ -173,10 +221,16 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			}),
 			timeout: cfg.Timeout,
 		},
-		Voice:    silentVoice{},
+		Voice:    spokenVoice,
 		Store:    seedStore{profile: seedProfile(level, cfg.MaxSentenceWords)},
 		Clock:    realClock{},
 		Listener: listener,
+		// WHY: the conductor tags the spoken texts — the practice sentence the target language,
+		// the guidance the mother tongue — and the voice picks the speaker for the tag.
+		Languages: session.Languages{
+			MotherTongueCode:   motherCode,
+			TargetLanguageCode: targetCode,
+		},
 	})
 
 	// WHY: the model never emits tea.Quit, so the conductor owns the program's termination: when
@@ -275,8 +329,9 @@ func (l *programListener) close() {
 	l.once.Do(func() { close(l.done) })
 }
 
-// WHY: voice and audio arrive with M3 (input) and M5 (output); until then Speak accepts and
-// discards, so the conductor's event flow is never blocked by playback.
+// WHY: the zero-config voice — no TTS voices configured (the keyboard-only session, the tests),
+// Speak accepts and discards so the conductor's event flow is never blocked by playback. With
+// voices configured the speaker (piper + player) takes this place.
 type silentVoice struct{}
 
 func (silentVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error { return nil }
@@ -367,22 +422,43 @@ func buildVoicePipeline(ctx context.Context, cfg VoiceConfig, motherTongueCode, 
 }
 
 // WHY: the model directory of the config, or the app's own XDG data directory — the same
-// convention the ears use for theirs; the manager downloads on first use and verifies the pin.
-// The download is announced because it is hundreds of megabytes and runs before the UI exists:
-// a silent wait is indistinguishable from a hang (live run 9 — the first run without
-// TALK_TO_LEARN_MODELS sat "unresponsive" while whisper-small downloaded invisibly), so the
-// terminal names the file, its size and the directory before the wait begins.
+// convention the ears use for theirs.
+func resolveModelDir(dir string) (string, error) {
+	if dir != "" {
+		return dir, nil
+	}
+	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+		return filepath.Join(xdg, "talk-to-learn", "models"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("run: find the model directory: %w", err)
+	}
+	return filepath.Join(home, ".local", "share", "talk-to-learn", "models"), nil
+}
+
+// WHY: the engine binaries — the override wins (the escape for a binary not on PATH), else PATH;
+// a missing binary fails the run visibly instead of silence at the first turn.
+func resolveBinary(override, name string) (string, error) {
+	if override != "" {
+		return override, nil
+	}
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return "", fmt.Errorf("run: the %s binary is not on PATH: %w", name, err)
+	}
+	return path, nil
+}
+
+// WHY: the manager downloads on first use and verifies the pin. The download is announced because
+// it is hundreds of megabytes and runs before the UI exists: a silent wait is indistinguishable
+// from a hang (live run 9 — the first run without TALK_TO_LEARN_MODELS sat "unresponsive" while
+// whisper-small downloaded invisibly), so the terminal names the file, its size and the directory
+// before the wait begins.
 func ensureModel(ctx context.Context, dir, name string) (string, error) {
-	if dir == "" {
-		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
-			dir = filepath.Join(xdg, "talk-to-learn", "models")
-		} else {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return "", fmt.Errorf("run: find the model directory: %w", err)
-			}
-			dir = filepath.Join(home, ".local", "share", "talk-to-learn", "models")
-		}
+	dir, err := resolveModelDir(dir)
+	if err != nil {
+		return "", err
 	}
 	m := models.New(dir)
 	// WHY: presence is announced exactly when the manager will download — the same check, so the

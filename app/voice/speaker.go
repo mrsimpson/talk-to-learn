@@ -10,6 +10,10 @@ type Speaker struct {
 	player Playback
 }
 
+// WHY: the compile pin — the speaker is the voice the conductor speaks through, or the tree fails
+// here and not at a call site.
+var _ Voice = (*Speaker)(nil)
+
 func NewSpeaker(tts TTS, player Playback) *Speaker {
 	return &Speaker{tts: tts, player: player}
 }
