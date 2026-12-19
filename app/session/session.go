@@ -204,7 +204,22 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 	s.profile = profile
 	s.constraints = learner.Derive(profile)
 	s.profileLoaded = true
+	s.publishDifficulty()
 	return nil
+}
+
+// WHY: the difficulty line is the capability model made visible — the interface shows the target
+// the adaptation loop checks replies against, and shows it again when a demonstration grew the
+// vocabulary, so the learner watches the adaptation happen. The fields are the derived
+// constraints' own projection; the count, never the words, because the line is a status, not a
+// list.
+func (s *Session) publishDifficulty() {
+	s.publish(Event{
+		Kind:             KindDifficulty,
+		Level:            s.constraints.Level,
+		MaxSentenceWords: s.constraints.MaxSentenceWords,
+		KnownWords:       len(s.constraints.KnownVocabulary),
+	})
 }
 
 // WHY: the adaptation loop's evidence effect — the learner demonstrated the sentence, so its
@@ -218,7 +233,11 @@ func (s *Session) recordEvidence(ctx context.Context, sentence string) error {
 	}
 	s.profile = learner.Apply(s.profile, evidence)
 	s.constraints = learner.Derive(s.profile)
-	return s.deps.Store.SaveEvidence(ctx, s.deps.User, evidence)
+	if err := s.deps.Store.SaveEvidence(ctx, s.deps.User, evidence); err != nil {
+		return err
+	}
+	s.publishDifficulty()
+	return nil
 }
 
 // WHY: the demonstrated sentence becomes one Evidence per word, each marked correct — the learner

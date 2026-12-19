@@ -11,6 +11,9 @@ const (
 	KindTutorText  EventKind = "tutor-text"
 	KindDropped    EventKind = "dropped"
 	KindFailure    EventKind = "failure"
+	// WHY: the capability model's current difficulty target — emitted when the profile loads and
+	// again whenever demonstrated evidence grew it, so the interface can show the adaptation.
+	KindDifficulty EventKind = "difficulty"
 )
 
 type Stage string
@@ -45,6 +48,11 @@ type Event struct {
 	// translation beside it. Empty on every other event, and on a practice sentence whose answer
 	// carried no translation.
 	Translation string `json:"translation,omitempty"`
+	// WHY: the difficulty event's own fields — the current target the adaptation loop checks
+	// replies against. Meaningful only on a difficulty event; a reader switches on the kind first.
+	Level            string `json:"level,omitempty"`
+	MaxSentenceWords int    `json:"max_sentence_words,omitempty"`
+	KnownWords       int    `json:"known_words,omitempty"`
 }
 
 // WHY: the session calls Publish synchronously — a listener that blocks for long stalls the
