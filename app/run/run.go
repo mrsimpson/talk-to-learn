@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -99,6 +100,15 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		return fmt.Errorf("run: no ISO code for the target language %q", targetLanguage)
 	}
 
+	// WHY: the difficulty knob's level is a CEFR code (F6: A1–C2); an unknown one fails the run
+	// visibly — before a program, a conductor or a request starts — rather than ride the seeded
+	// profile into the prompt as garbage. Case-insensitive: -level b1 is b1. Empty takes the
+	// A1 default (the capability model's).
+	level := strings.ToUpper(strings.TrimSpace(cfg.Level))
+	if level != "" && !cefrLevels[level] {
+		return fmt.Errorf("run: %q is not a CEFR level (A1-C2)", cfg.Level)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 
 	// WHY: the voice chain is wired before the program starts — a missing recorder or an
@@ -164,7 +174,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			timeout: cfg.Timeout,
 		},
 		Voice:    silentVoice{},
-		Store:    noOpStore{},
+		Store:    seedStore{profile: seedProfile(level, cfg.MaxSentenceWords)},
 		Clock:    realClock{},
 		Listener: listener,
 	})
@@ -217,8 +227,8 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	return nil
 }
 
-// WHY: Config is all-string (pinned by reflection), so the deadline wraps the request context
-// instead of the config — the adapter stays transport-only.
+// WHY: Config is plain data, so the deadline wraps the request context instead of the config —
+// the adapter stays transport-only.
 type timeoutLLM struct {
 	inner   session.LLM
 	timeout time.Duration
@@ -271,15 +281,35 @@ type silentVoice struct{}
 
 func (silentVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error { return nil }
 
-// WHY: persistence arrives with M6; the no-op keeps the wiring honest without pretending.
-type noOpStore struct{}
-
-func (noOpStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
-	return learner.NewProfile(), nil
+// WHY: the CEFR level set (F6: A1-C2) — the knob's validation domain; the capability model's
+// default (A1) and M9's packs stay inside it.
+var cefrLevels = map[string]bool{
+	"A1": true, "A2": true, "B1": true, "B2": true, "C1": true, "C2": true,
 }
 
-func (noOpStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
+// WHY: persistence arrives with M6; this store seeds the configured starting profile — the
+// difficulty knob — and discards evidence, so the wiring stays honest without pretending
+// persistence exists. M6's SQLite store will load the assessed profile instead.
+type seedStore struct{ profile learner.Profile }
+
+func (s seedStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
+	return s.profile, nil
+}
+
+func (s seedStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
 	return nil
+}
+
+// WHY: the knob's ride into the capability model — the configured level and cap seed the
+// profile, and empty/zero fields take the derived A1/six-word default. The collections are
+// empty and non-nil, as the capability model builds them.
+func seedProfile(level string, maxSentenceWords int) learner.Profile {
+	return learner.Profile{
+		Level:            level,
+		MaxSentenceWords: maxSentenceWords,
+		KnownVocabulary:  []string{},
+		ErrorPatterns:    map[string]int{},
+	}
 }
 
 // WHY: the conductor must not read the system clock itself (design.md), so the real clock is
