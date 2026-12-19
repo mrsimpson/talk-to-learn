@@ -41,6 +41,10 @@ type Event struct {
 	// must say — so a client can surface it as the distinct "say this" line. Guidance text
 	// leaves it false.
 	Practice bool `json:"practice,omitempty"`
+	// WHY: the mother-tongue gloss of the practice sentence — the live test asked for the full
+	// translation beside it. Empty on every other event, and on a practice sentence whose answer
+	// carried no translation.
+	Translation string `json:"translation,omitempty"`
 }
 
 // WHY: the session calls Publish synchronously — a listener that blocks for long stalls the

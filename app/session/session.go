@@ -38,10 +38,18 @@ type Session struct {
 	deps       Deps
 	state      conversation.State
 	lastSpoken string
-	// WHY: whether the last spoken text was the practice sentence, so listen-again replays it
-	// with the same distinct rendering it first had.
-	lastSpokenPractice bool
-	history            []Message
+	// WHY: whether the last spoken text was the practice sentence, and the gloss it carried, so
+	// listen-again replays it with the same distinct rendering it first had.
+	lastSpokenPractice    bool
+	lastSpokenTranslation string
+	history               []Message
+	// WHY: the last scenario answer's practice sentence and its mother-tongue gloss — the machine
+	// flattens the answer and never sees the translation, so the conductor keeps it to attach to
+	// the practice speak (matched by sentence) and to replay with listen-again. A judge answer
+	// carries no target, so it never replaces them: the target re-spoken after a rejected repeat
+	// still matches the scenario answer that set it.
+	answerTarget      string
+	answerTranslation string
 	// WHY: the capability model's state — the stored profile the evidence effect applies to, and
 	// the constraints derived from it. Loaded on the first scenario request: the adaptation loop
 	// checks every reply against the constraints, the LLM request carries their projection, and a
@@ -97,7 +105,7 @@ func (s *Session) command(ctx context.Context, c Command) error {
 			s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonNothingSpoken})
 			return nil
 		}
-		return s.speak(ctx, s.lastSpoken, s.lastSpokenPractice)
+		return s.speak(ctx, s.lastSpoken, s.lastSpokenPractice, s.lastSpokenTranslation)
 	default:
 		s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonUnknownCommand})
 		return nil
@@ -137,7 +145,14 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			// the target.
 			err = s.requestLLM(ctx, LLMRequest{Transcript: e.Transcript, Target: s.state.Expected})
 		case conversation.EffectSpeak:
-			err = s.speak(ctx, e.Text, e.Practice)
+			// WHY: the practice line carries its gloss when the spoken sentence is the last
+			// answer's target — the machine flattens the answer and never sees the translation,
+			// so the conductor matches the sentence against the target it holds.
+			translation := ""
+			if e.Practice && e.Text == s.answerTarget {
+				translation = s.answerTranslation
+			}
+			err = s.speak(ctx, e.Text, e.Practice, translation)
 			spoken = append(spoken, e.Text)
 		case conversation.EffectRecordEvidence:
 			// WHY: the learner demonstrated the target — the conductor records its words as known
@@ -176,8 +191,8 @@ func toDifficulty(c learner.Constraints) Difficulty {
 
 // WHY: the profile loads once, on the first scenario request — not in Run, because a session
 // that only ever sends commands never asks the LLM and must not touch the store (the
-// commands-only TUI test runs the real conductor with a nil store on purpose). A store failure
-// ends the run visibly rather than tutoring with invented constraints.
+// commands-only vector pins store_calls 0 on purpose). A store failure ends the run visibly
+// rather than tutoring with invented constraints.
 func (s *Session) loadConstraints(ctx context.Context) error {
 	if s.profileLoaded {
 		return nil
@@ -243,6 +258,13 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 		answer = LLMAnswer{}
 	} else {
 		answer = s.regenerateIfOverlong(ctx, req, answer)
+		// WHY: the gloss the interface shows beside the practice sentence — kept for the speaks
+		// this answer's batch produces. A judge answer carries no target and never replaces the
+		// scenario pair: the target re-spoken after a rejected repeat is the scenario's sentence.
+		if answer.Translation.Full.Target != "" {
+			s.answerTarget = answer.Translation.Full.Target
+			s.answerTranslation = answer.Translation.Full.MotherTongue
+		}
 	}
 	return s.step(ctx, conversation.Input{
 		Kind: conversation.KindLLMAnswer,
@@ -286,8 +308,8 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 	return regenAnswer
 }
 
-func (s *Session) speak(ctx context.Context, text string, practice bool) error {
-	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice})
+func (s *Session) speak(ctx context.Context, text string, practice bool, translation string) error {
+	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation})
 	start := s.deps.Clock.Now()
 	if err := s.deps.Voice.Speak(ctx, voice.SpeakCommand{Text: text}); err != nil {
 		return fmt.Errorf("speak: %w", err)
@@ -295,6 +317,7 @@ func (s *Session) speak(ctx context.Context, text string, practice bool) error {
 	s.publishTiming(StageSpeak, start)
 	s.lastSpoken = text
 	s.lastSpokenPractice = practice
+	s.lastSpokenTranslation = translation
 	return nil
 }
 
