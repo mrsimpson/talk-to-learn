@@ -6,13 +6,18 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// WHY: one line per event, in stream order, so nothing — a timing, a drop, a failure — can
-// vanish silently. Width is part of the contract but stays unused here: the wrapping landed at
-// the tea boundary instead (see Model.View) — Render renders the semantic lines, the VIEW wraps
-// them, and this verbatim one-line-per-event output is what every render pin holds.
+// WHY: one line per event, in stream order, so nothing — a drop, a failure — can vanish
+// silently. The timing is the deliberate exception (user decision, live test: the milliseconds
+// are clutter): the stream still carries every measurement, the screen shows none. Width is part
+// of the contract but stays unused here: the wrapping landed at the tea boundary instead (see
+// Model.View) — Render renders the semantic lines, the VIEW wraps them, and this verbatim
+// one-line-per-event output is what every render pin holds.
 func Render(events []session.Event, width int) []string {
 	lines := make([]string, 0, len(events))
 	for _, e := range events {
+		if e.Kind == session.KindTiming {
+			continue
+		}
 		lines = append(lines, renderLine(e))
 	}
 	return lines
@@ -34,8 +39,6 @@ func renderLine(e session.Event) string {
 		return "< " + e.Text
 	case session.KindState:
 		return "[" + e.Mode + "]"
-	case session.KindTiming:
-		return fmt.Sprintf("(%s %dms)", e.Stage, e.DurationMS)
 	case session.KindDropped:
 		if e.Text == "" {
 			return "! dropped (" + e.Reason + ")"
