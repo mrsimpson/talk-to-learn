@@ -368,6 +368,10 @@ func buildVoicePipeline(ctx context.Context, cfg VoiceConfig, motherTongueCode, 
 
 // WHY: the model directory of the config, or the app's own XDG data directory — the same
 // convention the ears use for theirs; the manager downloads on first use and verifies the pin.
+// The download is announced because it is hundreds of megabytes and runs before the UI exists:
+// a silent wait is indistinguishable from a hang (live run 9 — the first run without
+// TALK_TO_LEARN_MODELS sat "unresponsive" while whisper-small downloaded invisibly), so the
+// terminal names the file, its size and the directory before the wait begins.
 func ensureModel(ctx context.Context, dir, name string) (string, error) {
 	if dir == "" {
 		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
@@ -380,7 +384,16 @@ func ensureModel(ctx context.Context, dir, name string) (string, error) {
 			dir = filepath.Join(home, ".local", "share", "talk-to-learn", "models")
 		}
 	}
-	return models.New(dir).Ensure(ctx, name)
+	m := models.New(dir)
+	// WHY: presence is announced exactly when the manager will download — the same check, so the
+	// notice never lies about what is about to happen.
+	if model, ok := m.Get(name); ok {
+		if _, err := os.Stat(filepath.Join(dir, model.File)); err != nil {
+			fmt.Fprintf(os.Stderr, "talk-to-learn: downloading %s (%.1f MB) to %s — once, on first use\n",
+				model.Name, float64(model.Size)/(1000*1000), dir)
+		}
+	}
+	return m.Ensure(ctx, name)
 }
 
 // WHY: the endpointing geometry the voice block's tests pin — the thresholds and the silence
