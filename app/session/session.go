@@ -340,7 +340,13 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 func (s *Session) speak(ctx context.Context, text string, practice bool, translation string) error {
 	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation})
 	start := s.deps.Clock.Now()
-	if err := s.deps.Voice.Speak(ctx, voice.SpeakCommand{Text: text}); err != nil {
+	// WHY: the Practice marker is the language signal — the practice sentence is the target
+	// language, everything the tutor says around it is the mother tongue.
+	language := s.deps.Languages.MotherTongueCode
+	if practice {
+		language = s.deps.Languages.TargetLanguageCode
+	}
+	if err := s.deps.Voice.Speak(ctx, voice.SpeakCommand{Text: text, Language: language}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
 	s.publishTiming(StageSpeak, start)
