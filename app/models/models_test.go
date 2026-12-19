@@ -8,26 +8,33 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
 // WHY: the catalogue is the app's contract with the engine adapters — a name, a file, a pinned
 // checksum and a size each. A drifted pin would make a good download look corrupt (or a corrupt
-// one look good), so the exact pins are pinned here.
+// one look good), so the exact pins are pinned here. The TTS voices carry their language: the
+// tutor speaks the guidance in the mother tongue and the practice sentence in the target, and a
+// voice without its language would guess.
 func TestCataloguePinsTheSpeechModels(t *testing.T) {
 	m := New(filepath.Join(t.TempDir(), "models"))
 	cases := []struct {
-		name   string
-		file   string
-		sha    string
-		size   int64
-		deOnly bool
+		name      string
+		file      string
+		sha       string
+		size      int64
+		languages []string
 	}{
-		{"whisper-small", "ggml-small.bin", "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b", 487601967, false},
-		{"whisper-large-v3-turbo", "ggml-large-v3-turbo.bin", "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69", 1624555275, false},
-		{"whisper-large-v3-turbo-german", "ggml-large-v3-turbo-german.bin", "6eb2e025198a6cbac7bdb1e86e278f5de002e583aae7bdfcf5183ef8da16decd", 1624555275, true},
-		{"silero-v6.2.0", "ggml-silero-v6.2.0.bin", "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987", 885098, false},
+		{"whisper-small", "ggml-small.bin", "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b", 487601967, nil},
+		{"whisper-large-v3-turbo", "ggml-large-v3-turbo.bin", "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69", 1624555275, nil},
+		{"whisper-large-v3-turbo-german", "ggml-large-v3-turbo-german.bin", "6eb2e025198a6cbac7bdb1e86e278f5de002e583aae7bdfcf5183ef8da16decd", 1624555275, []string{"de"}},
+		{"silero-v6.2.0", "ggml-silero-v6.2.0.bin", "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987", 885098, nil},
+		{"de_DE-thorsten-medium", "de_DE-thorsten-medium.onnx", "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f", 63221984, []string{"de"}},
+		{"de_DE-thorsten-medium.json", "de_DE-thorsten-medium.onnx.json", "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9", 6455, []string{"de"}},
+		{"en_US-lessac-medium", "en_US-lessac-medium.onnx", "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f", 63201294, []string{"en"}},
+		{"en_US-lessac-medium.json", "en_US-lessac-medium.onnx.json", "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0", 4885, []string{"en"}},
 	}
 	for _, c := range cases {
 		got, ok := m.Get(c.name)
@@ -37,8 +44,8 @@ func TestCataloguePinsTheSpeechModels(t *testing.T) {
 		if got.File != c.file || got.SHA256 != c.sha || got.Size != c.size {
 			t.Errorf("Get(%q) = %+v, want file %q sha %q size %d", c.name, got, c.file, c.sha, c.size)
 		}
-		if c.deOnly && (len(got.Languages) != 1 || got.Languages[0] != "de") {
-			t.Errorf("Get(%q) languages = %v, want [de]", c.name, got.Languages)
+		if c.languages != nil && !reflect.DeepEqual(got.Languages, c.languages) {
+			t.Errorf("Get(%q) languages = %v, want %v", c.name, got.Languages, c.languages)
 		}
 		if got.URL == "" || got.About == "" {
 			t.Errorf("Get(%q) = %+v, want a source and a description", c.name, got)
