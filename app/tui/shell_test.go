@@ -44,8 +44,8 @@ func newTestShell(t *testing.T) (*tui.Shell, *tui.Pump, *fakeSink, context.Conte
 	return shell, pump, sink, ctx
 }
 
-// WHY: the event path reuses Render's one-line-per-event format, so nothing — a timing, a drop,
-// a failure — can vanish silently, and an unknown kind stays visible.
+// WHY: the event path reuses Render's format, so a drop, a failure or an unknown kind can never
+// vanish silently; the timing is the one event without a line on screen, deliberately.
 func TestShellPublishAppendsTheRenderedLine(t *testing.T) {
 	shell, _, _, _ := newTestShell(t)
 	events := []session.Event{

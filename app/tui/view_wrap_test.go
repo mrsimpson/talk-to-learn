@@ -174,7 +174,6 @@ func TestModelViewKeepsShortLinesVerbatim(t *testing.T) {
 
 	want := strings.Join([]string{
 		"[listening]",
-		"(llm 700ms)",
 		"< Sehr gut,  du hast es gut gemacht.",
 		"> Übe bitte laut und deutlich jeden Laut",
 		"> hallo",

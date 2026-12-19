@@ -84,9 +84,17 @@ func TestRenderVectors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			v := loadRenderVector(t, name)
 			got := tui.Render(v.Events, v.Width)
-			if len(got) != len(v.Events) {
-				t.Errorf("Render gave %d lines for %d events: every event must produce exactly one line\n%s",
-					len(got), len(v.Events), formatLines(got))
+			// WHY: the timing is the one event without a line on screen (the live test called the
+			// millisecond noise clutter) — every other event still produces exactly one line.
+			wantLines := 0
+			for _, e := range v.Events {
+				if e.Kind != session.KindTiming {
+					wantLines++
+				}
+			}
+			if len(got) != wantLines {
+				t.Errorf("Render gave %d lines for %d events: every event but a timing must produce exactly one line\n%s",
+					len(got), wantLines, formatLines(got))
 			}
 			if !reflect.DeepEqual(got, v.Lines) {
 				t.Errorf("Render(events, %d):\n got:\n%s\nwant:\n%s", v.Width, formatLines(got), formatLines(v.Lines))
@@ -146,6 +154,23 @@ func TestRenderScriptedSessionAtLargeFontWidth(t *testing.T) {
 func TestRenderEmptyStream(t *testing.T) {
 	if lines := tui.Render(nil, acceptanceWidth); len(lines) != 0 {
 		t.Errorf("Render(nil) = %q, want no lines", lines)
+	}
+}
+
+// WHY: the timing lines left the screen after the live test ("useless and clutter it") — the
+// stream still carries every timing for measurement, but the view renders none of them.
+func TestRenderHidesTimingLines(t *testing.T) {
+	events := []session.Event{
+		{Kind: session.KindTranscript, Text: "hallo"},
+		{Kind: session.KindTiming, Stage: session.StageListen, DurationMS: 1200},
+		{Kind: session.KindState, Mode: "awaiting-llm"},
+		{Kind: session.KindTiming, Stage: session.StageLLM, DurationMS: 800},
+		{Kind: session.KindTutorText, Text: "Sehr gut"},
+		{Kind: session.KindTiming, Stage: session.StageSpeak, DurationMS: 600},
+	}
+	want := []string{"> hallo", "[awaiting-llm]", "< Sehr gut"}
+	if got := tui.Render(events, acceptanceWidth); !reflect.DeepEqual(got, want) {
+		t.Errorf("Render = %q, want %q: a timing event must produce no line", got, want)
 	}
 }
 

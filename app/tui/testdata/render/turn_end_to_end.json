@@ -12,11 +12,8 @@
   ],
   "lines": [
     "> Ich möchte ein Brot kaufen",
-    "(listen 1200ms)",
     "[awaiting-llm]",
-    "(llm 800ms)",
     "[listening]",
-    "< Sehr gut,  du möchtest ein Brot kaufen. ",
-    "(speak 600ms)"
+    "< Sehr gut,  du möchtest ein Brot kaufen. "
   ]
 }

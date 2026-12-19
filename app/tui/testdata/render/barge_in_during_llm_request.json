@@ -21,20 +21,13 @@
   ],
   "lines": [
     "> Ich möchte ein Brot kauren",
-    "(listen 900ms)",
     "[awaiting-llm]",
-    "(llm 700ms)",
     "[correcting]",
     "< Fast richtig.",
-    "(speak 500ms)",
     "→ Ich möchte ein Brot kaufen.",
-    "(speak 500ms)",
     "> Ich möchte ein Brot kaufen",
-    "(listen 0ms)",
     "[awaiting-llm]",
-    "(llm 300ms)",
     "[listening]",
-    "< Sehr gut! Genau richtig.",
-    "(speak 500ms)"
+    "< Sehr gut! Genau richtig."
   ]
 }

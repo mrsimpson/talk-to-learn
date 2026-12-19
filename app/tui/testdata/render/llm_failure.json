@@ -18,17 +18,12 @@
   ],
   "lines": [
     "> Ich bin gehen nach Hause",
-    "(listen 1000ms)",
     "[awaiting-llm]",
-    "(llm 400ms)",
     "! failure llm: llm unavailable",
     "[listening]",
     "> Ich möchte ein Brot kaufen",
-    "(listen 1100ms)",
     "[awaiting-llm]",
-    "(llm 650ms)",
     "[listening]",
-    "< Sehr gut.",
-    "(speak 450ms)"
+    "< Sehr gut."
   ]
 }

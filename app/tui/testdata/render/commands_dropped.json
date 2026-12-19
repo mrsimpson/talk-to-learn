@@ -25,22 +25,15 @@
   "lines": [
     "! dropped listen-again (nothing-spoken)",
     "> Ich bin gehen nach Hause",
-    "(listen 1000ms)",
     "[awaiting-llm]",
-    "(llm 500ms)",
     "[correcting]",
     "< Fast richtig.",
-    "(speak 400ms)",
     "→ Ich gehe nach Hause.",
-    "(speak 400ms)",
     "! dropped rewind (unknown-command)",
     "! dropped (unknown-command)",
     "> Ich gehe nach Hause",
-    "(listen 1500ms)",
     "[awaiting-llm]",
-    "(llm 500ms)",
     "[listening]",
-    "< Sehr gut! Genau richtig.",
-    "(speak 400ms)"
+    "< Sehr gut! Genau richtig."
   ]
 }
