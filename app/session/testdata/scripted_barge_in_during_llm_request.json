@@ -12,7 +12,7 @@
         "arrives_during_call": [
           {"kind": "turn-end", "text": "Ich möchte ein Brot kaufen"}
         ],
-        "answer": {"verdict": "wrong", "target": "Ich möchte ein Brot kaufen.", "feedback": "Fast richtig."}
+        "answer": {"verdict": "wrong", "target": "Ich möchte ein Brot kaufen.", "target_mt": "I would like to buy a bread.", "feedback": "Fast richtig."}
       },
       {
         "advance_ms": 300,
@@ -29,7 +29,7 @@
       {"kind": "state", "mode": "correcting"},
       {"kind": "tutor-text", "text": "Fast richtig."},
       {"kind": "timing", "stage": "speak", "duration_ms": 500},
-      {"kind": "tutor-text", "text": "Ich möchte ein Brot kaufen.", "practice": true},
+      {"kind": "tutor-text", "text": "Ich möchte ein Brot kaufen.", "practice": true, "translation": "I would like to buy a bread."},
       {"kind": "timing", "stage": "speak", "duration_ms": 500},
       {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
       {"kind": "timing", "stage": "listen"},

@@ -23,15 +23,16 @@ import (
 )
 
 // WHY: decoding with unknown fields disallowed pins the wire vocabulary — an event or vector
-// field outside kind, text, mode, stage, duration_ms, reason fails the test.
+// field outside kind, text, mode, stage, duration_ms, reason, practice, translation fails the test.
 type wireEvent struct {
-	Kind       string `json:"kind"`
-	Text       string `json:"text,omitempty"`
-	Mode       string `json:"mode,omitempty"`
-	Stage      string `json:"stage,omitempty"`
-	DurationMS int64  `json:"duration_ms,omitempty"`
-	Reason     string `json:"reason,omitempty"`
-	Practice   bool   `json:"practice,omitempty"`
+	Kind        string `json:"kind"`
+	Text        string `json:"text,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	Stage       string `json:"stage,omitempty"`
+	DurationMS  int64  `json:"duration_ms,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Practice    bool   `json:"practice,omitempty"`
+	Translation string `json:"translation,omitempty"`
 }
 
 type scriptedInput struct {
@@ -54,8 +55,12 @@ type scriptedVector struct {
 			Error             string          `json:"error"`
 			ArrivesDuringCall []scriptedInput `json:"arrives_during_call"`
 			Answer            *struct {
-				Verdict  string `json:"verdict"`
-				Target   string `json:"target"`
+				Verdict string `json:"verdict"`
+				Target  string `json:"target"`
+				// WHY: the mother-tongue side of the full translation — the gloss the interface
+				// shows beside the practice sentence. A step without it pins the no-translation
+				// path (the gloss travels with the practice line only when the answer carries it).
+				TargetMT string `json:"target_mt"`
 				Feedback string `json:"feedback"`
 				Scenario string `json:"scenario"`
 			} `json:"answer"`
@@ -286,7 +291,7 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 					Scenario: session.BilingualText{MotherTongue: s.Answer.Scenario},
 				},
 				Translation: session.Translation{
-					Full: session.BilingualText{Target: s.Answer.Target},
+					Full: session.BilingualText{Target: s.Answer.Target, MotherTongue: s.Answer.TargetMT},
 				},
 			}
 		default:
