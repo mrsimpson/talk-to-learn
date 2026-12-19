@@ -6,25 +6,11 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// WHY: one line per event, in stream order, so nothing — a drop, a failure — can vanish
-// silently. The timing is the deliberate exception (user decision, live test: the milliseconds
-// are clutter): the stream still carries every measurement, the screen shows none. Width is part
-// of the contract but stays unused here: the wrapping landed at the tea boundary instead (see
-// Model.View) — Render renders the semantic lines, the VIEW wraps them, and this verbatim
-// one-line-per-event output is what every render pin holds.
-func Render(events []session.Event, width int) []string {
-	lines := make([]string, 0, len(events))
-	for _, e := range events {
-		if e.Kind == session.KindTiming {
-			continue
-		}
-		lines = append(lines, renderLine(e))
-	}
-	return lines
-}
-
-// WHY: the tutor text is verbatim — leading and trailing whitespace is part of the text; a kind
-// the vocabulary grows into renders as a visible placeholder, it must never vanish.
+// WHY: the line vocabulary — one semantic line per event, in stream order, so nothing — a drop,
+// a failure — can vanish silently. The timing is the deliberate exception (user decision, live
+// test: the milliseconds are clutter): the stream still carries every measurement, the screen
+// shows none. The model's View wraps these lines and styles them — styling happens after wrapping,
+// so the escape codes never enter the width count.
 func renderLine(e session.Event) string {
 	switch e.Kind {
 	case session.KindTranscript:
@@ -61,24 +47,4 @@ func renderLine(e session.Event) string {
 		}
 		return "? " + string(e.Kind)
 	}
-}
-
-// WHY: SINGLE GOROUTINE (M2) — Publish is an unlocked append: safe for the synchronous conductor
-// and for tests, NOT for concurrent Publish and Lines, and the accumulator grows without bound;
-// the real shell forwards into the Bubble Tea program instead of accumulating here.
-type Renderer struct {
-	width  int
-	events []session.Event
-}
-
-func NewRenderer(width int) *Renderer {
-	return &Renderer{width: width}
-}
-
-func (r *Renderer) Publish(e session.Event) {
-	r.events = append(r.events, e)
-}
-
-func (r *Renderer) Lines() []string {
-	return Render(r.events, r.width)
 }

@@ -20,8 +20,9 @@ type EventMsg struct {
 // terminal key means given the line's state) and routes the program's messages to the *Shell; it
 // mutates the shell in place, so Update always returns the same model and C1 starts no tea.Cmd.
 type Model struct {
-	shell *Shell
-	width int
+	shell  *Shell
+	width  int
+	height int
 }
 
 func NewModel(shell *Shell) *Model {
@@ -43,20 +44,64 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.shell.Resize(msg.Width)
 		m.width = msg.Width
+		m.height = msg.Height
 	}
 	return m, nil
 }
 
-// WHY: the wrapping lives at the tea boundary — Shell.View stays the semantic one-line-per-event
-// stream, and the view wraps every line at the window width: the width the shell was constructed
-// with until the first WindowSizeMsg sets a new one; width <= 0 disables wrapping.
+// WHY: the layout lives at the tea boundary — the shell keeps the event stream, the view renders
+// three regions: the conversation (the newest lines that fit, styled per layer), the status bar
+// (the machine's mode and the current difficulty) and the input line. Wrapping counts runes and
+// happens before styling, so escape bytes never enter the width.
 func (m *Model) View() tea.View {
-	lines := m.shell.View()
-	wrapped := make([]string, 0, len(lines))
-	for _, line := range lines {
-		wrapped = append(wrapped, wrapLine(line, m.width)...)
+	var lines []string
+	for _, e := range m.shell.Events() {
+		if e.Kind == session.KindTiming {
+			// WHY: the stream carries every measurement; the screen shows none (user decision).
+			continue
+		}
+		for _, wrapped := range wrapLine(renderLine(e), m.width) {
+			lines = append(lines, styleEvent(e, wrapped))
+		}
 	}
-	return tea.View{Content: strings.Join(wrapped, "\n")}
+	// WHY: the tail — the newest lines that fit beside the status bar and the input line; before
+	// the first WindowSizeMsg the height is unknown and the whole conversation shows.
+	if m.height > 2 {
+		if room := m.height - 2; len(lines) > room {
+			lines = lines[len(lines)-room:]
+		}
+	}
+	all := append(lines, m.statusBar())
+	for _, w := range wrapLine("> "+m.shell.Line(), m.width) {
+		all = append(all, styled(styleInput, w))
+	}
+	return tea.View{Content: strings.Join(all, "\n")}
+}
+
+// WHY: the status bar is the machine's own state made visible — the last mode and the current
+// difficulty, the two facts a learner watches while the conversation moves. Empty until the first
+// event carries one; the bar keeps its line either way, so the layout never jumps.
+func (m *Model) statusBar() string {
+	var mode, difficulty string
+	for _, e := range m.shell.Events() {
+		switch e.Kind {
+		case session.KindState:
+			mode = renderLine(e)
+		case session.KindDifficulty:
+			difficulty = renderLine(e)
+		}
+	}
+	var parts []string
+	if mode != "" {
+		parts = append(parts, mode)
+	}
+	if difficulty != "" {
+		parts = append(parts, difficulty)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return styled(styleQuiet, strings.Join(parts, " · "))
 }
 
 // WHY: the wrap counts RUNES — the screen counts columns, not bytes, and German umlauts make the

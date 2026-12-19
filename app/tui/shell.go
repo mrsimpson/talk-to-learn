@@ -75,12 +75,9 @@ func (s *Shell) Resize(width int) {
 	s.width = width
 }
 
-// WHY: the input line is not part of the stream — after Submit the conductor's transcript event
-// is what puts the line back, so the stream is never re-ordered or dropped.
-func (s *Shell) View() []string {
-	lines := Render(s.events, s.width)
-	if s.input != "" {
-		lines = append(lines, "> "+s.input)
-	}
-	return lines
+// WHY: the events are the UI's whole truth, in stream order — the model's View renders them
+// (conversation, status bar, input line); the shell keeps them and the input line. The slice is
+// the shell's own: readers observe, never mutate.
+func (s *Shell) Events() []session.Event {
+	return s.events
 }
