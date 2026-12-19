@@ -10,13 +10,16 @@ import (
 type constraintsVector struct {
 	Cases []struct {
 		Name     string      `json:"name"`
+		Profile  Profile     `json:"profile"`
 		Evidence []Evidence  `json:"evidence"`
 		Expected Constraints `json:"expected"`
 	} `json:"cases"`
 }
 
 // WHY: without measured evidence a learner is treated as CEFR A1 — a first session starts at
-// the easiest level; the vector states and pins both defaults.
+// the easiest level; the vector states and pins both defaults. A profile carrying a configured
+// level and word cap (the difficulty knob) derives from them — the evidence merges into the
+// profile and the configured target survives it.
 func TestDeriveConstraintsFromProfile(t *testing.T) {
 	raw, err := os.ReadFile("testdata/constraints_from_profile.json")
 	if err != nil {
@@ -32,8 +35,8 @@ func TestDeriveConstraintsFromProfile(t *testing.T) {
 
 	for _, c := range v.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			profile := Apply(NewProfile(), c.Evidence)
-			before := Apply(NewProfile(), c.Evidence)
+			profile := Apply(c.Profile, c.Evidence)
+			before := Apply(c.Profile, c.Evidence)
 
 			got := Derive(profile)
 

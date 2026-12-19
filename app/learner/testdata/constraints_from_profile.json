@@ -1,5 +1,5 @@
 {
-  "description": "Constraints derived from a profile. Each case applies its evidence to a new profile and derives constraints. A learner without a measured level starts at A1 with the A1 difficulty target.",
+  "description": "Constraints derived from a profile. Each case applies its evidence to the case's seed profile and derives constraints. A learner without a measured level starts at A1 with the A1 difficulty target; a profile carrying a configured level and word cap (the difficulty knob) derives from them.",
   "cases": [
     {
       "name": "fresh learner gets the A1 default",
@@ -29,6 +29,19 @@
           "verb-conjugation": 1
         },
         "max_sentence_words": 6
+      }
+    },
+    {
+      "name": "a configured level and cap ride through the evidence",
+      "profile": { "level": "B1", "max_sentence_words": 10 },
+      "evidence": [
+        { "word": "gato", "correct": true }
+      ],
+      "expected": {
+        "level": "B1",
+        "known_vocabulary": ["gato"],
+        "error_patterns": {},
+        "max_sentence_words": 10
       }
     }
   ]
