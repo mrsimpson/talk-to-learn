@@ -43,6 +43,11 @@ func renderLine(e session.Event) string {
 		return "< " + e.Text
 	case session.KindState:
 		return "[" + e.Mode + "]"
+	case session.KindDifficulty:
+		// WHY: the capability model's current target as a status line — the level, the sentence
+		// cap and the count of demonstrated words, so the learner watches the adaptation happen
+		// (the count grows when a repeat demonstrates the target).
+		return fmt.Sprintf("[difficulty %s, max %d words, %d known]", e.Level, e.MaxSentenceWords, e.KnownWords)
 	case session.KindDropped:
 		if e.Text == "" {
 			return "! dropped (" + e.Reason + ")"
