@@ -55,7 +55,10 @@ func New(cfg Config) *Client {
 // model doing this by improvisation; anchoring it keeps server drift from losing it. The
 // interaction rule (user refinement, same live run) keeps mother-tongue questions about the
 // learning process answered instead of "corrected" into a German target — the strict verdict is
-// scoped to the target-language practice sentences.
+// scoped to the target-language practice sentences. The transcript-artifact and perspective-shift
+// rules came from the next live run (2026-12-19): the recognizer's case and punctuation are not
+// the learner's hand, so they are never corrected; and a line the learner voices for the other
+// character is a role mix-up to explain and repeat, not a grammar error to punish.
 func scenarioPrompt(cfg Config, d session.Difficulty, rejectedTarget string) string {
 	mt, tl := cfg.MotherTongueCode, cfg.TargetLanguageCode
 	return "You are a strict " + cfg.TargetLanguage + " tutor conducting a spoken practice scenario. " +
@@ -69,6 +72,14 @@ func scenarioPrompt(cfg Config, d session.Difficulty, rejectedTarget string) str
 		"Earlier exchanges arrive as previous messages; the current sentence is the last user message. " +
 		"Judge the " + cfg.TargetLanguage + " practice sentences strictly: any grammar, article, word-choice or meaning error " +
 		`makes the verdict "wrong". ` +
+		"The learner's transcript comes from speech recognition, which adds letter case and punctuation " +
+		"artificially: a word that exists in two cases, or a missing or misplaced comma or period, is not an " +
+		"error — never mark the verdict wrong for case or punctuation, and never correct them in the guidance. " +
+		"The learner sometimes voices a line that belongs to the other character in the scenario — quoting what " +
+		"the waitress said, for example — instead of speaking their own part. That is a role mix-up, not a " +
+		"language error, but it still needs correcting: mark the verdict \"wrong\", explain in the feedback that " +
+		"the line belongs to the other character and the perspective shifts, and make that other person's " +
+		"sentence the practice sentence the learner repeats. " +
 		"Your answer is one JSON object with three keys. " +
 		`"verdict" is "correct" or "wrong". ` +
 		`"guidance" is the mother-tongue instruction layer: "feedback" is your short reaction to the learner's last utterance and "scenario" narrates the situation; each is an object whose ` + mt + ` key is the text the tutor speaks and whose ` + tl + ` key is the same content for the interface to show beside it. ` +
@@ -119,8 +130,9 @@ func regenerationGuidance(rejectedTarget string) string {
 // WHY: the correction loop's near-miss judge. Where the scenario prompt judges a learner's first
 // utterance strictly to surface errors, this prompt judges a REPEAT leniently: the learner is
 // retrying a target they were just given, so natural variation — word order, politeness fillers,
-// punctuation — is acceptable and only a real grammar, article, word-choice or meaning error is
-// wrong. It returns the verdict and the tutor's reaction in one object, because the reaction IS the
+// letter case or punctuation the recognizer set artificially — is acceptable and only a real
+// grammar, article, word-choice or meaning error is wrong. It returns the verdict and the tutor's
+// reaction in one object, because the reaction IS the
 // continuation and a near miss must cost a single call. Like the scenario prompt it names the
 // configured target language and is tutor-specific; M9's language pack will carry it as data. The
 // interaction rule (user refinement, live run 4): a mother-tongue utterance that is not a repeat
@@ -133,7 +145,9 @@ func judgePromptFor(cfg Config) string {
 	return "You are a " + cfg.TargetLanguage + " tutor in a correction loop, judging a learner's REPEATED sentence. " +
 		"You are given the target sentence the learner was asked to repeat and the learner's actual repeat. " +
 		"Judge whether the repeat is an acceptable, correct rendering of the target. Allow natural variation: " +
-		"word order, politeness fillers such as bitte or gern, and punctuation differences are all acceptable. " +
+		"word order, politeness fillers such as bitte or gern, and differences in letter case or punctuation — " +
+		"the transcript comes from speech recognition, which sets case and punctuation artificially — are all " +
+		"acceptable. " +
 		`Mark the verdict "wrong" only for a real grammar, article, word-choice or meaning error. ` +
 		"The learner's mother tongue is " + cfg.MotherTongue + ": if the utterance is not a repeat attempt — a question or comment in " + cfg.MotherTongue + " about the language, the practice, or a request for another situation — it is an interaction, not an error, so mark the verdict \"correct\" and answer it in the feedback, redirecting the practice if the learner asks. " +
 		"Your answer is one JSON object with three keys. " +
