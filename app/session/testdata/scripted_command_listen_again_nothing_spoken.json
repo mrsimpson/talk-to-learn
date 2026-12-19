@@ -21,6 +21,7 @@
       {"kind": "transcript", "text": "Ich möchte ein Brot kaufen"},
       {"kind": "timing", "stage": "listen", "duration_ms": 1200},
       {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "difficulty", "level": "A1", "max_sentence_words": 6, "known_words": 0},
       {"kind": "timing", "stage": "llm", "duration_ms": 800},
       {"kind": "state", "mode": "listening"},
       {"kind": "tutor-text", "text": "Sehr gut."},

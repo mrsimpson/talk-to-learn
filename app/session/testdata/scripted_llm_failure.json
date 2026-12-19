@@ -20,6 +20,7 @@
       {"kind": "transcript", "text": "Ich bin gehen nach Hause"},
       {"kind": "timing", "stage": "listen", "duration_ms": 1000},
       {"kind": "state", "mode": "awaiting-llm"},
+      {"kind": "difficulty", "level": "A1", "max_sentence_words": 6, "known_words": 0},
       {"kind": "timing", "stage": "llm", "duration_ms": 400},
       {"kind": "failure", "stage": "llm", "text": "llm unavailable"},
       {"kind": "state", "mode": "listening"},
