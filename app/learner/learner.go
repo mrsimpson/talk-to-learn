@@ -27,5 +27,10 @@ func Apply(p Profile, evidence []Evidence) Profile {
 	}
 	sort.Strings(vocabulary)
 
-	return Profile{KnownVocabulary: vocabulary, ErrorPatterns: patterns}
+	return Profile{
+		Level:            p.Level,
+		MaxSentenceWords: p.MaxSentenceWords,
+		KnownVocabulary:  vocabulary,
+		ErrorPatterns:    patterns,
+	}
 }

@@ -20,7 +20,9 @@ func ExceedsDifficultyTarget(sentence string, c Constraints) bool {
 }
 
 // WHY: vocabulary and error patterns are copied, so profile and constraints never share memory,
-// and the result's collections are never nil, so equal constraints compare equal.
+// and the result's collections are never nil, so equal constraints compare equal. The level and
+// the cap come from the profile when it carries them — the configured difficulty (the knob until
+// F6's assessment exists) — and take the A1/six-word default otherwise.
 func Derive(p Profile) Constraints {
 	vocabulary := make([]string, len(p.KnownVocabulary))
 	copy(vocabulary, p.KnownVocabulary)
@@ -29,10 +31,19 @@ func Derive(p Profile) Constraints {
 		patterns[name] = n
 	}
 
+	level := defaultLevel
+	if p.Level != "" {
+		level = p.Level
+	}
+	maxWords := defaultMaxSentenceWords
+	if p.MaxSentenceWords > 0 {
+		maxWords = p.MaxSentenceWords
+	}
+
 	return Constraints{
-		Level:            defaultLevel,
+		Level:            level,
 		KnownVocabulary:  vocabulary,
 		ErrorPatterns:    patterns,
-		MaxSentenceWords: defaultMaxSentenceWords,
+		MaxSentenceWords: maxWords,
 	}
 }
