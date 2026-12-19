@@ -8,6 +8,10 @@ import "context"
 // text verbatim.
 type SpeakCommand struct {
 	Text string
+	// WHY: the language the text is written in, as an ISO 639-1 code — the voice picks the
+	// speaker for it. The conductor tags it from the practice marker: the practice sentence is
+	// the target language, the guidance the mother tongue. Empty takes the engine's default.
+	Language string
 }
 
 type Voice interface {
