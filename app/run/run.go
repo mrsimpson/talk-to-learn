@@ -41,6 +41,12 @@ type Config struct {
 	// takes the MVP pair — M9's language pack will feed it from data.
 	MotherTongue   string
 	TargetLanguage string
+
+	// WHY: the difficulty knob (live run 8, user): the starting CEFR level and the sentence
+	// word cap the capability model derives from — empty/zero takes the A1/six-word default.
+	// They ride the profile the store seeds; M6's database will carry the assessed values.
+	Level            string
+	MaxSentenceWords int
 }
 
 // WHY: voice input is wired when the config says so — the binary names the catalogue models

@@ -211,3 +211,53 @@ func TestRunRejectsNonPositiveTimeout(t *testing.T) {
 		})
 	}
 }
+
+// WHY: the difficulty knob's level is a CEFR code (F6: A1–C2); an unknown one must fail the run
+// visibly — before a program, a conductor or a request starts — rather than ride the seeded
+// profile into the prompt as garbage the model has to guess around.
+func TestRunRejectsAnUnknownLevel(t *testing.T) {
+	cfg := runConfig("http://127.0.0.1:1/v1")
+	cfg.Level = "X9"
+
+	// WHY: same hang-into-failure shape as the timeout pin — without the validation the wiring
+	// would start the program and block.
+	done := startRun(cfg)
+	err := awaitRun(t, done, 2*time.Second)
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "level") {
+		t.Errorf("run.Run with Level = %q returned %v, want a prompt error mentioning the level", cfg.Level, err)
+	}
+}
+
+// WHY: the knob end to end — the configured level and cap ride the seeded profile through the
+// capability model onto the difficulty event and into the rendered view, so the user can finally
+// see and test a difficulty other than the A1 default. Lowercase on purpose: -level b1 is b1.
+func TestRunShowsTheConfiguredDifficulty(t *testing.T) {
+	llm := &fakeLLM{}
+	srv := httptest.NewServer(llm.handler())
+	defer srv.Close()
+
+	keysR, keysW := io.Pipe()
+	defer keysW.Close()
+	frames := &syncBuffer{}
+
+	cfg := runConfig(srv.URL)
+	cfg.Level = "b1"
+	cfg.MaxSentenceWords = 9
+
+	done := startRun(cfg,
+		tea.WithInput(keysR),
+		tea.WithOutput(frames),
+		tea.WithWindowSize(shutdownWidth, shutdownHeight),
+		tea.WithoutSignalHandler(),
+	)
+	typeKeys(keysW, "hi\r")
+
+	// WHY: the difficulty event rides the first scenario request — the profile loads before the
+	// LLM call — so the configured target is on screen before any answer arrives.
+	awaitText(t, frames, "[difficulty B1, max 9 words, 0 known]")
+
+	typeKeys(keysW, "q\r")
+	if err := awaitRun(t, done, runReturnLimit); err != nil && !errors.Is(err, context.Canceled) {
+		t.Errorf("run.Run = %v, want nil or the context error: the knob run exits cleanly", err)
+	}
+}
