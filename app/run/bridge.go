@@ -20,7 +20,10 @@ type voiceBridge struct {
 	pump   *tui.Pump
 	events voiceEvents
 	logf   func(format string, args ...any)
-	buf    strings.Builder
+	// WHY: the half-duplex gate — while it is active the microphone hears the tutor, not the
+	// learner; the bridge drops those transcripts instead of buffering them.
+	gate *speechGate
+	buf  strings.Builder
 }
 
 // WHY: the events source the bridge pulls — *voice.Pipeline satisfies it, and the tests script

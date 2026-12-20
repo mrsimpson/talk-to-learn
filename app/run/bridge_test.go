@@ -26,26 +26,30 @@ import (
 )
 
 type fakeEvents struct {
-	// WHY: the steps are a union — voice.Event or error — so a test scripts one interleaved
-	// sequence of results, exactly as the pipeline yields them.
+	// WHY: the steps are a union — voice.Event, error or func — so a test scripts one interleaved
+	// sequence of results, exactly as the pipeline yields them; a func step runs when pulled and
+	// yields nothing (the test flips the gate mid-stream).
 	steps []any
 	i     int
 }
 
 func (f *fakeEvents) Next(_ context.Context) (voice.Event, error) {
-	if f.i >= len(f.steps) {
-		return voice.Event{}, io.EOF
+	for f.i < len(f.steps) {
+		switch s := f.steps[f.i].(type) {
+		case error:
+			f.i++
+			return voice.Event{}, s
+		case voice.Event:
+			f.i++
+			return s, nil
+		case func():
+			f.i++
+			s()
+		default:
+			panic("fakeEvents: step is neither an event, an error nor a func")
+		}
 	}
-	switch s := f.steps[f.i].(type) {
-	case error:
-		f.i++
-		return voice.Event{}, s
-	case voice.Event:
-		f.i++
-		return s, nil
-	default:
-		panic("fakeEvents: step is neither an event nor an error")
-	}
+	return voice.Event{}, io.EOF
 }
 
 func transcriptEvent(text string) voice.Event {
@@ -248,5 +252,76 @@ func TestVoiceBridgeStopsOnCancelledContext(t *testing.T) {
 	}
 	if got := drainPump(t, pump); len(got) != 0 {
 		t.Errorf("inputs = %+v, want none: a cancelled run queues nothing", got)
+	}
+}
+
+// WHY: a deterministic clock for the gate's tail — the test moves time, the gate reads it.
+type fakeGateClock struct{ now time.Time }
+
+func (c *fakeGateClock) Now() time.Time { return c.now }
+
+// WHY: the half-duplex gate (live run 10) — the tutor hears itself: its own words come back as
+// learner turns and the conversation drives itself, never waiting for the learner. The bridge's
+// side of the gate: while it is active the transcripts are the echo and never reach the
+// conductor.
+func TestVoiceBridgeDropsTheEchoWhileTheGateIsActive(t *testing.T) {
+	events := &fakeEvents{steps: []any{
+		transcriptEvent("Ich möchte einen Kaffee, bitte."),
+		turnEndEvent(),
+	}}
+	pump := tui.NewPump()
+	logf, _ := captureLog()
+	gate := newSpeechGate(realClock{})
+	gate.begin()
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: gate}
+	b.run(context.Background())
+
+	if got := drainPump(t, pump); len(got) != 0 {
+		t.Errorf("inputs = %+v, want none: the tutor's echo never becomes a learner turn", got)
+	}
+}
+
+// WHY: the recorded barge-in decision — a transcript that arrived while the tutor's LLM call was
+// in flight (before the gate opened) is queued and processed after the answer. Its turn-end can
+// land while the gate is active; the buffer predates the gate and must survive it.
+func TestVoiceBridgeKeepsABargeInBufferedBeforeTheGate(t *testing.T) {
+	gate := newSpeechGate(realClock{})
+	events := &fakeEvents{steps: []any{
+		transcriptEvent("Und einen Kaffee."),
+		func() { gate.begin() },
+		turnEndEvent(),
+	}}
+	pump := tui.NewPump()
+	logf, _ := captureLog()
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: gate}
+	b.run(context.Background())
+
+	got := drainPump(t, pump)
+	if len(got) != 1 || got[0].Text != "Und einen Kaffee." {
+		t.Errorf("inputs = %+v, want the pre-gate barge-in delivered", got)
+	}
+}
+
+// WHY: the tail is whisper's lag, not a lockout — after it the microphone is free again and the
+// learner's speech reaches the conductor.
+func TestVoiceBridgeOpensTheMicrophoneAfterTheTail(t *testing.T) {
+	clock := &fakeGateClock{now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)}
+	gate := newSpeechGate(clock)
+	gate.begin()
+	gate.end(1500 * time.Millisecond)
+	events := &fakeEvents{steps: []any{
+		transcriptEvent("Noch eins."),
+		func() { clock.now = clock.now.Add(2 * time.Second) },
+		transcriptEvent("Und bitte."),
+		turnEndEvent(),
+	}}
+	pump := tui.NewPump()
+	logf, _ := captureLog()
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: gate}
+	b.run(context.Background())
+
+	got := drainPump(t, pump)
+	if len(got) != 1 || got[0].Text != "Und bitte." {
+		t.Errorf("inputs = %+v, want only the post-tail transcript", got)
 	}
 }
