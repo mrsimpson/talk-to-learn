@@ -67,9 +67,22 @@ func newSpeechSwitch(speaker voice.Voice, gate *speechGate) *speechSwitch {
 }
 
 func (s *speechSwitch) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
-	// WHY: red phase — the contract is pinned; the implementation lands in the green phase.
-	return nil
+	s.mu.Lock()
+	on := s.on
+	s.mu.Unlock()
+	if !on {
+		return nil
+	}
+	// WHY: the gate opens for the whole utterance and closes a beat after it — the tail is
+	// whisper's lag, the time the last sentence's transcript still needs to reach the bridge.
+	s.gate.begin()
+	defer s.gate.end(speechTail)
+	return s.speaker.Speak(ctx, cmd)
 }
+
+// WHY: the tail — whisper's lag between the audio's end and the last transcript event reaching
+// the bridge; tuned against the live chain, revisited if an echo leaks past it.
+const speechTail = 1500 * time.Millisecond
 
 // WHY: Toggle returns the new state — the shell shows it in the status bar.
 func (s *speechSwitch) Toggle() bool {
