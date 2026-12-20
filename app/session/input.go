@@ -17,6 +17,10 @@ const (
 	CommandRepeatTarget Command = "repeat-target"
 	// WHY: session-level — the conductor replays the last spoken text; the machine is not involved.
 	CommandListenAgain Command = "listen-again"
+	// WHY: session-level — the conductor voices the last practice sentence (the target-language
+	// sentence to say) on demand; the machine is not involved. The tutor is text-first by default
+	// (live run 10): this is the explicit "hear it" action.
+	CommandSpeakLast Command = "speak-last"
 )
 
 // WHY: the JSON encoding is the language-neutral wire contract — plain data, no engine types;

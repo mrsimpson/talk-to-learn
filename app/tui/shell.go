@@ -18,12 +18,6 @@ type Shell struct {
 
 	events []session.Event
 	input  string
-
-	// WHY: the speech toggle the wiring installs — the 's' key flips the voice switch through it
-	// and the new state feeds the status bar. Nil (the text-only runs, the tests) leaves 's'
-	// inert and promises no voice.
-	speechToggle func() bool
-	speechOn     bool
 }
 
 func NewShell(ctx context.Context, width int, pump *Pump, sink session.CommandSink, cancel context.CancelFunc) *Shell {
@@ -35,31 +29,12 @@ func (s *Shell) Publish(e session.Event) {
 }
 
 func (s *Shell) KeyPress(key Key) error {
-	switch key {
-	case KeyCtrlC:
+	if key == KeyCtrlC {
 		s.cancel()
-		return nil
-	case KeySpeech:
-		// WHY: the speech toggle is wiring, not a session command — it flips the voice switch
-		// in-process and never reaches the sink (the conductor never learns of it).
-		if s.speechToggle != nil {
-			s.speechOn = s.speechToggle()
-		}
 		return nil
 	}
 	return HandleKey(s.ctx, key, s.sink, s.cancel)
 }
-
-// WHY: the wiring installs the toggle — the 's' key flips the voice switch through it.
-func (s *Shell) SetSpeechToggle(toggle func() bool) {
-	s.speechToggle = toggle
-}
-
-// WHY: the status bar shows the speech state only when a voice exists at all — available tells
-// whether the wiring installed a toggle; on tells whether the tutor speaks now.
-func (s *Shell) SpeechAvailable() bool { return s.speechToggle != nil }
-
-func (s *Shell) SpeechOn() bool { return s.speechOn }
 
 // WHY: only exactly "" is empty — a whitespace-only line is text that the machine's rules
 // normalize or reject, never something the shell judges.

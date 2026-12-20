@@ -21,9 +21,15 @@ type Clock interface {
 }
 
 type Deps struct {
-	User     string
-	Inputs   InputSource
-	Voice    voice.Voice
+	User   string
+	Inputs InputSource
+	// WHY: the voice the conversation itself flows through — text-first by default (live run 10),
+	// so in production this is silent and the tutor's words reach the screen, not the air.
+	Voice voice.Voice
+	// WHY: the voice the explicit "hear it" actions use — the on-demand speech of the last
+	// practice sentence (the 's' command). In production this is the gated speaker; a nil Speaker
+	// simply has nothing to voice on demand.
+	Speaker  voice.Voice
 	LLM      LLM
 	Store    Store
 	Clock    Clock
@@ -52,7 +58,13 @@ type Session struct {
 	// listen-again replays it with the same distinct rendering it first had.
 	lastSpokenPractice    bool
 	lastSpokenTranslation string
-	history               []Message
+	// WHY: the last practice sentence — the target-language sentence to say — and its gloss. The
+	// 's' command voices it on demand (live run 10: text-first by default, speech on request);
+	// it is kept apart from lastSpoken because the last thing spoken may be guidance, while the
+	// sentence to say is the last one marked practice.
+	lastPractice            string
+	lastPracticeTranslation string
+	history                 []Message
 	// WHY: the last scenario answer's practice sentence and its mother-tongue gloss — the machine
 	// flattens the answer and never sees the translation, so the conductor keeps it to attach to
 	// the practice speak (matched by sentence) and to replay with listen-again. A judge answer
@@ -116,6 +128,15 @@ func (s *Session) command(ctx context.Context, c Command) error {
 			return nil
 		}
 		return s.speak(ctx, s.lastSpoken, s.lastSpokenPractice, s.lastSpokenTranslation)
+	case CommandSpeakLast:
+		// WHY: the explicit "hear it" — voice the last practice sentence through the Speaker (the
+		// gated, on-demand voice), not the conversation Voice. With no practice sentence yet, or
+		// no on-demand voice wired, there is nothing to voice, and the drop says so visibly.
+		if s.lastPractice == "" || s.deps.Speaker == nil {
+			s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonNothingSpoken})
+			return nil
+		}
+		return s.speakLastPractice(ctx)
 	default:
 		s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonUnknownCommand})
 		return nil
@@ -353,6 +374,26 @@ func (s *Session) speak(ctx context.Context, text string, practice bool, transla
 	s.lastSpoken = text
 	s.lastSpokenPractice = practice
 	s.lastSpokenTranslation = translation
+	// WHY: the practice sentence is the target-language sentence to say — kept for the 's'
+	// command, which voices it on demand even though the conversation itself stays text-first.
+	if practice {
+		s.lastPractice = text
+		s.lastPracticeTranslation = translation
+	}
+	return nil
+}
+
+// WHY: the 's' one-shot — voice the last practice sentence through the Speaker (the gated,
+// on-demand voice), in the target language, with its gloss on screen. It does not touch the
+// conversation state (lastSpoken and the history stay as they are): hearing the sentence is not
+// saying it, and the conductor must not mistake the two.
+func (s *Session) speakLastPractice(ctx context.Context) error {
+	s.publish(Event{Kind: KindTutorText, Text: s.lastPractice, Practice: true, Translation: s.lastPracticeTranslation})
+	start := s.deps.Clock.Now()
+	if err := s.deps.Speaker.Speak(ctx, voice.SpeakCommand{Text: s.lastPractice, Language: s.deps.Languages.TargetLanguageCode}); err != nil {
+		return fmt.Errorf("speak: %w", err)
+	}
+	s.publishTiming(StageSpeak, start)
 	return nil
 }
 

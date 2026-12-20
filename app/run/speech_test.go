@@ -1,9 +1,8 @@
 package run
 
-// WHY: the speech switch (user decision, live run 10): the tutor does not speak by default — the
-// learner makes it talk with the 's' key, and when it speaks, the half-duplex gate is active so
-// the tutor never hears itself. These tests pin the switch's side: silence by default, speech and
-// gating when on, and the gate closing after the tail.
+// WHY: the gated voice (user decision, live run 10): the conversation is text-first, and the 's'
+// key voices the last practice sentence once — through this voice, with the half-duplex gate open
+// so the tutor never hears itself. There is no mode: each press is one sentence, then silence.
 
 import (
 	"context"
@@ -14,7 +13,7 @@ import (
 )
 
 // WHY: the speaker fake records what it was told to speak and whether the gate was active while
-// it spoke — the switch's whole contract in one observation.
+// it spoke — the gated voice's whole contract in one observation.
 type fakeSpeaker struct {
 	spoke       []string
 	gate        *speechGate
@@ -29,28 +28,13 @@ func (f *fakeSpeaker) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 	return nil
 }
 
-func TestSpeechSwitchStaysSilentByDefaultAndGatesWhenOn(t *testing.T) {
+func TestGatedVoiceVoicesAndGatesAroundTheSpeak(t *testing.T) {
 	clock := &fakeGateClock{now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)}
 	gate := newSpeechGate(clock)
 	speaker := &fakeSpeaker{gate: gate}
-	sw := newSpeechSwitch(speaker, gate)
-	ctx := context.Background()
+	gv := newGatedVoice(speaker, gate)
 
-	// WHY: the default — the tutor does not speak; the learner's words reach the conductor, the
-	// speaker stays untouched.
-	if err := sw.Speak(ctx, voice.SpeakCommand{Text: "Fast richtig."}); err != nil {
-		t.Fatalf("Speak = %v, want nil", err)
-	}
-	if len(speaker.spoke) != 0 {
-		t.Errorf("the tutor spoke %q by default, want silence until the learner asks", speaker.spoke)
-	}
-
-	// WHY: the learner presses 's' — the switch flips, and the next speak goes to the speaker
-	// with the gate active around it.
-	if on := sw.Toggle(); !on {
-		t.Fatal("Toggle = false, want the switch on")
-	}
-	if err := sw.Speak(ctx, voice.SpeakCommand{Text: "Sehr gut!"}); err != nil {
+	if err := gv.Speak(context.Background(), voice.SpeakCommand{Text: "Sehr gut!"}); err != nil {
 		t.Fatalf("Speak = %v, want nil", err)
 	}
 	if len(speaker.spoke) != 1 || speaker.spoke[0] != "Sehr gut!" {
@@ -60,7 +44,7 @@ func TestSpeechSwitchStaysSilentByDefaultAndGatesWhenOn(t *testing.T) {
 		t.Error("the gate was not active while the tutor spoke — the echo would reach the conductor")
 	}
 
-	// WHY: the gate closes after the tail — whisper's lag is over, the microphone is free.
+	// WHY: the gate closes after the tail — whisper's lag is over, the microphone is free again.
 	clock.now = clock.now.Add(2 * time.Second)
 	if gate.active() {
 		t.Error("the gate is still active after the tail — the microphone would stay locked")

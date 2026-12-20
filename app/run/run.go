@@ -141,11 +141,12 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		}
 	}
 
-	// WHY: the voice output — the tutor speaks the guidance in the mother tongue and the practice
-	// sentence in the target, through piper and the player. Without configured voices the silent
-	// voice keeps the event flow honest (the keyboard-only session, the tests); a binary that is
-	// not there fails the run visibly instead of silence at the first turn.
-	spokenVoice := voice.Voice(silentVoice{})
+	// WHY: the voice output — the tutor's words reach the screen, not the air, by default (live
+	// run 10: the conversation is text-first). The speaker (piper + player) is built only when
+	// voices are configured, and it serves the explicit 's' command — the on-demand speech of the
+	// last practice sentence — through the half-duplex gate. A binary that is not there fails the
+	// run visibly instead of silence at the first turn.
+	var speaker voice.Voice
 	if len(cfg.Voice.TTSVoices) > 0 {
 		modelDir, err := resolveModelDir(cfg.Voice.ModelDir)
 		if err != nil {
@@ -168,7 +169,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			// discovers it next to the model, and both are verified files.
 			voices[lang] = piper.Voice{Model: model, Config: model + ".json"}
 		}
-		spokenVoice = voice.NewSpeaker(
+		speaker = voice.NewSpeaker(
 			piper.New(piper.Config{Binary: piperBin, Models: models.New(modelDir), Voices: voices}),
 			coreaudio.New(coreaudio.Config{Player: playerBin}),
 		)
@@ -183,15 +184,14 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// logs through the listener, so a dying microphone is visible in the UI instead of on the
 	// terminal behind it.
 	// WHY: the gate is created once per run and shared: the bridge consults it before buffering,
-	// and the speech switch (the tutor's voice) opens and closes it around each utterance. It is
-	// created before the bridge goroutine so both see the same one.
+	// and the gated voice (the 's' on-demand speech) opens and closes it around each utterance. It
+	// is created before the bridge goroutine so both see the same one.
 	gate := newSpeechGate(realClock{})
-	// WHY: the speech switch — the tutor is silent by default and the learner makes it talk with
-	// the 's' key. The toggle is installed only when voices are configured, so the status bar
-	// never promises a voice that is not there.
-	speech := newSpeechSwitch(spokenVoice, gate)
-	if len(cfg.Voice.TTSVoices) > 0 {
-		shell.SetSpeechToggle(speech.Toggle)
+	// WHY: the on-demand voice behind the 's' command — the gated speaker, wired only when voices
+	// are configured; with no voices there is nothing to voice and the command drops visibly.
+	var onDemandVoice voice.Voice
+	if speaker != nil {
+		onDemandVoice = newGatedVoice(speaker, gate)
 	}
 	var bridgeDone chan struct{}
 	if pipeline != nil {
@@ -233,7 +233,10 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			}),
 			timeout: cfg.Timeout,
 		},
-		Voice:    speech,
+		// WHY: the conversation is text-first — its voice is silent, the words reach the screen.
+		// The on-demand voice (the gated speaker) serves the 's' command alone.
+		Voice:    silentVoice{},
+		Speaker:  onDemandVoice,
 		Store:    seedStore{profile: seedProfile(level, cfg.MaxSentenceWords)},
 		Clock:    realClock{},
 		Listener: listener,

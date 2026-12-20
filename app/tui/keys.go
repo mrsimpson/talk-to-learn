@@ -11,9 +11,8 @@ const (
 	KeyListenAgain  Key = "l"
 	// WHY: quit is not a session command and never reaches a sink — it cancels the run in-process.
 	KeyQuit Key = "q"
-	// WHY: the speech toggle is not a session command either — it flips the wiring's voice switch
-	// in-process (live run 10: the tutor does not speak by default). Like ctrl+c it never reaches
-	// the sink; the shell calls the toggle the composition root installed.
+	// WHY: the one-shot speech of the last practice sentence (live run 10) — a session command
+	// like the others, not a mode: the tutor is text-first, and 's voices the sentence to say once.
 	KeySpeech Key = "s"
 )
 
@@ -32,6 +31,7 @@ type Binding struct {
 var Bindings = []Binding{
 	{Key: KeyRepeatTarget, Command: session.CommandRepeatTarget},
 	{Key: KeyListenAgain, Command: session.CommandListenAgain},
+	{Key: KeySpeech, Command: session.CommandSpeakLast},
 	{Key: KeyQuit, Quit: true},
 }
 

@@ -14,7 +14,8 @@ import (
 // driving itself and never waiting for the learner. While the gate is active the bridge does not
 // hand transcripts to the conductor. The tail after speech covers whisper's lag — the last
 // sentence's transcript can reach the bridge after the playback ended. The gate is the run's
-// coordination between the speaker and the bridge; both are wiring, neither is the core.
+// coordination between the gated voice (the 's' on-demand speech) and the bridge; both are
+// wiring, neither is the core.
 type speechGate struct {
 	mu       sync.Mutex
 	speaking bool
@@ -51,44 +52,28 @@ func (g *speechGate) active() bool {
 	return g.speaking || g.clock.Now().Before(g.until)
 }
 
-// WHY: the speech switch — the tutor does not speak by default (user decision, live run 10): the
-// 's' key flips it, and the switch routes every speak to the speaker (piper + playback, gated) or
-// to silence. The text reaches the screen either way — the conductor publishes the tutor-text
-// event before the voice is asked.
-type speechSwitch struct {
+// WHY: the gated voice — the on-demand speech behind the 's' command (user decision, live run
+// 10): the conversation itself is text-first, and pressing 's' voices the last practice sentence
+// once. Every speak opens the half-duplex gate for the utterance and closes it a whisper-lag tail
+// after, so the tutor never hears itself while it says the sentence aloud. There is no mode and no
+// "on from thereon" — each press is one sentence, then silence again.
+type gatedVoice struct {
 	speaker voice.Voice
 	gate    *speechGate
-	mu      sync.Mutex
-	on      bool
 }
 
-func newSpeechSwitch(speaker voice.Voice, gate *speechGate) *speechSwitch {
-	return &speechSwitch{speaker: speaker, gate: gate}
+func newGatedVoice(speaker voice.Voice, gate *speechGate) *gatedVoice {
+	return &gatedVoice{speaker: speaker, gate: gate}
 }
 
-func (s *speechSwitch) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
-	s.mu.Lock()
-	on := s.on
-	s.mu.Unlock()
-	if !on {
-		return nil
-	}
+func (g *gatedVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 	// WHY: the gate opens for the whole utterance and closes a beat after it — the tail is
 	// whisper's lag, the time the last sentence's transcript still needs to reach the bridge.
-	s.gate.begin()
-	defer s.gate.end(speechTail)
-	return s.speaker.Speak(ctx, cmd)
+	g.gate.begin()
+	defer g.gate.end(speechTail)
+	return g.speaker.Speak(ctx, cmd)
 }
 
 // WHY: the tail — whisper's lag between the audio's end and the last transcript event reaching
 // the bridge; tuned against the live chain, revisited if an echo leaks past it.
 const speechTail = 1500 * time.Millisecond
-
-// WHY: Toggle returns the new state — the shell shows it in the status bar.
-func (s *speechSwitch) Toggle() bool {
-	s.mu.Lock()
-	s.on = !s.on
-	on := s.on
-	s.mu.Unlock()
-	return on
-}

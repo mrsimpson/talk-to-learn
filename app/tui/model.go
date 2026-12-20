@@ -98,15 +98,6 @@ func (m *Model) statusBar() string {
 	if difficulty != "" {
 		parts = append(parts, difficulty)
 	}
-	// WHY: the speech state — the hint shows exactly when the voice is one keypress away, and
-	// never promises a voice that is not there (no toggle installed, no segment).
-	if m.shell.SpeechAvailable() {
-		if m.shell.SpeechOn() {
-			parts = append(parts, "speech on")
-		} else {
-			parts = append(parts, "press s for speech")
-		}
-	}
 	if len(parts) == 0 {
 		return ""
 	}
