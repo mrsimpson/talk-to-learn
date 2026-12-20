@@ -11,6 +11,10 @@ const (
 	KeyListenAgain  Key = "l"
 	// WHY: quit is not a session command and never reaches a sink — it cancels the run in-process.
 	KeyQuit Key = "q"
+	// WHY: the speech toggle is not a session command either — it flips the wiring's voice switch
+	// in-process (live run 10: the tutor does not speak by default). Like ctrl+c it never reaches
+	// the sink; the shell calls the toggle the composition root installed.
+	KeySpeech Key = "s"
 )
 
 // WHY: ctrl+c is the terminal's interrupt key, not a binding of the key contract (Bindings); the

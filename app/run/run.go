@@ -186,6 +186,13 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// and the speech switch (the tutor's voice) opens and closes it around each utterance. It is
 	// created before the bridge goroutine so both see the same one.
 	gate := newSpeechGate(realClock{})
+	// WHY: the speech switch — the tutor is silent by default and the learner makes it talk with
+	// the 's' key. The toggle is installed only when voices are configured, so the status bar
+	// never promises a voice that is not there.
+	speech := newSpeechSwitch(spokenVoice, gate)
+	if len(cfg.Voice.TTSVoices) > 0 {
+		shell.SetSpeechToggle(speech.Toggle)
+	}
 	var bridgeDone chan struct{}
 	if pipeline != nil {
 		bridgeDone = make(chan struct{})
@@ -226,7 +233,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			}),
 			timeout: cfg.Timeout,
 		},
-		Voice:    spokenVoice,
+		Voice:    speech,
 		Store:    seedStore{profile: seedProfile(level, cfg.MaxSentenceWords)},
 		Clock:    realClock{},
 		Listener: listener,
