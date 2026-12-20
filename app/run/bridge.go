@@ -65,6 +65,13 @@ func (b *voiceBridge) run(ctx context.Context) {
 		consecutive = 0
 		switch ev.Kind {
 		case voice.EventTranscript:
+			// WHY: while the gate is active the microphone hears the tutor, not the learner —
+			// the echo is dropped, never buffered, so it can never become a learner turn. A
+			// turn-end still delivers whatever the buffer holds from before the gate: the
+			// recorded barge-in (a transcript from while the LLM call ran) survives it.
+			if b.gate.active() {
+				continue
+			}
 			b.buf.WriteString(ev.Transcript.Text)
 			b.buf.WriteByte(' ')
 		case voice.EventTurnEnd:

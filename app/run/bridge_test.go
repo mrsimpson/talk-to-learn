@@ -94,7 +94,7 @@ func TestVoiceBridgeBuffersSentencesUntilTheTurn(t *testing.T) {
 	}}
 	pump := tui.NewPump()
 	logf, lines := captureLog()
-	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{})}
 	b.run(context.Background())
 
 	got := drainPump(t, pump)
@@ -127,7 +127,7 @@ func TestVoiceBridgeResetsTheBufferBetweenTurns(t *testing.T) {
 	}}
 	pump := tui.NewPump()
 	logf, _ := captureLog()
-	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{})}
 	b.run(context.Background())
 
 	got := drainPump(t, pump)
@@ -143,7 +143,7 @@ func TestVoiceBridgeTurnEvaporatesWhenNoSentenceMadeIt(t *testing.T) {
 	events := &fakeEvents{steps: []any{turnEndEvent()}}
 	pump := tui.NewPump()
 	logf, _ := captureLog()
-	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{})}
 	b.run(context.Background())
 
 	if got := drainPump(t, pump); len(got) != 0 {
@@ -156,7 +156,7 @@ func TestVoiceBridgeGivesUpAfterConsecutiveErrors(t *testing.T) {
 	events := &fakeEvents{steps: []any{boom, boom, boom}}
 	pump := tui.NewPump()
 	logf, lines := captureLog()
-	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{})}
 	b.run(context.Background())
 
 	// WHY: the give-up's whole point is that the conductor's Run returns — the pump closes, and
@@ -198,7 +198,7 @@ func TestVoiceBridgeErrorCounterResetsOnEvents(t *testing.T) {
 	}}
 	pump := tui.NewPump()
 	logf, lines := captureLog()
-	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{})}
 	b.run(context.Background())
 
 	for _, line := range *lines {
@@ -221,7 +221,7 @@ func TestVoiceBridgeGiveUpDropsTheBuffer(t *testing.T) {
 	events := &fakeEvents{steps: []any{transcriptEvent("Ein Satz"), boom, boom, boom}}
 	pump := tui.NewPump()
 	logf, lines := captureLog()
-	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{})}
 	b.run(context.Background())
 
 	if got := drainPump(t, pump); len(got) != 0 {
@@ -242,7 +242,7 @@ func TestVoiceBridgeStopsOnCancelledContext(t *testing.T) {
 	events := &fakeEvents{steps: []any{transcriptEvent("Ein Satz"), turnEndEvent()}}
 	pump := tui.NewPump()
 	logf, lines := captureLog()
-	b := &voiceBridge{pump: pump, events: events, logf: logf}
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{})}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	b.run(ctx)

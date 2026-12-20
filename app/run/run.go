@@ -182,6 +182,10 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// WHY: the bridge runs on its own goroutine — the pipeline is pulled, never pushed — and
 	// logs through the listener, so a dying microphone is visible in the UI instead of on the
 	// terminal behind it.
+	// WHY: the gate is created once per run and shared: the bridge consults it before buffering,
+	// and the speech switch (the tutor's voice) opens and closes it around each utterance. It is
+	// created before the bridge goroutine so both see the same one.
+	gate := newSpeechGate(realClock{})
 	var bridgeDone chan struct{}
 	if pipeline != nil {
 		bridgeDone = make(chan struct{})
@@ -190,6 +194,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			bridge := &voiceBridge{
 				pump:   pump,
 				events: pipeline,
+				gate:   gate,
 				logf: func(format string, args ...any) {
 					listener.Publish(session.Event{
 						Kind:  session.KindFailure,
