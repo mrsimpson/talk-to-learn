@@ -77,3 +77,29 @@ func (g *gatedVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 // WHY: the tail — whisper's lag between the audio's end and the last transcript event reaching
 // the bridge; tuned against the live chain, revisited if an echo leaks past it.
 const speechTail = 1500 * time.Millisecond
+
+// WHY: the microphone mute (live run 10) — the user disables the mic with 'm' and the bridge drops
+// every transcript while it is on, so the tutor stops listening; the voice output is untouched ('s'
+// still voices the last practice sentence). It is separate from the speech gate on purpose: the
+// gate suppresses input because the tutor is speaking (echo), the mute because the user asked for
+// silence — different reasons, one effect at the bridge. The mic hardware keeps capturing while
+// muted; the transcripts are dropped, not prevented at the source — a true hardware mic-off is a
+// follow-up.
+type micMute struct {
+	mu    sync.Mutex
+	muted bool
+}
+
+// WHY: Toggle returns the new state — the shell shows the mute in the status bar.
+func (m *micMute) Toggle() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.muted = !m.muted
+	return m.muted
+}
+
+func (m *micMute) IsMuted() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.muted
+}

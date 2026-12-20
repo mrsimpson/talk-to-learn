@@ -325,3 +325,58 @@ func TestVoiceBridgeOpensTheMicrophoneAfterTheTail(t *testing.T) {
 		t.Errorf("inputs = %+v, want only the post-tail transcript", got)
 	}
 }
+
+// WHY: the microphone mute (live run 10) — 'm' disables the mic and the bridge drops every
+// transcript while it is on, so the tutor stops listening; the voice output is untouched.
+func TestMicMuteToggle(t *testing.T) {
+	m := &micMute{}
+	if m.IsMuted() {
+		t.Error("a fresh mute reports muted, want unmuted")
+	}
+	if on := m.Toggle(); !on {
+		t.Error("Toggle = false, want the mute on")
+	}
+	if !m.IsMuted() {
+		t.Error("IsMuted = false after Toggle, want true")
+	}
+	if on := m.Toggle(); on {
+		t.Error("Toggle = true, want the mute off")
+	}
+}
+
+func TestVoiceBridgeDropsTranscriptsWhileMuted(t *testing.T) {
+	mute := &micMute{}
+	mute.Toggle()
+	events := &fakeEvents{steps: []any{
+		transcriptEvent("Hallo"),
+		turnEndEvent(),
+	}}
+	pump := tui.NewPump()
+	logf, _ := captureLog()
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{}), mute: mute}
+	b.run(context.Background())
+
+	if got := drainPump(t, pump); len(got) != 0 {
+		t.Errorf("inputs = %+v, want none: the mic is muted, the tutor listens to nothing", got)
+	}
+}
+
+func TestVoiceBridgeDeliversAgainAfterUnmute(t *testing.T) {
+	mute := &micMute{}
+	mute.Toggle()
+	events := &fakeEvents{steps: []any{
+		transcriptEvent("Hallo"),
+		func() { mute.Toggle() },
+		transcriptEvent("Tschüss"),
+		turnEndEvent(),
+	}}
+	pump := tui.NewPump()
+	logf, _ := captureLog()
+	b := &voiceBridge{pump: pump, events: events, logf: logf, gate: newSpeechGate(realClock{}), mute: mute}
+	b.run(context.Background())
+
+	got := drainPump(t, pump)
+	if len(got) != 1 || got[0].Text != "Tschüss" {
+		t.Errorf("inputs = %+v, want only the post-unmute transcript", got)
+	}
+}

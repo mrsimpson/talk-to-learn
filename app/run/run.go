@@ -187,6 +187,13 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// and the gated voice (the 's' on-demand speech) opens and closes it around each utterance. It
 	// is created before the bridge goroutine so both see the same one.
 	gate := newSpeechGate(realClock{})
+	// WHY: the mic mute — shared by the bridge (drops transcripts while muted) and the 'm' key
+	// (the toggle the shell flips). It is wired only when there is a microphone to mute: the
+	// keyboard-only runs install no toggle, so 'm' is inert and the status bar shows no mute.
+	mute := &micMute{}
+	if pipeline != nil {
+		shell.SetMuteToggle(mute.Toggle)
+	}
 	// WHY: the on-demand voice behind the 's' command — the gated speaker, wired only when voices
 	// are configured; with no voices there is nothing to voice and the command drops visibly.
 	var onDemandVoice voice.Voice
@@ -202,6 +209,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 				pump:   pump,
 				events: pipeline,
 				gate:   gate,
+				mute:   mute,
 				logf: func(format string, args ...any) {
 					listener.Publish(session.Event{
 						Kind:  session.KindFailure,

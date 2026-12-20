@@ -23,6 +23,10 @@ type voiceBridge struct {
 	// WHY: the half-duplex gate — while it is active the microphone hears the tutor, not the
 	// learner; the bridge drops those transcripts instead of buffering them.
 	gate *speechGate
+	// WHY: the microphone mute — while it is on the bridge drops every transcript, so a muted mic
+	// never reaches the conductor. Nil means no mute is wired (the keyboard-only runs, tests
+	// without a mic), which is simply never muted.
+	mute *micMute
 	buf  strings.Builder
 }
 
@@ -66,10 +70,11 @@ func (b *voiceBridge) run(ctx context.Context) {
 		switch ev.Kind {
 		case voice.EventTranscript:
 			// WHY: while the gate is active the microphone hears the tutor, not the learner —
-			// the echo is dropped, never buffered, so it can never become a learner turn. A
-			// turn-end still delivers whatever the buffer holds from before the gate: the
-			// recorded barge-in (a transcript from while the LLM call ran) survives it.
-			if b.gate.active() {
+			// the echo is dropped, never buffered, so it can never become a learner turn. While
+			// the mic is muted the learner asked for silence — the same drop. A turn-end still
+			// delivers whatever the buffer holds from before either: the recorded barge-in (a
+			// transcript from while the LLM call ran) survives both.
+			if b.gate.active() || (b.mute != nil && b.mute.IsMuted()) {
 				continue
 			}
 			b.buf.WriteString(ev.Transcript.Text)

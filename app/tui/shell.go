@@ -18,6 +18,12 @@ type Shell struct {
 
 	events []session.Event
 	input  string
+
+	// WHY: the mic-mute toggle the wiring installs — 'm' flips the wiring's mute through it and
+	// the new state feeds the status bar. Nil (the keyboard-only runs, the tests) leaves 'm' inert
+	// and shows no mute, because there is no microphone to mute.
+	muteToggle func() bool
+	muted      bool
 }
 
 func NewShell(ctx context.Context, width int, pump *Pump, sink session.CommandSink, cancel context.CancelFunc) *Shell {
@@ -29,12 +35,29 @@ func (s *Shell) Publish(e session.Event) {
 }
 
 func (s *Shell) KeyPress(key Key) error {
-	if key == KeyCtrlC {
+	switch key {
+	case KeyCtrlC:
 		s.cancel()
+		return nil
+	case KeyMute:
+		// WHY: the mute is wiring, not a session command — it flips the mic mute in-process and
+		// never reaches the sink (the conductor never learns of it).
+		if s.muteToggle != nil {
+			s.muted = s.muteToggle()
+		}
 		return nil
 	}
 	return HandleKey(s.ctx, key, s.sink, s.cancel)
 }
+
+// WHY: the wiring installs the toggle — the 'm' key flips the mic mute through it.
+func (s *Shell) SetMuteToggle(toggle func() bool) {
+	s.muteToggle = toggle
+}
+
+// WHY: Muted reports the mic-mute state for the status bar — true only when a toggle is installed
+// and 'm' has been pressed; the keyboard-only runs never mute.
+func (s *Shell) Muted() bool { return s.muted }
 
 // WHY: only exactly "" is empty — a whitespace-only line is text that the machine's rules
 // normalize or reject, never something the shell judges.

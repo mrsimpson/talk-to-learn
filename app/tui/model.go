@@ -80,7 +80,9 @@ func (m *Model) View() tea.View {
 
 // WHY: the status bar is the machine's own state made visible — the last mode and the current
 // difficulty, the two facts a learner watches while the conversation moves. Empty until the first
-// event carries one; the bar keeps its line either way, so the layout never jumps.
+// event carries one; the bar keeps its line either way, so the layout never jumps. The mic mute is
+// appended in red when on — a state the learner must see, standing out from the quiet bar rather
+// than hiding in it.
 func (m *Model) statusBar() string {
 	var mode, difficulty string
 	for _, e := range m.shell.Events() {
@@ -98,10 +100,18 @@ func (m *Model) statusBar() string {
 	if difficulty != "" {
 		parts = append(parts, difficulty)
 	}
-	if len(parts) == 0 {
-		return ""
+	bar := ""
+	if len(parts) > 0 {
+		bar = styled(styleQuiet, strings.Join(parts, " · "))
 	}
-	return styled(styleQuiet, strings.Join(parts, " · "))
+	if m.shell.Muted() {
+		mute := styled(styleFailure, "muted")
+		if bar != "" {
+			return bar + " · " + mute
+		}
+		return mute
+	}
+	return bar
 }
 
 // WHY: the wrap counts RUNES — the screen counts columns, not bytes, and German umlauts make the
@@ -183,6 +193,8 @@ func (m *Model) press(key tea.Key) {
 		m.shell.KeyPress(KeyQuit)
 	case "s":
 		m.shell.KeyPress(KeySpeech)
+	case "m":
+		m.shell.KeyPress(KeyMute)
 	default:
 		m.shell.Type(key.Text)
 	}

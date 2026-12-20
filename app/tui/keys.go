@@ -14,6 +14,10 @@ const (
 	// WHY: the one-shot speech of the last practice sentence (live run 10) — a session command
 	// like the others, not a mode: the tutor is text-first, and 's voices the sentence to say once.
 	KeySpeech Key = "s"
+	// WHY: the microphone mute (live run 10) — not a session command and not in Bindings: it
+	// toggles the wiring's mic mute in-process (the bridge drops transcripts while muted), so it
+	// never reaches the sink. Like ctrl+c the shell handles it itself.
+	KeyMute Key = "m"
 )
 
 // WHY: ctrl+c is the terminal's interrupt key, not a binding of the key contract (Bindings); the
