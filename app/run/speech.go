@@ -1,10 +1,12 @@
 package run
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
 // WHY: the half-duplex gate (live run 10): the microphone stays open while the tutor speaks, so
@@ -47,4 +49,33 @@ func (g *speechGate) active() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.speaking || g.clock.Now().Before(g.until)
+}
+
+// WHY: the speech switch — the tutor does not speak by default (user decision, live run 10): the
+// 's' key flips it, and the switch routes every speak to the speaker (piper + playback, gated) or
+// to silence. The text reaches the screen either way — the conductor publishes the tutor-text
+// event before the voice is asked.
+type speechSwitch struct {
+	speaker voice.Voice
+	gate    *speechGate
+	mu      sync.Mutex
+	on      bool
+}
+
+func newSpeechSwitch(speaker voice.Voice, gate *speechGate) *speechSwitch {
+	return &speechSwitch{speaker: speaker, gate: gate}
+}
+
+func (s *speechSwitch) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
+	// WHY: red phase — the contract is pinned; the implementation lands in the green phase.
+	return nil
+}
+
+// WHY: Toggle returns the new state — the shell shows it in the status bar.
+func (s *speechSwitch) Toggle() bool {
+	s.mu.Lock()
+	s.on = !s.on
+	on := s.on
+	s.mu.Unlock()
+	return on
 }
