@@ -28,7 +28,10 @@ func TestOpenAISynthesizeSendsTheDocumentedRequest(t *testing.T) {
 	srv := fakeProvider(t, &got, http.StatusOK, fakeAudio)
 	defer srv.Close()
 
-	audio, err := remote.NewOpenAI(testConfig(srv.URL)).Synthesize(context.Background(),
+	// WHY: the profile's endpoint (https://api.openai.com/v1) carries the version, so the base
+	// does too and the adapter appends only /audio/speech.
+	cfg := testConfig(srv.URL + "/v1")
+	audio, err := remote.NewOpenAI(cfg).Synthesize(context.Background(),
 		voice.SynthesizeCommand{Text: "Guten Tag.", Language: "de"})
 	if err != nil {
 		t.Fatalf("Synthesize: %v", err)
