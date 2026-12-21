@@ -572,7 +572,7 @@ id: bb-store-sqlite
 title: Store (SQLite)
 parent: bb-app
 technology: Go, SQLite
-requires: if-store
+requires: if-store, if-learner
 path: app/sqlite
 :::
 ```
