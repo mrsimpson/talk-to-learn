@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/mrsimpson/talk-to-learn/app/run"
 )
 
@@ -67,12 +68,13 @@ func typeKeys(keysW *io.PipeWriter, keys string) {
 
 // WHY: events cross goroutines — conductor, program.Send, Update, render — so the frame buffer is
 // polled with a deadline; a miss turns a hang into a failure and prints what rendered so far,
-// which is where a dropped event shows up.
+// which is where a dropped event shows up. The frames are stripped of escape sequences first: the
+// test cares about the visible words, not the cursor control or color around them.
 func awaitText(t *testing.T, frames *syncBuffer, want string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if strings.Contains(frames.String(), want) {
+		if strings.Contains(ansi.Strip(frames.String()), want) {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -173,7 +175,7 @@ func TestRunReturnsAfterAnExchangeThenQuit(t *testing.T) {
 	)
 
 	typeKeys(keysW, "hi\r")
-	awaitText(t, frames, "< Sehr gut!")
+	awaitText(t, frames, "Sehr gut!")
 
 	typeKeys(keysW, "q\r")
 
@@ -253,8 +255,9 @@ func TestRunShowsTheConfiguredDifficulty(t *testing.T) {
 	typeKeys(keysW, "hi\r")
 
 	// WHY: the difficulty event rides the first scenario request — the profile loads before the
-	// LLM call — so the configured target is on screen before any answer arrives.
-	awaitText(t, frames, "[difficulty B1, max 9 words, 0 known]")
+	// LLM call — so the configured target is on screen before any answer arrives. The header shows
+	// it as "[B1 · 9 words · 0 known]".
+	awaitText(t, frames, "B1 · 9 words")
 
 	typeKeys(keysW, "q\r")
 	if err := awaitRun(t, done, runReturnLimit); err != nil && !errors.Is(err, context.Canceled) {

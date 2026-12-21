@@ -177,7 +177,21 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 
 	pump := tui.NewPump()
 	shell := tui.NewShell(ctx, cfg.InitialWidth, pump, pumpSink{pump: pump}, cancel)
-	program := tea.NewProgram(tui.NewModel(shell), progOpts...)
+	model := tui.NewModel(shell)
+	// WHY: the engine config is composition-root state — the conductor never sees which LLM or
+	// speech engines the run uses — so the wiring injects it into the view once, before the first
+	// paint. The mic is not here: the shell owns that runtime state (the toggle installed below).
+	model.SetConfig(tui.Config{
+		LLMBase:        cfg.BaseURL,
+		LLMModel:       cfg.Model,
+		LLMEffort:      cfg.ReasoningEffort,
+		STTModel:       cfg.Voice.WhisperModel,
+		VADModel:       cfg.Voice.SileroModel,
+		TTSVoices:      cfg.Voice.TTSVoices,
+		MotherTongue:   motherTongue,
+		TargetLanguage: targetLanguage,
+	})
+	program := tea.NewProgram(model, progOpts...)
 	listener := &programListener{program: program, done: make(chan struct{})}
 
 	// WHY: the bridge runs on its own goroutine — the pipeline is pulled, never pushed — and

@@ -1,13 +1,37 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
 var _ tea.Model = (*Model)(nil)
+
+// WHY: the engine/config summary the wiring hands the view — which LLM and speech engines the run
+// uses. The conductor never sees this (it is composition-root state, not conversation state), so it
+// is injected at the tea boundary, not carried on the event stream. Plain data: the view formats it
+// and owns no behaviour. The mic is not here — the shell owns that runtime state.
+type Config struct {
+	LLMBase   string
+	LLMModel  string
+	LLMEffort string
+
+	STTModel string
+	VADModel string
+
+	// WHY: language code → voice name; empty keeps the tutor silent (text-first). The panel lists
+	// them sorted by code.
+	TTSVoices map[string]string
+
+	MotherTongue   string
+	TargetLanguage string
+}
 
 // WHY: program.Send carries the conductor's events from the conductor's goroutine into the single
 // UI goroutine — Shell.Publish is an unlocked append, so the wiring marshals every event through
@@ -19,15 +43,41 @@ type EventMsg struct {
 // WHY: the model is the wiring's adapter around the shell core — it owns the key policy (what a
 // terminal key means given the line's state) and routes the program's messages to the *Shell; it
 // mutates the shell in place, so Update always returns the same model and C1 starts no tea.Cmd.
+// Beside the shell it keeps the view's own state: the engine config to show, the transcript scroll,
+// the help overlay and the narrow-mode panel toggle, plus the transcript layout cache.
 type Model struct {
 	shell  *Shell
+	cfg    Config
 	width  int
 	height int
+
+	// WHY: the transcript scroll is the count of lines held above the viewport; 0 follows the
+	// newest line. Scrolling up anchors the view while new lines arrive below (the transcript()
+	// adjustment), so reading history is not yanked away mid-sentence.
+	scroll int
+	// WHY: the help overlay and the narrow-mode panel toggle are pure view state — no session
+	// command, no wiring; 'any key closes' the overlay and 'tab' swaps the pane on small screens.
+	help  bool
+	panel bool
+
+	// WHY: the transcript layout cache — the laid-out lines, the event count and the width they
+	// were laid out at. A new event or a resize relayouts; otherwise the scroll window is sliced
+	// from the cache, so the per-frame cost is a slice, not a re-wrap of the whole conversation.
+	lines    []string
+	linesRev int
+	linesW   int
+	// WHY: the last rendered body height, so pgup/pgdn move by a real page even before the first
+	// paint has set it.
+	lastBodyH int
 }
 
 func NewModel(shell *Shell) *Model {
 	return &Model{shell: shell, width: shell.Width()}
 }
+
+// WHY: the wiring injects the engine config once, before the first paint — the view reads it every
+// frame, but nothing about it changes mid-run.
+func (m *Model) SetConfig(cfg Config) { m.cfg = cfg }
 
 func (m *Model) Init() tea.Cmd {
 	return nil
@@ -49,110 +99,289 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// WHY: the layout lives at the tea boundary — the shell keeps the event stream, the view renders
-// three regions: the conversation (the newest lines that fit, styled per layer), the status bar
-// (the machine's mode and the current difficulty) and the input line. Wrapping counts runes and
-// happens before styling, so escape bytes never enter the width.
+// WHY: the layout lives at the tea boundary — the shell keeps the event stream, the view renders a
+// full screen: a header (the machine's state), a body (the transcript beside the panel when wide,
+// one or the other when narrow), the input line and a footer of key hints. The help overlay is
+// composited over the screen when open. Alt screen, like agentic-office: this is an application,
+// not a scrollback.
 func (m *Model) View() tea.View {
-	var lines []string
-	for _, e := range m.shell.Events() {
-		if e.Kind == session.KindTiming {
-			// WHY: the stream carries every measurement; the screen shows none (user decision).
-			continue
-		}
-		for _, wrapped := range wrapLine(renderLine(e), m.width) {
-			lines = append(lines, styleEvent(e, wrapped))
-		}
-	}
-	// WHY: the tail — the newest lines that fit beside the status bar and the input line; before
-	// the first WindowSizeMsg the height is unknown and the whole conversation shows.
-	if m.height > 2 {
-		if room := m.height - 2; len(lines) > room {
-			lines = lines[len(lines)-room:]
-		}
-	}
-	all := append(lines, m.statusBar())
-	for _, w := range wrapLine("> "+m.shell.Line(), m.width) {
-		all = append(all, styled(styleInput, w))
-	}
-	return tea.View{Content: strings.Join(all, "\n")}
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	v.WindowTitle = "talk-to-learn"
+	return v
 }
 
-// WHY: the status bar is the machine's own state made visible — the last mode and the current
-// difficulty, the two facts a learner watches while the conversation moves. Empty until the first
-// event carries one; the bar keeps its line either way, so the layout never jumps. The mic mute is
-// appended in red when on — a state the learner must see, standing out from the quiet bar rather
-// than hiding in it.
-func (m *Model) statusBar() string {
-	var mode, difficulty string
-	for _, e := range m.shell.Events() {
-		switch e.Kind {
-		case session.KindState:
-			mode = renderLine(e)
-		case session.KindDifficulty:
-			difficulty = renderLine(e)
-		}
+// WHY: the screen is built top to bottom and every row is fitted to the width, so the layout never
+// overflows the terminal. The help overlay composites over the finished screen, centered.
+func (m *Model) render() string {
+	w, h := m.width, m.height
+	if w < 1 || h < 1 {
+		return ""
 	}
-	var parts []string
-	if mode != "" {
-		parts = append(parts, mode)
+	input := m.inputLines(w)
+	bodyH := h - 1 - len(input) - 1
+	if bodyH < 1 {
+		bodyH = 1
 	}
-	if difficulty != "" {
-		parts = append(parts, difficulty)
-	}
-	bar := ""
-	if len(parts) > 0 {
-		bar = styled(styleQuiet, strings.Join(parts, " · "))
-	}
-	if m.shell.Muted() {
-		mute := styled(styleFailure, "muted")
-		if bar != "" {
-			return bar + " · " + mute
-		}
-		return mute
-	}
-	return bar
-}
+	m.lastBodyH = bodyH
 
-// WHY: the wrap counts RUNES — the screen counts columns, not bytes, and German umlauts make the
-// two differ by one per umlaut. Greedy: a line ends at the last space that fits, and a space at
-// exactly the width still fits — the scan's bound is the width itself — and the break consumes
-// that one space, so space-broken lines rejoin with one space each to the original. A word with
-// no space to break at is hard-broken at exactly the width and rejoins with no separator, since
-// the hard break sits inside the word; a line at or under the width stays verbatim, double
-// spaces included.
-func wrapLine(line string, width int) []string {
-	if width <= 0 {
-		return []string{line}
-	}
-	runes := []rune(line)
-	if len(runes) <= width {
-		return []string{line}
-	}
-
-	var lines []string
-	for len(runes) > width {
-		// WHY: the scan may reach index width because the loop guard holds — len(runes) > width
-		// at every iteration — so the bound is in range and a space sitting exactly there is
-		// considered; the break below consumes it like any other break space.
-		lastSpace := -1
-		for i := width; i >= 0; i-- {
-			if runes[i] == ' ' {
-				lastSpace = i
-				break
+	var body []string
+	switch {
+	case m.wide():
+		pw := panelWidth(w)
+		// WHY: one column of air between the two frames reads cleaner than two borders touching.
+		leftW := w - pw - 1
+		tl, above := m.transcript(leftW-4, bodyH-2)
+		foot := ""
+		if above {
+			foot = "↑ history · end returns"
+		}
+		left := strings.Split(box("transcript", foot, tl, leftW, bodyH), "\n")
+		right := strings.Split(box("session", "", m.panelLines(pw-4, bodyH-2), pw, bodyH), "\n")
+		for i := 0; i < bodyH; i++ {
+			l, r := "", ""
+			if i < len(left) {
+				l = left[i]
 			}
+			if i < len(right) {
+				r = right[i]
+			}
+			body = append(body, l+" "+r)
 		}
-		if lastSpace > 0 {
-			lines = append(lines, string(runes[:lastSpace]))
-			runes = runes[lastSpace+1:]
-			continue
+	case m.panel:
+		body = m.panelLines(w-2, bodyH)
+		for i := range body {
+			body[i] = " " + fit(body[i], w-2)
 		}
-		// WHY: no space to break at within the width (or none but the first rune): the word
-		// continues on the next line, hard-broken at exactly the width.
-		lines = append(lines, string(runes[:width]))
-		runes = runes[width:]
+	default:
+		tl, _ := m.transcript(w-2, bodyH)
+		body = tl
+		for i := range body {
+			body[i] = " " + fit(body[i], w-2)
+		}
 	}
-	return append(lines, string(runes))
+
+	rows := []string{m.header(w)}
+	rows = append(rows, body...)
+	rows = append(rows, input...)
+	rows = append(rows, m.footer(w))
+	for i := range rows {
+		rows[i] = fit(rows[i], w)
+	}
+	screen := strings.Join(rows, "\n")
+
+	if !m.help {
+		return screen
+	}
+	over := m.helpBox()
+	ow, oh := lipgloss.Size(over)
+	x, y := max(0, (w-ow)/2), max(0, (h-oh)/2)
+	return lipgloss.NewCompositor(lipgloss.NewLayer(screen), lipgloss.NewLayer(over).X(x).Y(y).Z(1)).Render()
+}
+
+// WHY: the two-pane layout needs room for a side panel beside the transcript; below it the view is
+// a single pane and 'tab' swaps it. The thresholds are agentic-office's, tuned for a readable
+// transcript rather than a cramped one.
+func (m *Model) wide() bool { return m.width >= wideMinWidth && m.height >= wideMinHeight }
+
+func panelWidth(w int) int { return min(max(w/3, 32), 46) }
+
+const (
+	wideMinWidth  = 96
+	wideMinHeight = 14
+)
+
+// WHY: the header is the machine's state at a glance — the title on the left, the capability target,
+// the current mode and the mic on the right. It degrades by dropping the least important parts
+// until the line fits, so a narrow terminal still shows the mic.
+func (m *Model) header(w int) string {
+	title := stTitle.Render("▞▚ talk-to-learn")
+	var right []string
+	if diff := m.latestDifficulty(); diff != nil {
+		right = append(right, stDifficulty.Render(fmt.Sprintf("[%s · %d words · %d known]",
+			diff.Level, diff.MaxSentenceWords, diff.KnownWords)))
+	}
+	if mode := m.latestMode(); mode != "" {
+		right = append(right, stFaint.Render("● "+mode))
+	}
+	right = append(right, m.micTag())
+	return spread(title, strings.Join(right, "  "), w)
+}
+
+// WHY: the newest state event is the current mode; the transcript no longer carries it, so the
+// header is where the learner watches the machine step.
+func (m *Model) latestMode() string {
+	events := m.shell.Events()
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == session.KindState {
+			return events[i].Mode
+		}
+	}
+	return ""
+}
+
+// WHY: the mic is the one state the learner must never miss — a colored chip, ON AIR while the tutor
+// listens, MUTED while 'm' holds it, NO MIC when the run has no microphone to mute.
+func (m *Model) micTag() string {
+	switch {
+	case !m.shell.HasMic():
+		return micChip("NO MIC", cBorder, "#000000")
+	case m.shell.Muted():
+		return micChip("MUTED", cYellow, "#000000")
+	default:
+		return micChip("ON AIR", cGreen, "#000000")
+	}
+}
+
+// WHY: a pane is a frame with a title in its upper edge and an optional note in its lower edge —
+// the note carries the scroll hint when the learner is reading history.
+func box(title, foot string, lines []string, w, h int) string {
+	iw := w - 4
+	top := "╭─ " + title + " "
+	topStr := stBorder.Render("╭─ ") + stLabel.Render(title) +
+		stBorder.Render(" "+strings.Repeat("─", max(0, w-lipgloss.Width(top)-1))+"╮")
+	bottomStr := stBorder.Render("╰" + strings.Repeat("─", max(0, w-2)) + "╯")
+	if foot != "" && lipgloss.Width(foot)+6 <= w {
+		bottomStr = stBorder.Render("╰"+strings.Repeat("─", max(0, w-lipgloss.Width(foot)-5))+" ") +
+			stWarn.Render(foot) + stBorder.Render(" ─╯")
+	}
+	out := []string{topStr}
+	for i := 0; i < h-2; i++ {
+		l := ""
+		if i < len(lines) {
+			l = lines[i]
+		}
+		out = append(out, stBorder.Render("│")+" "+fit(l, iw)+" "+stBorder.Render("│"))
+	}
+	return strings.Join(append(out, bottomStr), "\n")
+}
+
+// WHY: the transcript window — the laid-out conversation sliced to the body height at the current
+// scroll, plus whether newer lines wait below. The layout is cached by event count and width; while
+// the learner reads history (scroll > 0) newly arrived lines push the scroll down so the view stays
+// put instead of being yanked to the bottom mid-sentence.
+func (m *Model) transcript(w, h int) ([]string, bool) {
+	if w < 1 || h < 1 {
+		return nil, false
+	}
+	rev := len(m.shell.Events())
+	if m.linesRev != rev || m.linesW != w {
+		before := len(m.lines)
+		m.lines = m.layoutTranscript(w)
+		m.linesRev, m.linesW = rev, w
+		if m.scroll > 0 {
+			m.scroll += len(m.lines) - before
+		}
+	}
+	m.scroll = max(0, min(m.scroll, len(m.lines)-h))
+	end := len(m.lines) - m.scroll
+	out := append([]string(nil), m.lines[max(0, end-h):end]...)
+	for len(out) < h {
+		out = append(out, "")
+	}
+	return out, m.scroll > 0
+}
+
+// WHY: the conversation is the transcript, dropped lines and failures; the machine's status lives in
+// the header and the panel, and the timings stay off the screen (the stream carries them, the view
+// shows none). An empty conversation invites the first sentence.
+func (m *Model) layoutTranscript(w int) []string {
+	var out []string
+	for _, e := range m.shell.Events() {
+		out = append(out, transcriptLines(e, w)...)
+	}
+	if len(out) == 0 {
+		return []string{stFaint.Render("Speak, or type a sentence and press Enter.")}
+	}
+	return out
+}
+
+// WHY: the input line is where the learner writes; it wraps so a long sentence stays whole, and it
+// is bold so the eye finds the cursor.
+func (m *Model) inputLines(w int) []string {
+	text := "> " + m.shell.Line()
+	if w < 4 {
+		w = 4
+	}
+	var out []string
+	for _, l := range strings.Split(ansi.Wrap(text, w, ""), "\n") {
+		out = append(out, stInput.Render(l))
+	}
+	return out
+}
+
+// WHY: the footer is the controls made discoverable — the key hints the learner does not yet know
+// by heart, dimmed so they sit under the conversation, with 'tab' offered only where it does
+// something (the narrow single pane).
+func (m *Model) footer(w int) string {
+	hint := func(k, label string) string { return stKey.Render(k) + " " + stFaint.Render(label) }
+	hints := []string{
+		hint("r", "repeat"), hint("l", "listen"), hint("s", "speak"),
+		hint("m", "mute"), hint("↑↓", "scroll"), hint("?", "keys"), hint("q", "quit"),
+	}
+	if !m.wide() {
+		hints = append(hints, hint("tab", "panel"))
+	}
+	return " " + strings.Join(hints, "  ")
+}
+
+// WHY: the keys overlay answers "what does this thing do" — every control, and the fact that any key
+// closes it. The key column is wide enough for the longest label ("pgup/pgdn", "q, ctrl+c") so none
+// is truncated, and the fit pads to it, so every label starts at the same column with a space.
+func (m *Model) helpBox() string {
+	row := func(key, label string) string { return fit(stKey.Render(key), 11) + label }
+	return m.overlay("Keys", []string{
+		row("Enter", "send your sentence"),
+		row("r", "repeat the last practice sentence"),
+		row("l", "hear the last sentence again"),
+		row("s", "voice the last practice sentence"),
+		row("m", "mute or unmute the microphone"),
+		row("↑ ↓", "scroll the transcript"),
+		row("pgup/pgdn", "scroll a page"),
+		row("home/end", "jump to the top / bottom"),
+		row("tab", "show the panel (narrow screens)"),
+		row("q, ctrl+c", "quit"),
+	}, stFaint.Render("any key closes"))
+}
+
+// WHY: the overlay is a centered rounded box — a title, the body lines and the closing hint.
+func (m *Model) overlay(title string, body []string, keys string) string {
+	w := min(m.width-2, 56)
+	if w < 12 {
+		return ""
+	}
+	lines := []string{stTitle.Render(title), ""}
+	for _, b := range body {
+		lines = append(lines, strings.Split(ansi.Wrap(b, w-6, ""), "\n")...)
+	}
+	if keys != "" {
+		lines = append(lines, "", keys)
+	}
+	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cAccent).
+		Padding(1, 2).Width(w).Render(strings.Join(lines, "\n"))
+}
+
+// WHY: fit cuts or pads a string to exactly w cells — ansi.Truncate counts display width, so umlauts
+// and the box-drawing runes never overflow the frame.
+func fit(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	s = ansi.Truncate(s, w, "…")
+	if n := w - lipgloss.Width(s); n > 0 {
+		s += strings.Repeat(" ", n)
+	}
+	return s
+}
+
+// WHY: spread puts the title and the state at the two ends of a header line; the title is cut first
+// when room is tight.
+func spread(left, right string, w int) string {
+	rw := lipgloss.Width(right)
+	if rw >= w {
+		return fit(right, w)
+	}
+	return fit(left, w-rw-1) + " " + right
 }
 
 // WHY: the key policy lives in the adapter, not the shell — Shell.KeyPress and HandleKey stay the
@@ -162,6 +391,41 @@ func (m *Model) press(key tea.Key) {
 	// line holds, and sends nothing.
 	if key.Code == 'c' && key.Mod.Contains(tea.ModCtrl) {
 		m.shell.KeyPress(KeyCtrlC)
+		return
+	}
+	// WHY: with the help overlay open, any key closes it and does nothing else — the overlay is a
+	// moment, not a mode; ctrl+c still quit above.
+	if m.help {
+		m.help = false
+		return
+	}
+	// WHY: the navigation keys are special keys (empty Text), so they route on the Code before the
+	// text guard — scrolling and the panel toggle work even while a sentence is being typed.
+	switch key.Code {
+	case tea.KeyUp:
+		m.scroll += 1
+		return
+	case tea.KeyDown:
+		m.scroll -= 1
+		return
+	case tea.KeyPgUp:
+		m.scroll += m.pageStep()
+		return
+	case tea.KeyPgDown:
+		m.scroll -= m.pageStep()
+		return
+	case tea.KeyHome:
+		// WHY: a scroll huge enough that the next paint clamps it to the top — the transcript
+		// slices against the laid-out length, so "jump to top" needs no arithmetic of its own.
+		m.scroll = 1 << 30
+		return
+	case tea.KeyEnd:
+		m.scroll = 0
+		return
+	case tea.KeyTab:
+		if !m.wide() {
+			m.panel = !m.panel
+		}
 		return
 	}
 	if key.Code == tea.KeyBackspace {
@@ -195,7 +459,18 @@ func (m *Model) press(key tea.Key) {
 		m.shell.KeyPress(KeySpeech)
 	case "m":
 		m.shell.KeyPress(KeyMute)
+	case "?":
+		m.help = true
 	default:
 		m.shell.Type(key.Text)
 	}
+}
+
+// WHY: a page is the current body height, so pgup/pgdn move by what is actually on screen; before
+// the first paint it is zero and the page keys simply do nothing yet.
+func (m *Model) pageStep() int {
+	if m.lastBodyH < 1 {
+		return 1
+	}
+	return m.lastBodyH
 }

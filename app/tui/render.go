@@ -2,49 +2,80 @@ package tui
 
 import (
 	"fmt"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// WHY: the line vocabulary — one semantic line per event, in stream order, so nothing — a drop,
-// a failure — can vanish silently. The timing is the deliberate exception (user decision, live
-// test: the milliseconds are clutter): the stream still carries every measurement, the screen
-// shows none. The model's View wraps these lines and styles them — styling happens after wrapping,
-// so the escape codes never enter the width count.
-func renderLine(e session.Event) string {
+// WHY: the transcript is a chat, not a log — each conversational event becomes one or more styled
+// lines with a speaker bar, wrapped at the pane width. The machine's own status (state, difficulty)
+// lives in the header, and the timings stay off the screen entirely (the stream carries them, the
+// view shows none), so transcriptLines returns nil for those kinds. Wrapping happens on the plain
+// text and the styling is applied per wrapped line, so escape bytes never enter the width count.
+
+// WHY: the learner's words get their own bar and colour, the practice sentence a bold green one
+// with the gloss on its own indented line (a second line reads cleaner than a mixed-style line and
+// survives wrapping), and the guidance a quiet bar — the three layers the eye learns at a glance.
+func transcriptLines(e session.Event, width int) []string {
+	if width < 4 {
+		width = 4
+	}
+	textW := width - 2
 	switch e.Kind {
 	case session.KindTranscript:
-		return "> " + e.Text
+		return chatLines(stLearnerBar.Render("▎"), stLearner, e.Text, textW)
 	case session.KindTutorText:
-		// WHY: the practice sentence — the one the learner must say — gets its own arrow line,
-		// distinct from the mother-tongue guidance, so the learner can see at a glance what to
-		// say; guidance stays the "<" tutor line. The gloss, when the event carries one, follows
-		// in brackets (user's live test: the full translation beside the sentence).
 		if e.Practice {
+			lines := chatLines(stPractice.Render("▎"), stPractice, e.Text, textW)
 			if e.Translation != "" {
-				return "→ " + e.Text + " (" + e.Translation + ")"
+				lines = append(lines, glossLines("("+e.Translation+")", textW)...)
 			}
-			return "→ " + e.Text
+			return lines
 		}
-		return "< " + e.Text
-	case session.KindState:
-		return "[" + e.Mode + "]"
-	case session.KindDifficulty:
-		// WHY: the capability model's current target as a status line — the level, the sentence
-		// cap and the count of demonstrated words, so the learner watches the adaptation happen
-		// (the count grows when a repeat demonstrates the target).
-		return fmt.Sprintf("[difficulty %s, max %d words, %d known]", e.Level, e.MaxSentenceWords, e.KnownWords)
+		return chatLines(stTutorBar.Render("▎"), lipgloss.NewStyle(), e.Text, textW)
 	case session.KindDropped:
-		if e.Text == "" {
-			return "! dropped (" + e.Reason + ")"
-		}
-		return "! dropped " + e.Text + " (" + e.Reason + ")"
-	case session.KindFailure:
-		return fmt.Sprintf("! failure %s: %s", e.Stage, e.Text)
-	default:
+		line := "! dropped"
 		if e.Text != "" {
-			return "? " + string(e.Kind) + ": " + e.Text
+			line += " " + e.Text
 		}
-		return "? " + string(e.Kind)
+		if e.Reason != "" {
+			line += " (" + e.Reason + ")"
+		}
+		return []string{stDropped.Render(line)}
+	case session.KindFailure:
+		return []string{stFailure.Render(fmt.Sprintf("! %s: %s", e.Stage, e.Text))}
+	case session.KindState:
+		// WHY: the machine's step is part of the conversation's story — a faint line, not a
+		// banner, so the learner watches the tutor think (awaiting-llm), judge (judging) and
+		// settle (listening) without the lines shouting over what was said.
+		return []string{stQuiet.Render("· " + e.Mode)}
+	default:
+		// WHY: difficulty and timing are the header's, the panel's and the stream's business, not
+		// the conversation's — the transcript shows what was said, what the machine dropped, and
+		// how it stepped.
+		return nil
 	}
+}
+
+// WHY: one bar, then the text wrapped under it — the bar marks the speaker, the wrapped lines are
+// the speaker's words.
+func chatLines(bar string, style lipgloss.Style, text string, textW int) []string {
+	var out []string
+	for _, l := range strings.Split(ansi.Wrap(text, textW, ""), "\n") {
+		out = append(out, bar+" "+style.Render(l))
+	}
+	return out
+}
+
+// WHY: the gloss sits under the practice sentence, indented to the text's start (the bar and the
+// space), in the quiet italic — a translation is a support, never the focus.
+func glossLines(gloss string, textW int) []string {
+	var out []string
+	for _, l := range strings.Split(ansi.Wrap(gloss, textW, ""), "\n") {
+		out = append(out, "  "+stGloss.Render(l))
+	}
+	return out
 }

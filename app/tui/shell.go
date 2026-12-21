@@ -59,6 +59,10 @@ func (s *Shell) SetMuteToggle(toggle func() bool) {
 // and 'm' has been pressed; the keyboard-only runs never mute.
 func (s *Shell) Muted() bool { return s.muted }
 
+// WHY: HasMic reports whether a microphone is wired at all — the toggle is installed only when the
+// run has a mic, so its absence is the keyboard-only case the header shows as NO MIC.
+func (s *Shell) HasMic() bool { return s.muteToggle != nil }
+
 // WHY: only exactly "" is empty — a whitespace-only line is text that the machine's rules
 // normalize or reject, never something the shell judges.
 func (s *Shell) Submit() {

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/openai"
 	"github.com/mrsimpson/talk-to-learn/app/session"
@@ -152,12 +153,14 @@ func (s *stack) typeKeys(t *testing.T, keys string) {
 
 // WHY: events cross goroutines — conductor, Send, Update, render, flush — so the view is polled
 // with a deadline instead of slept on; a miss turns a hang into a failure and prints the frames
-// rendered so far, which is where a dropped input shows up.
+// rendered so far, which is where a dropped input shows up. The frames are stripped of escape
+// sequences first: the view carries cursor control and (on a real terminal) color, and the test
+// cares about the visible words, not the styling around them.
 func (s *stack) awaitView(t *testing.T, want string) string {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if got := s.frames.String(); strings.Contains(got, want) {
+		if got := ansi.Strip(s.frames.String()); strings.Contains(got, want) {
 			return got
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -302,9 +305,9 @@ func TestEnterDeliversTheTurnEndToTheConductor(t *testing.T) {
 
 	s.typeKeys(t, "hi\r")
 
-	view := s.awaitView(t, "[awaiting-llm]")
-	if !strings.Contains(view, "> hi") {
-		t.Errorf("the view = %q, want the conductor's transcript event \"> hi\" rendered", view)
+	view := s.awaitView(t, "awaiting-llm")
+	if !strings.Contains(view, "hi") {
+		t.Errorf("the view = %q, want the conductor's transcript event rendered", view)
 	}
 }
 
@@ -320,8 +323,8 @@ func TestListenerEventsAppearInTheRenderedView(t *testing.T) {
 	s.listener.Publish(session.Event{Kind: session.KindTranscript, Text: "hallo"})
 	s.listener.Publish(session.Event{Kind: session.KindTutorText, Text: "Sehr gut!"})
 
-	view := s.awaitView(t, "> hallo")
-	if !strings.Contains(view, "< Sehr gut!") {
+	view := s.awaitView(t, "hallo")
+	if !strings.Contains(view, "Sehr gut!") {
 		t.Errorf("the view = %q, want both events rendered", view)
 	}
 }
@@ -381,7 +384,7 @@ func TestRepeatKeyReachesTheConductorThroughTheSink(t *testing.T) {
 
 	s.typeKeys(t, "r")
 
-	s.awaitView(t, "[listening]")
+	s.awaitView(t, "listening")
 }
 
 // WHY: the end-to-end exchange — the typed line, umlauts and spaces included, travels the whole
@@ -397,15 +400,15 @@ func TestTypedExchangeReachesTheLLMAndTheTutorAnswers(t *testing.T) {
 	s.typeKeys(t, line+"\r")
 
 	// WHY: the correct verdict continues the scenario with the next sentence — rendered as the
-	// distinct "→" practice line after the mother-tongue feedback. Waiting for the practice
-	// line (rendered last) pins the whole exchange: the transcript, the feedback, the sentence
-	// to say next. This is the live-run fix end to end: the learner is told what to say.
-	view := s.awaitView(t, "→ Ich möchte einen Kaffee, bitte.")
-	if !strings.Contains(view, "< Sehr gut!") {
-		t.Errorf("the view = %q, want the feedback line %q rendered", view, "< Sehr gut!")
+	// distinct practice line after the mother-tongue feedback. Waiting for the practice line
+	// (rendered last) pins the whole exchange: the transcript, the feedback, the sentence to say
+	// next. This is the live-run fix end to end: the learner is told what to say.
+	view := s.awaitView(t, "Ich möchte einen Kaffee, bitte.")
+	if !strings.Contains(view, "Sehr gut!") {
+		t.Errorf("the view = %q, want the feedback line %q rendered", view, "Sehr gut!")
 	}
-	if !strings.Contains(view, "> "+line) {
-		t.Errorf("the view = %q, want the transcript event %q rendered", view, "> "+line)
+	if !strings.Contains(view, line) {
+		t.Errorf("the view = %q, want the transcript event %q rendered", view, line)
 	}
 	if tr := s.llm.transcripts(); len(tr) != 1 || tr[0] != line {
 		t.Errorf("the LLM server received %q, want exactly the transcript %q", tr, line)

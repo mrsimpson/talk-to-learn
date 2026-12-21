@@ -87,7 +87,7 @@ func TestRunWiresTheVoiceInputToTheConductor(t *testing.T) {
 
 	// WHY: no keystroke delivers the turn — the voice chain does; the tutor's reply on screen
 	// is the end-to-end proof the scripted sentence reached the LLM.
-	awaitText(t, frames, "< Sehr gut!")
+	awaitText(t, frames, "Sehr gut!")
 
 	typeKeys(keysW, "q\r")
 	err = awaitRun(t, done, runReturnLimit)
