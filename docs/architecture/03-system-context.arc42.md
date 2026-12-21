@@ -75,7 +75,7 @@ requires: if-openai-api
 id: context-overview
 view: context
 notation: mermaid
-aliases: actor_learner=actor-learner, actor_model_host=actor-model-host, actor_llm_server=actor-llm-server, actor_remote_provider=actor-remote-provider, bb_app=bb-app, bb_models=bb-models, bb_llm_http=bb-llm-http
+aliases: actor_learner=actor-learner, actor_model_host=actor-model-host, actor_llm_server=actor-llm-server, actor_remote_provider=actor-remote-provider, bb_app=bb-app, bb_models=bb-models, bb_llm_openai=bb-llm-openai
 :::
 ```
 
@@ -88,10 +88,10 @@ flowchart LR
     subgraph program [talk-to-learn]
         bb_app[Program]
         bb_models[Model manager]
-        bb_llm_http[LLM HTTP adapter]
+        bb_llm_openai[LLM HTTP adapter]
     end
     actor_learner -->|if-terminal| bb_app
     actor_model_host -->|if-models| bb_models
-    actor_llm_server -->|if-openai-api| bb_llm_http
-    actor_remote_provider -->|if-openai-api| bb_llm_http
+    actor_llm_server -->|if-openai-api| bb_llm_openai
+    actor_remote_provider -->|if-openai-api| bb_llm_openai
 ```

@@ -25,7 +25,7 @@ import (
 	"charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
-	"github.com/mrsimpson/talk-to-learn/app/openai"
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 	"github.com/mrsimpson/talk-to-learn/app/tui"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
@@ -47,13 +47,13 @@ const (
 // WHY: the compile pins — every stub and the listener must satisfy the port the wiring plugs
 // them into, or the tree fails to build the moment a contract drifts.
 var (
-	_ session.Listener    = (*programListener)(nil)
-	_ session.CommandSink = (*pumpSink)(nil)
-	_ voice.Voice         = silentVoice{}
-	_ session.Store       = noOpStore{}
-	_ session.Clock       = realClock{}
-	_ session.LLM         = (*openai.Client)(nil)
-	_ session.InputSource = (*tui.Pump)(nil)
+	_ session.Listener                  = (*programListener)(nil)
+	_ session.CommandSink               = (*pumpSink)(nil)
+	_ voice.Voice                       = silentVoice{}
+	_ session.Store                     = noOpStore{}
+	_ session.Clock                     = realClock{}
+	_ session.InputSource               = (*tui.Pump)(nil)
+	_ func(llmtutor.Config) session.LLM = llmtutor.New
 )
 
 // WHY: the headless terminal — the program reads the raw key bytes from one end of the pipe (the
@@ -117,7 +117,7 @@ func (s *stack) start(t *testing.T) {
 }
 
 // WHY: the conductor runs exactly as the composition root will — a real session.Session pulling
-// from the pump through the real openai.Client against the fake server, its events marshalled
+// from the pump through the real openai client against the fake server, its events marshalled
 // through the listener into the program.
 func (s *stack) startConductor(t *testing.T) {
 	t.Helper()
@@ -127,8 +127,8 @@ func (s *stack) startConductor(t *testing.T) {
 		User:   "learner-1",
 		Inputs: s.pump,
 		Voice:  silentVoice{},
-		LLM: openai.New(openai.Config{
-			BaseURL: s.srv.URL, Model: "test-model", APIKey: "test-key",
+		LLM: llmtutor.New(llmtutor.Config{
+			Provider: "openai", BaseURL: s.srv.URL, Model: "test-model", APIKey: "test-key",
 			// WHY: the wire's bilingual fields are keyed by these ISO codes — the schema and the
 			// decoder must agree on them, exactly as the composition root supplies them.
 			MotherTongue: "English", TargetLanguage: "German",
@@ -203,7 +203,7 @@ func (l *programListener) Publish(e session.Event) {
 	l.program.Send(tui.EventMsg{Event: e})
 }
 
-// WHY: the fake speaks the OpenAI-compatible wire — the real openai.Client talks to it, so the
+// WHY: the fake speaks the OpenAI-compatible wire — the real openai client talks to it, so the
 // request the adapter builds is exercised for real — and records the transcripts the server
 // receives, which is the end-to-end proof that the typed line survived the whole input path.
 type fakeLLM struct {
@@ -388,7 +388,7 @@ func TestRepeatKeyReachesTheConductorThroughTheSink(t *testing.T) {
 }
 
 // WHY: the end-to-end exchange — the typed line, umlauts and spaces included, travels the whole
-// stack: keys → model → shell → pump → conductor → openai.Client → the fake server, whose
+// stack: keys → model → shell → pump → conductor → openai client → the fake server, whose
 // structured verdict answers back through the conductor, the listener and the program until the
 // tutor text is on the rendered screen and the server has recorded the transcript.
 func TestTypedExchangeReachesTheLLMAndTheTutorAnswers(t *testing.T) {

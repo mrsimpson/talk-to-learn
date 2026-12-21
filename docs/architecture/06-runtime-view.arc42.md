@@ -28,7 +28,7 @@ confirmed end of the learner's turn to the first tutor audio must stay below 3 s
 id: rs-turn
 title: Normal Turn
 trigger: The learner starts to speak
-involves: bb-mic, bb-voice, bb-vad-silero, bb-stt-whispercpp, bb-session, bb-conversation, bb-learner, bb-llm-http, bb-tts-piper, bb-timing-whisper, bb-playback-mac, bb-store-sqlite, bb-tui
+involves: bb-mic, bb-voice, bb-vad-silero, bb-stt-whispercpp, bb-session, bb-conversation, bb-learner, bb-llm-tutor, bb-llm-openai, bb-tts, bb-tts-piper, bb-timing-whisper, bb-playback-mac, bb-store-sqlite, bb-tui
 :::
 ```
 
@@ -53,7 +53,7 @@ never decides whether the learner has met it.
 id: rs-correction-loop
 title: Correction Loop
 trigger: The LLM judges the learner's answer as wrong
-involves: bb-conversation, bb-learner, bb-session, bb-voice, bb-stt-whispercpp, bb-tts-piper, bb-playback-mac, bb-tui, bb-store-sqlite
+involves: bb-conversation, bb-learner, bb-session, bb-voice, bb-stt-whispercpp, bb-tts, bb-tts-piper, bb-playback-mac, bb-tui, bb-store-sqlite
 :::
 ```
 
@@ -70,7 +70,7 @@ The learner redirects the conversation only by speaking; the LLM reports the int
 id: rs-redirect
 title: Intent Changes the Situation
 trigger: The learner says that they want to do something else
-involves: bb-voice, bb-session, bb-conversation, bb-learner, bb-llm-http
+involves: bb-voice, bb-session, bb-conversation, bb-learner, bb-llm-tutor, bb-llm-openai
 :::
 ```
 
@@ -92,6 +92,6 @@ Nothing is installed beyond the program. Adapters get their files from the model
 id: rs-first-start
 title: First Start
 trigger: The learner starts the program for the first time
-involves: bb-app, bb-models, bb-vad-silero, bb-stt-whispercpp, bb-tts-piper, bb-timing-whisper, bb-llm-embedded, bb-llm-http, bb-session, bb-voice, bb-tui
+involves: bb-app, bb-models, bb-vad-silero, bb-stt-whispercpp, bb-tts, bb-tts-piper, bb-timing-whisper, bb-llm-embedded, bb-llm-tutor, bb-llm-openai, bb-session, bb-voice, bb-tui
 :::
 ```

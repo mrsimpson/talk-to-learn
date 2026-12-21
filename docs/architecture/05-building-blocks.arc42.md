@@ -55,7 +55,7 @@ id: bb-app-whitebox
 view: building-block
 notation: mermaid
 roots: bb-app
-aliases: bb_app=bb-app, bb_learner=bb-learner, bb_conversation=bb-conversation, bb_voice=bb-voice, bb_session=bb-session, bb_models=bb-models, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_timing_whisper=bb-timing-whisper, bb_playback_mac=bb-playback-mac, bb_llm_http=bb-llm-http, bb_llm_anthropic=bb-llm-anthropic, bb_llm_embedded=bb-llm-embedded, bb_store_sqlite=bb-store-sqlite, bb_tui=bb-tui
+aliases: bb_app=bb-app, bb_learner=bb-learner, bb_conversation=bb-conversation, bb_voice=bb-voice, bb_session=bb-session, bb_models=bb-models, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts=bb-tts, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_timing_whisper=bb-timing-whisper, bb_playback_mac=bb-playback-mac, bb_llm_tutor=bb-llm-tutor, bb_llm_tutor_shared=bb-llm-tutor-shared, bb_llm_openai=bb-llm-openai, bb_llm_anthropic=bb-llm-anthropic, bb_llm_embedded=bb-llm-embedded, bb_store_sqlite=bb-store-sqlite, bb_tui=bb-tui
 :::
 ```
 
@@ -70,11 +70,14 @@ flowchart LR
         bb_mic[Microphone]
         bb_vad_silero[Voice activity]
         bb_stt_whispercpp[Speech-to-text]
+        bb_tts[TTS factory]
         bb_tts_piper[Text-to-speech]
         bb_tts_remote[Remote TTS]
         bb_timing_whisper[Word timing]
         bb_playback_mac[Playback]
-        bb_llm_http[LLM client]
+        bb_llm_tutor[LLM tutor factory]
+        bb_llm_tutor_shared[LLM shared protocol]
+        bb_llm_openai[LLM OpenAI-compatible]
         bb_llm_anthropic[LLM Anthropic]
         bb_llm_embedded[LLM embedded]
         bb_store_sqlite[Store]
@@ -87,12 +90,18 @@ flowchart LR
     bb_mic -->|if-audio-in| bb_voice
     bb_vad_silero -->|if-vad| bb_voice
     bb_stt_whispercpp -->|if-stt| bb_voice
+    bb_tts -->|if-tts| bb_voice
+    bb_tts -->|if-models| bb_models
     bb_tts_piper -->|if-tts| bb_voice
     bb_tts_remote -->|if-tts| bb_voice
     bb_timing_whisper -->|if-timing| bb_voice
     bb_playback_mac -->|if-playback| bb_voice
-    bb_llm_http -->|if-llm| bb_session
+    bb_llm_tutor -->|if-llm| bb_session
+    bb_llm_tutor_shared -->|if-llm| bb_session
+    bb_llm_openai -->|if-llm| bb_session
     bb_llm_anthropic -->|if-llm| bb_session
+    bb_llm_openai -->|shared protocol| bb_llm_tutor_shared
+    bb_llm_anthropic -->|shared protocol| bb_llm_tutor_shared
     bb_llm_embedded -->|if-llm| bb_session
     bb_store_sqlite -->|if-store| bb_session
     bb_tui -->|if-ui| bb_session
@@ -474,21 +483,39 @@ path: app/whisper
 
 ## Text-to-Speech
 
+The parent of the speech synthesis adapters. It builds the engine that the configuration names and
+hands it out as the synthesis port, so the composition root imports this one package and no
+adapter. An engine that is not built yet fails visibly when it is used.
+
+```arc42
+:::building-block
+id: bb-tts
+title: Text-to-Speech Factory
+parent: bb-app
+technology: Go
+requires: if-tts, if-models
+path: app/tts
+:::
+```
+
+### Local Text-to-Speech
+
 A local speech synthesis engine (Piper), in-process; the voice is chosen per language by
 configuration.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-tts-piper
 title: Text-to-Speech (Piper)
-parent: bb-app
+parent: bb-tts
 technology: Go, Piper (ONNX)
 requires: if-tts, if-models
-path: app/piper
+path: app/tts/piper
 :::
 ```
 
-## Remote Text-to-Speech
+### Remote Text-to-Speech
 
 The remote speech synthesis adapters, one package with one file per provider (ElevenLabs,
 OpenAI TTS). Each implements the same synthesis port the local engine does, so the voice picks a
@@ -496,13 +523,14 @@ speaker without knowing which provider answers. Remote only, on explicit opt-in 
 key; a language a provider cannot voice falls back to the local engine, visibly.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-tts-remote
 title: Text-to-Speech (Remote)
-parent: bb-app
+parent: bb-tts
 technology: Go, HTTP
 requires: if-tts
-path: app/ttsremote
+path: app/tts/remote
 :::
 ```
 
@@ -537,23 +565,59 @@ path: app/coreaudio
 :::
 ```
 
-## LLM Client for HTTP Endpoints
+## LLM Tutor
+
+The parent of the LLM adapters. It builds the adapter that the configuration names and hands it
+out as the LLM port, so the composition root imports this one package and no adapter. A provider
+that is not built yet fails visibly when it is used.
+
+```arc42
+:::building-block
+id: bb-llm-tutor
+title: LLM Tutor Factory and Shared Protocol
+parent: bb-app
+technology: Go
+requires: if-llm
+path: app/llmtutor
+:::
+```
+
+### Shared Tutor Protocol
+
+The code that does not depend on a wire format and that every adapter needs: the tutor and judge
+prompts, the answer schema, the extraction of the answer from the model's text and the redaction
+of the key from an error body. It does no I/O, so each adapter encodes only its own envelope.
+
+```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
+:::building-block
+id: bb-llm-tutor-shared
+title: LLM Tutor Shared Protocol
+parent: bb-llm-tutor
+technology: Go
+requires: if-llm
+path: app/llmtutor/shared
+:::
+```
+
+### LLM Client for HTTP Endpoints
 
 One generic client for OpenAI-compatible endpoints. It serves a local server such as Ollama or
 LM Studio and, only on explicit opt-in, a remote provider such as OpenAI or a litellm proxy.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
-id: bb-llm-http
+id: bb-llm-openai
 title: LLM Client (OpenAI-compatible HTTP)
-parent: bb-app
+parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm
-path: app/openai
+requires: if-llm, bb-llm-tutor-shared
+path: app/llmtutor/openai
 :::
 ```
 
-### OpenAI-Compatible API
+#### OpenAI-Compatible API
 
 The wire format that this client speaks to the server.
 
@@ -561,26 +625,27 @@ The wire format that this client speaks to the server.
 :::interface
 id: if-openai-api
 title: OpenAI-Compatible API
-provider: bb-llm-http
+provider: bb-llm-openai
 protocol: HTTP, JSON, server-sent events
-path: app/openai/wire.go
+path: app/llmtutor/openai/wire.go
 :::
 ```
 
-## LLM Client for the Anthropic API
+### LLM Client for the Anthropic API
 
 The second LLM wire protocol: Anthropic's Messages API is not OpenAI-shaped, so it is its own
 adapter behind the same LLM port. It serves Anthropic only on explicit opt-in, with the provider's
 key; the port is what stays one, not the wire format.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-llm-anthropic
 title: LLM Client (Anthropic Messages)
-parent: bb-app
+parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm
-path: app/anthropic
+requires: if-llm, bb-llm-tutor-shared
+path: app/llmtutor/anthropic
 :::
 ```
 

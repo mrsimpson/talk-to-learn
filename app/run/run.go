@@ -14,13 +14,13 @@ import (
 	"charm.land/bubbletea/v2"
 	"github.com/mrsimpson/talk-to-learn/app/coreaudio"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor"
 	"github.com/mrsimpson/talk-to-learn/app/mic"
 	"github.com/mrsimpson/talk-to-learn/app/models"
-	"github.com/mrsimpson/talk-to-learn/app/openai"
-	"github.com/mrsimpson/talk-to-learn/app/piper"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 	"github.com/mrsimpson/talk-to-learn/app/silero"
 	"github.com/mrsimpson/talk-to-learn/app/sqlite"
+	"github.com/mrsimpson/talk-to-learn/app/tts"
 	"github.com/mrsimpson/talk-to-learn/app/tui"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 	"github.com/mrsimpson/talk-to-learn/app/whisper"
@@ -189,14 +189,16 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			cancel()
 			return err
 		}
-		voices := make(map[string]piper.Voice, len(cfg.Voice.TTSVoices))
+		voices := make(map[string]tts.Voice, len(cfg.Voice.TTSVoices))
 		for lang, model := range cfg.Voice.TTSVoices {
 			// WHY: the catalogue carries the config beside the model (name + ".json") — piper
 			// discovers it next to the model, and both are verified files.
-			voices[lang] = piper.Voice{Model: model, Config: model + ".json"}
+			voices[lang] = tts.Voice{Model: model, Config: model + ".json"}
 		}
 		speaker = voice.NewSpeaker(
-			piper.New(piper.Config{Binary: piperBin, Models: models.New(modelDir), Voices: voices}),
+			// WHY: the provider is fixed to the local engine until the engine configuration
+			// (.env) selects it.
+			tts.New(tts.Config{Provider: "local", PiperBinary: piperBin, Models: models.New(modelDir), Voices: voices}),
 			coreaudio.New(coreaudio.Config{Player: playerBin}),
 		)
 	}
@@ -266,7 +268,9 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		User:   cfg.User,
 		Inputs: pump,
 		LLM: timeoutLLM{
-			inner: openai.New(openai.Config{
+			inner: llmtutor.New(llmtutor.Config{
+				// WHY: the provider is fixed until the engine configuration (.env) selects it.
+				Provider:        "openai",
 				BaseURL:         cfg.BaseURL,
 				Model:           cfg.Model,
 				APIKey:          cfg.APIKey,

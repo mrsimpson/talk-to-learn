@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrsimpson/talk-to-learn/app/openai"
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 

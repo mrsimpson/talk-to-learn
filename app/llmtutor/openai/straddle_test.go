@@ -16,11 +16,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/mrsimpson/talk-to-learn/app/openai"
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// WHY: the test-side mirror of the excerpt cap (maxErrorBodyExcerpt in client.go) — the
+// WHY: the test-side mirror of the excerpt cap (maxErrorBodyExcerpt in llmtutor/shared/excerpt.go) — the
 // straddle geometry below places the cut relative to this number, so it must track the
 // production constant.
 const excerptCap = 1024

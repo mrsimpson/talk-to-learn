@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/models"
-	"github.com/mrsimpson/talk-to-learn/app/piper"
+	"github.com/mrsimpson/talk-to-learn/app/tts/piper"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 

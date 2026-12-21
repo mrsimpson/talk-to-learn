@@ -4,7 +4,7 @@ package openai_test
 // is generated, not only after: the scenario prompt carries the learner's level, the sentence
 // length cap and the known vocabulary, so the model writes within the difficulty target from
 // the start. The difficulty rides the request as session.Difficulty — the adapter reads it
-// without importing the learner package (bb-llm-http requires if-llm only).
+// without importing the learner package (the LLM adapters require if-llm only).
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mrsimpson/talk-to-learn/app/openai"
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 

@@ -40,7 +40,7 @@ type LLMRequest struct {
 
 // WHY: the learner's difficulty constraints in the form the LLM adapter reads — derived from the
 // stored profile by the session, which owns the conversion because the adapter may not import the
-// learner package (bb-llm-http requires if-llm only). The Vocabulary slice is shared between the
+// learner package (the LLM adapters require if-llm only). The Vocabulary slice is shared between the
 // session and its requests, never mutated after derivation.
 type Difficulty struct {
 	Level            string
