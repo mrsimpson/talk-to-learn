@@ -37,7 +37,7 @@
       {"kind": "state", "mode": "listening"},
       {"kind": "tutor-text", "text": "Sehr gut! Genau richtig."},
       {"kind": "timing", "stage": "speak", "duration_ms": 400},
-      {"kind": "difficulty", "level": "A1", "max_sentence_words": 6, "known_words": 4}
+      {"kind": "difficulty", "level": "A1", "max_sentence_words": 6, "known_words": 4, "words": ["Hause", "Ich", "gehe", "nach"]}
     ],
     "port_calls": ["input.next", "store.load-profile", "llm.complete", "voice.speak", "voice.speak", "input.next", "llm.complete", "voice.speak", "store.save-evidence", "input.next"],
     "spoken": ["Fast richtig.", "Ich gehe nach Hause.", "Sehr gut! Genau richtig."],

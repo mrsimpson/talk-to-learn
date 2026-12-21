@@ -53,6 +53,11 @@ type Event struct {
 	Level            string `json:"level,omitempty"`
 	MaxSentenceWords int    `json:"max_sentence_words,omitempty"`
 	KnownWords       int    `json:"known_words,omitempty"`
+	// WHY: the learned vocabulary itself — the words the learner has demonstrated — so the
+	// interface shows what the capability model holds, not merely its size (the nerd-level TUI's
+	// panel renders it). Empty until a demonstration grows it, and an empty vocabulary omits the
+	// key, so the status-only readers see no change.
+	Words []string `json:"words,omitempty"`
 }
 
 // WHY: the session calls Publish synchronously — a listener that blocks for long stalls the

@@ -24,19 +24,20 @@ import (
 
 // WHY: decoding with unknown fields disallowed pins the wire vocabulary — an event or vector
 // field outside kind, text, mode, stage, duration_ms, reason, practice, translation, level,
-// max_sentence_words, known_words fails the test.
+// max_sentence_words, known_words, words fails the test.
 type wireEvent struct {
-	Kind             string `json:"kind"`
-	Text             string `json:"text,omitempty"`
-	Mode             string `json:"mode,omitempty"`
-	Stage            string `json:"stage,omitempty"`
-	DurationMS       int64  `json:"duration_ms,omitempty"`
-	Reason           string `json:"reason,omitempty"`
-	Practice         bool   `json:"practice,omitempty"`
-	Translation      string `json:"translation,omitempty"`
-	Level            string `json:"level,omitempty"`
-	MaxSentenceWords int    `json:"max_sentence_words,omitempty"`
-	KnownWords       int    `json:"known_words,omitempty"`
+	Kind             string   `json:"kind"`
+	Text             string   `json:"text,omitempty"`
+	Mode             string   `json:"mode,omitempty"`
+	Stage            string   `json:"stage,omitempty"`
+	DurationMS       int64    `json:"duration_ms,omitempty"`
+	Reason           string   `json:"reason,omitempty"`
+	Practice         bool     `json:"practice,omitempty"`
+	Translation      string   `json:"translation,omitempty"`
+	Level            string   `json:"level,omitempty"`
+	MaxSentenceWords int      `json:"max_sentence_words,omitempty"`
+	KnownWords       int      `json:"known_words,omitempty"`
+	Words            []string `json:"words,omitempty"`
 }
 
 type scriptedInput struct {
