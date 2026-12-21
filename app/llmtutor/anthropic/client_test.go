@@ -524,6 +524,9 @@ func TestDefaultBaseURLIsThePublicEndpoint(t *testing.T) {
 func TestCompleteHonoursContextCancellation(t *testing.T) {
 	arrived := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// WHY: Go's server only detects a client disconnect after the request body was consumed;
+		// an undrained handler parks forever and hangs the deferred Server.Close.
+		io.Copy(io.Discard, r.Body)
 		close(arrived)
 		<-r.Context().Done()
 	}))
