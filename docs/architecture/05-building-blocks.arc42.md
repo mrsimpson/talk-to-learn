@@ -55,7 +55,7 @@ id: bb-app-whitebox
 view: building-block
 notation: mermaid
 roots: bb-app
-aliases: bb_app=bb-app, bb_learner=bb-learner, bb_conversation=bb-conversation, bb_voice=bb-voice, bb_session=bb-session, bb_models=bb-models, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts_piper=bb-tts-piper, bb_timing_whisper=bb-timing-whisper, bb_playback_mac=bb-playback-mac, bb_llm_http=bb-llm-http, bb_llm_embedded=bb-llm-embedded, bb_store_sqlite=bb-store-sqlite, bb_tui=bb-tui
+aliases: bb_app=bb-app, bb_learner=bb-learner, bb_conversation=bb-conversation, bb_voice=bb-voice, bb_session=bb-session, bb_models=bb-models, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_timing_whisper=bb-timing-whisper, bb_playback_mac=bb-playback-mac, bb_llm_http=bb-llm-http, bb_llm_anthropic=bb-llm-anthropic, bb_llm_embedded=bb-llm-embedded, bb_store_sqlite=bb-store-sqlite, bb_tui=bb-tui
 :::
 ```
 
@@ -71,9 +71,11 @@ flowchart LR
         bb_vad_silero[Voice activity]
         bb_stt_whispercpp[Speech-to-text]
         bb_tts_piper[Text-to-speech]
+        bb_tts_remote[Remote TTS]
         bb_timing_whisper[Word timing]
         bb_playback_mac[Playback]
         bb_llm_http[LLM client]
+        bb_llm_anthropic[LLM Anthropic]
         bb_llm_embedded[LLM embedded]
         bb_store_sqlite[Store]
         bb_tui[Terminal UI]
@@ -86,9 +88,11 @@ flowchart LR
     bb_vad_silero -->|if-vad| bb_voice
     bb_stt_whispercpp -->|if-stt| bb_voice
     bb_tts_piper -->|if-tts| bb_voice
+    bb_tts_remote -->|if-tts| bb_voice
     bb_timing_whisper -->|if-timing| bb_voice
     bb_playback_mac -->|if-playback| bb_voice
     bb_llm_http -->|if-llm| bb_session
+    bb_llm_anthropic -->|if-llm| bb_session
     bb_llm_embedded -->|if-llm| bb_session
     bb_store_sqlite -->|if-store| bb_session
     bb_tui -->|if-ui| bb_session
@@ -484,6 +488,24 @@ path: app/piper
 :::
 ```
 
+## Remote Text-to-Speech
+
+The remote speech synthesis adapters, one package with one file per provider (ElevenLabs,
+OpenAI TTS). Each implements the same synthesis port the local engine does, so the voice picks a
+speaker without knowing which provider answers. Remote only, on explicit opt-in with the provider's
+key; a language a provider cannot voice falls back to the local engine, visibly.
+
+```arc42
+:::building-block
+id: bb-tts-remote
+title: Text-to-Speech (Remote)
+parent: bb-app
+technology: Go, HTTP
+requires: if-tts
+path: app/ttsremote
+:::
+```
+
 ## Word Timing
 
 Finds word timings by transcribing the synthesized audio with the local speech model. OPEN: this is
@@ -542,6 +564,23 @@ title: OpenAI-Compatible API
 provider: bb-llm-http
 protocol: HTTP, JSON, server-sent events
 path: app/openai/wire.go
+:::
+```
+
+## LLM Client for the Anthropic API
+
+The second LLM wire protocol: Anthropic's Messages API is not OpenAI-shaped, so it is its own
+adapter behind the same LLM port. It serves Anthropic only on explicit opt-in, with the provider's
+key; the port is what stays one, not the wire format.
+
+```arc42
+:::building-block
+id: bb-llm-anthropic
+title: LLM Client (Anthropic Messages)
+parent: bb-app
+technology: Go, HTTP
+requires: if-llm
+path: app/anthropic
 :::
 ```
 

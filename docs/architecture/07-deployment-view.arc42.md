@@ -39,7 +39,7 @@ in the default configuration (`con-local-first`).
 id: dn-learner-machine
 title: Learner Machine
 type: device
-hosts: bb-app, bb-learner, bb-conversation, bb-voice, bb-session, bb-models, bb-mic, bb-vad-silero, bb-stt-whispercpp, bb-tts-piper, bb-timing-whisper, bb-playback-mac, bb-llm-http, bb-llm-embedded, bb-store-sqlite, bb-tui
+hosts: bb-app, bb-learner, bb-conversation, bb-voice, bb-session, bb-models, bb-mic, bb-vad-silero, bb-stt-whispercpp, bb-tts-piper, bb-tts-remote, bb-timing-whisper, bb-playback-mac, bb-llm-http, bb-llm-anthropic, bb-llm-embedded, bb-store-sqlite, bb-tui
 :::
 ```
 
