@@ -20,6 +20,7 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/piper"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 	"github.com/mrsimpson/talk-to-learn/app/silero"
+	"github.com/mrsimpson/talk-to-learn/app/sqlite"
 	"github.com/mrsimpson/talk-to-learn/app/tui"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 	"github.com/mrsimpson/talk-to-learn/app/whisper"
@@ -32,6 +33,11 @@ type Config struct {
 	APIKey       string
 	Timeout      time.Duration
 	InitialWidth int
+
+	// WHY: the SQLite file holding the learner's persistent capability model — the learned words and
+	// the difficulty level, across runs. Empty takes the app's XDG data directory; the wiring creates
+	// the directory and fails the run visibly on a bad path.
+	DBPath string
 
 	// WHY: the S2-lite probes measured the reasoning-effort knob as the latency lever that holds
 	// the schema and the verdicts; empty leaves the server's own default in charge.
@@ -126,6 +132,27 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 
 	ctx, cancel := context.WithCancel(context.Background())
 
+	// WHY: the store opens before the engines — a bad DB path must fail the run before a program, a
+	// conductor or an engine starts. The seed carries the configured difficulty knobs; the store
+	// seeds a new profile with them and resumes a stored one. The defer closes the file when Run
+	// returns: the shutdown choreography has by then waited for the conductor — the store's only
+	// user — so no query is in flight, and the defer also covers the early-failure paths.
+	dbPath, err := resolveDBPath(cfg.DBPath)
+	if err != nil {
+		cancel()
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+		cancel()
+		return fmt.Errorf("run: create the data directory: %w", err)
+	}
+	store, err := sqlite.New(dbPath, learner.Profile{Level: level, MaxSentenceWords: cfg.MaxSentenceWords})
+	if err != nil {
+		cancel()
+		return err
+	}
+	defer func() { _ = store.Close() }()
+
 	// WHY: the voice chain is wired before the program starts — a missing recorder or an
 	// unresolvable model must fail the run visibly instead of flashing a UI that cannot listen.
 	// The engines the wiring builds are the wiring's to close; injected engines belong to the
@@ -133,7 +160,6 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	var pipeline *voice.Pipeline
 	var closers []func() error
 	if cfg.Voice.enabled() {
-		var err error
 		pipeline, closers, err = buildVoicePipeline(ctx, cfg.Voice, motherCode, targetCode)
 		if err != nil {
 			cancel()
@@ -259,7 +285,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		// The on-demand voice (the gated speaker) serves the 's' command alone.
 		Voice:    silentVoice{},
 		Speaker:  onDemandVoice,
-		Store:    seedStore{profile: seedProfile(level, cfg.MaxSentenceWords)},
+		Store:    store,
 		Clock:    realClock{},
 		Listener: listener,
 		// WHY: the conductor tags the spoken texts — the practice sentence the target language,
@@ -379,31 +405,6 @@ var cefrLevels = map[string]bool{
 	"A1": true, "A2": true, "B1": true, "B2": true, "C1": true, "C2": true,
 }
 
-// WHY: persistence arrives with M6; this store seeds the configured starting profile — the
-// difficulty knob — and discards evidence, so the wiring stays honest without pretending
-// persistence exists. M6's SQLite store will load the assessed profile instead.
-type seedStore struct{ profile learner.Profile }
-
-func (s seedStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
-	return s.profile, nil
-}
-
-func (s seedStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
-	return nil
-}
-
-// WHY: the knob's ride into the capability model — the configured level and cap seed the
-// profile, and empty/zero fields take the derived A1/six-word default. The collections are
-// empty and non-nil, as the capability model builds them.
-func seedProfile(level string, maxSentenceWords int) learner.Profile {
-	return learner.Profile{
-		Level:            level,
-		MaxSentenceWords: maxSentenceWords,
-		KnownVocabulary:  []string{},
-		ErrorPatterns:    map[string]int{},
-	}
-}
-
 // WHY: the conductor must not read the system clock itself (design.md), so the real clock is
 // injected at the composition root — and this package IS the composition root now.
 type realClock struct{}
@@ -458,20 +459,41 @@ func buildVoicePipeline(ctx context.Context, cfg VoiceConfig, motherTongueCode, 
 	return voice.NewPipeline(in, cfg.VAD, cfg.STT, segmenterConfig(), realClock{}), closers, nil
 }
 
-// WHY: the model directory of the config, or the app's own XDG data directory — the same
-// convention the ears use for theirs.
+// WHY: the app's own XDG data directory — the same convention the ears use. The models and the
+// database live beside each other under it; the override (a configured dir / path) always wins.
+func dataDir() (string, error) {
+	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+		return filepath.Join(xdg, "talk-to-learn"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("run: find the data directory: %w", err)
+	}
+	return filepath.Join(home, ".local", "share", "talk-to-learn"), nil
+}
+
 func resolveModelDir(dir string) (string, error) {
 	if dir != "" {
 		return dir, nil
 	}
-	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
-		return filepath.Join(xdg, "talk-to-learn", "models"), nil
-	}
-	home, err := os.UserHomeDir()
+	base, err := dataDir()
 	if err != nil {
-		return "", fmt.Errorf("run: find the model directory: %w", err)
+		return "", err
 	}
-	return filepath.Join(home, ".local", "share", "talk-to-learn", "models"), nil
+	return filepath.Join(base, "models"), nil
+}
+
+// WHY: the database file of the config, or the app's own data directory — the store lives beside the
+// models. The wiring creates the directory, so a first run needs no setup.
+func resolveDBPath(dbPath string) (string, error) {
+	if dbPath != "" {
+		return dbPath, nil
+	}
+	base, err := dataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "talk-to-learn.db"), nil
 }
 
 // WHY: the engine binaries — the override wins (the escape for a binary not on PATH), else PATH;

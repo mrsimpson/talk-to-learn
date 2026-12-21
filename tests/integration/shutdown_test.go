@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,8 @@ func awaitText(t *testing.T, frames *syncBuffer, want string) {
 
 // WHY: the tests care that the wiring returns, not what the LLM answers — the timeout stays
 // positive so the wiring starts, because the timeout contract is pinned by its own test below.
-func runConfig(baseURL string) run.Config {
+// The database points at a per-test temp file, so a run never touches the learner's real store.
+func runConfig(t *testing.T, baseURL string) run.Config {
 	return run.Config{
 		User:         "learner-1",
 		BaseURL:      baseURL,
@@ -92,6 +94,7 @@ func runConfig(baseURL string) run.Config {
 		APIKey:       "test-key",
 		Timeout:      5 * time.Second,
 		InitialWidth: shutdownWidth,
+		DBPath:       filepath.Join(t.TempDir(), "test.db"),
 	}
 }
 
@@ -107,7 +110,7 @@ func TestRunReturnsAfterQuit(t *testing.T) {
 	defer keysW.Close()
 	frames := &syncBuffer{}
 
-	done := startRun(runConfig(srv.URL),
+	done := startRun(runConfig(t, srv.URL),
 		tea.WithInput(keysR),
 		tea.WithOutput(frames),
 		tea.WithWindowSize(shutdownWidth, shutdownHeight),
@@ -136,7 +139,7 @@ func TestRunReturnsAfterCtrlC(t *testing.T) {
 	defer keysW.Close()
 	frames := &syncBuffer{}
 
-	done := startRun(runConfig(srv.URL),
+	done := startRun(runConfig(t, srv.URL),
 		tea.WithInput(keysR),
 		tea.WithOutput(frames),
 		tea.WithWindowSize(shutdownWidth, shutdownHeight),
@@ -167,7 +170,7 @@ func TestRunReturnsAfterAnExchangeThenQuit(t *testing.T) {
 	defer keysW.Close()
 	frames := &syncBuffer{}
 
-	done := startRun(runConfig(srv.URL),
+	done := startRun(runConfig(t, srv.URL),
 		tea.WithInput(keysR),
 		tea.WithOutput(frames),
 		tea.WithWindowSize(shutdownWidth, shutdownHeight),
@@ -200,7 +203,7 @@ func TestRunRejectsNonPositiveTimeout(t *testing.T) {
 		{"negative", -1 * time.Second},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := runConfig("http://127.0.0.1:1/v1")
+			cfg := runConfig(t, "http://127.0.0.1:1/v1")
 			cfg.Timeout = tc.timeout
 
 			// WHY: a wiring without the validation would start the program and block; the short
@@ -218,7 +221,7 @@ func TestRunRejectsNonPositiveTimeout(t *testing.T) {
 // visibly — before a program, a conductor or a request starts — rather than ride the seeded
 // profile into the prompt as garbage the model has to guess around.
 func TestRunRejectsAnUnknownLevel(t *testing.T) {
-	cfg := runConfig("http://127.0.0.1:1/v1")
+	cfg := runConfig(t, "http://127.0.0.1:1/v1")
 	cfg.Level = "X9"
 
 	// WHY: same hang-into-failure shape as the timeout pin — without the validation the wiring
@@ -242,7 +245,7 @@ func TestRunShowsTheConfiguredDifficulty(t *testing.T) {
 	defer keysW.Close()
 	frames := &syncBuffer{}
 
-	cfg := runConfig(srv.URL)
+	cfg := runConfig(t, srv.URL)
 	cfg.Level = "b1"
 	cfg.MaxSentenceWords = 9
 

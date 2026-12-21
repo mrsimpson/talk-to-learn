@@ -75,7 +75,7 @@ func TestRunWiresTheVoiceInputToTheConductor(t *testing.T) {
 	defer keysW.Close()
 	frames := &syncBuffer{}
 
-	cfg := runConfig(srv.URL)
+	cfg := runConfig(t, srv.URL)
 	cfg.Voice = run.VoiceConfig{AudioIn: src, VAD: vad, STT: stt}
 
 	done := startRun(cfg,

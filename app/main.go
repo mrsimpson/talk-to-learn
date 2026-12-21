@@ -36,6 +36,7 @@ func start() error {
 	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact; an empty value sends nothing and defers to the server default — the escape for servers that reject the field)`)
 	level := flag.String("level", "", "starting CEFR level for the practice (A1-C2; empty takes the A1 default)")
 	maxWords := flag.Int("max-words", 0, "maximum words per practice sentence the tutor gives (0 takes the six-word default)")
+	dbPath := flag.String("db", "", "SQLite file holding the learned words and difficulty across runs (empty takes the app's data directory)")
 	flag.Parse()
 
 	if *showVersion {
@@ -62,6 +63,7 @@ func start() error {
 		ReasoningEffort:  *llmEffort,
 		Level:            *level,
 		MaxSentenceWords: *maxWords,
+		DBPath:           *dbPath,
 		// WHY: voice input is on — the binary names the catalogue models; TALK_TO_LEARN_MODELS
 		// points the model manager at a directory of models (the variable the real-model tests
 		// use), so models already on disk are reused instead of downloaded again.
