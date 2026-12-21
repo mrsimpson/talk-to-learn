@@ -55,7 +55,7 @@ build: whisper
 	$(GO) build ./...
 	$(GO) build -ldflags "$(LDFLAGS)" -o $(BIN)/talk-to-learn ./app
 
-# Builds the binary and runs it against a local LLM server (needs OMLX_KEY).
+# Builds the binary and runs it against a local LLM server (a local oMLX server needs no key; see docs/users/engine-configuration.md).
 run: build
 	$(BIN)/talk-to-learn
 

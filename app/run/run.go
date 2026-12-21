@@ -27,10 +27,13 @@ import (
 )
 
 type Config struct {
-	User         string
-	BaseURL      string
-	Model        string
-	APIKey       string
+	User    string
+	BaseURL string
+	Model   string
+	APIKey  string
+	// WHY: the factory's provider name for the LLM (the resolved engine plan's adapter); empty
+	// takes "openai", the OpenAI-compatible client the tests and the zero config have always used.
+	LLMProvider  string
 	Timeout      time.Duration
 	InitialWidth int
 
@@ -80,10 +83,15 @@ type VoiceConfig struct {
 	// WHY: the voice output chain — the tutor speaks the guidance in the mother tongue and the
 	// practice sentence in the target. The map is language code → catalogue voice name (the
 	// config travels with it: name + ".json"); empty keeps the silent voice — the keyboard-only
-	// session and the tests. PiperBinary overrides the piper binary (the escape for a piper not
-	// on PATH, like TALK_TO_LEARN_MIC_COMMAND does for the recorder).
+	// session and the tests. PiperBinary is the local engine's command (TTS_COMMAND; the escape
+	// for a piper not on PATH, like MIC_COMMAND does for the recorder).
 	TTSVoices   map[string]string
 	PiperBinary string
+
+	// WHY: the TTS engine the learner chose (TTS_PROVIDER) and its key (TTS_KEY, remote only);
+	// empty takes "local", the piper engine.
+	TTSProvider string
+	TTSKey      string
 }
 
 // WHY: any field set wires its side of the chain; the zero config is the keyboard-only session.
@@ -174,15 +182,25 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// run visibly instead of silence at the first turn.
 	var speaker voice.Voice
 	if len(cfg.Voice.TTSVoices) > 0 {
+		// WHY: an unset provider is the local engine — the zero config and the tests.
+		ttsProvider := cfg.Voice.TTSProvider
+		if ttsProvider == "" {
+			ttsProvider = "local"
+		}
 		modelDir, err := resolveModelDir(cfg.Voice.ModelDir)
 		if err != nil {
 			cancel()
 			return err
 		}
-		piperBin, err := resolveBinary(cfg.Voice.PiperBinary, "piper")
-		if err != nil {
-			cancel()
-			return err
+		// WHY: only the local engine is a process on this machine; a remote provider needs no
+		// binary, so a missing piper must not fail a run that speaks through the network.
+		var piperBin string
+		if ttsProvider == "local" {
+			piperBin, err = resolveBinary(cfg.Voice.PiperBinary, "piper")
+			if err != nil {
+				cancel()
+				return err
+			}
 		}
 		playerBin, err := resolveBinary("", "afplay")
 		if err != nil {
@@ -196,9 +214,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			voices[lang] = tts.Voice{Model: model, Config: model + ".json"}
 		}
 		speaker = voice.NewSpeaker(
-			// WHY: the provider is fixed to the local engine until the engine configuration
-			// (.env) selects it.
-			tts.New(tts.Config{Provider: "local", PiperBinary: piperBin, Models: models.New(modelDir), Voices: voices}),
+			tts.New(tts.Config{Provider: ttsProvider, PiperBinary: piperBin, Models: models.New(modelDir), Voices: voices, APIKey: cfg.Voice.TTSKey}),
 			coreaudio.New(coreaudio.Config{Player: playerBin}),
 		)
 	}
@@ -264,13 +280,18 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		}()
 	}
 
+	// WHY: an unset LLM provider is the OpenAI-compatible client — the zero config and the tests.
+	llmProvider := cfg.LLMProvider
+	if llmProvider == "" {
+		llmProvider = "openai"
+	}
+
 	sess := session.New(session.Deps{
 		User:   cfg.User,
 		Inputs: pump,
 		LLM: timeoutLLM{
 			inner: llmtutor.New(llmtutor.Config{
-				// WHY: the provider is fixed until the engine configuration (.env) selects it.
-				Provider:        "openai",
+				Provider:        llmProvider,
 				BaseURL:         cfg.BaseURL,
 				Model:           cfg.Model,
 				APIKey:          cfg.APIKey,
@@ -501,10 +522,15 @@ func resolveDBPath(dbPath string) (string, error) {
 }
 
 // WHY: the engine binaries — the override wins (the escape for a binary not on PATH), else PATH;
-// a missing binary fails the run visibly instead of silence at the first turn.
+// a missing binary fails the run visibly instead of silence at the first turn. An override with
+// a path separator is taken as the path; a bare name (the default TTS_COMMAND "piper") is looked
+// up on PATH like the default, so the factory always receives a resolved binary.
 func resolveBinary(override, name string) (string, error) {
-	if override != "" {
+	if strings.ContainsRune(override, filepath.Separator) {
 		return override, nil
+	}
+	if override != "" {
+		name = override
 	}
 	path, err := exec.LookPath(name)
 	if err != nil {
@@ -515,7 +541,7 @@ func resolveBinary(override, name string) (string, error) {
 
 // WHY: the manager downloads on first use and verifies the pin. The download is announced because
 // it is hundreds of megabytes and runs before the UI exists: a silent wait is indistinguishable
-// from a hang (live run 9 — the first run without TALK_TO_LEARN_MODELS sat "unresponsive" while
+// from a hang (live run 9 — the first run without MODELS_DIR sat "unresponsive" while
 // whisper-small downloaded invisibly), so the terminal names the file, its size and the directory
 // before the wait begins.
 func ensureModel(ctx context.Context, dir, name string) (string, error) {

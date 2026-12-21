@@ -83,6 +83,11 @@ func init() {
 // first recorder that is installed. The command override wins over the device; an empty device
 // means TALK_TO_LEARN_MIC_DEVICE, and if that is empty too, the system's default input.
 func FindRecorder(device string) (Recorder, error) {
+	// WHY: MIC_COMMAND is the name of the engine configuration; the old name stays a deprecated
+	// alias (the binary warns about it) and loses when both are set.
+	if c := strings.TrimSpace(os.Getenv("MIC_COMMAND")); c != "" {
+		return Recorder{Command: []string{"sh", "-c", c}, Label: "the microphone (MIC_COMMAND)"}, nil
+	}
 	if c := strings.TrimSpace(os.Getenv("TALK_TO_LEARN_MIC_COMMAND")); c != "" {
 		return Recorder{Command: []string{"sh", "-c", c}, Label: "the microphone (TALK_TO_LEARN_MIC_COMMAND)"}, nil
 	}
@@ -99,7 +104,7 @@ func FindRecorder(device string) (Recorder, error) {
 		args, env := r.build(device)
 		return Recorder{Command: args, Env: env, Label: label(r.program, device)}, nil
 	}
-	return Recorder{}, fmt.Errorf("mic: no audio recorder found (tried %s); install one, or set TALK_TO_LEARN_MIC_COMMAND "+
+	return Recorder{}, fmt.Errorf("mic: no audio recorder found (tried %s); install one, or set MIC_COMMAND (TALK_TO_LEARN_MIC_COMMAND still works) "+
 		"to a command that writes 16 kHz mono s16le PCM to stdout", strings.Join(tried, ", "))
 }
 

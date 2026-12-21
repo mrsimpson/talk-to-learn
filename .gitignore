@@ -17,3 +17,6 @@
 /docs/site/dist/
 /docs/site/.astro/
 /docs/site/src/content/docs/
+# Engine configuration: keys live here, never in the repository
+/.env
+/.env.local

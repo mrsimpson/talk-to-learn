@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -18,8 +17,11 @@ var version = "dev"
 const initialWidth = 80
 
 // WHY: a stalled LLM server would otherwise hang the turn with no end; the deadline is a first
-// guess sized for a reasoning model and gets revisited with the S2 latency measurements.
+// guess sized for a reasonable model and gets revisited with the S2 latency measurements.
 const defaultLLMTimeout = 60 * time.Second
+
+// WHY: the model the app has always defaulted to; LLM_MODEL and -llm-model override it.
+const defaultLLMModel = "Qwen4-35B-A3B-oQ6e-mtp"
 
 func main() {
 	if err := start(); err != nil {
@@ -30,8 +32,8 @@ func main() {
 
 func start() error {
 	showVersion := flag.Bool("version", false, "print the version and exit")
-	llmBase := flag.String("llm-base", "http://127.0.0.1:8000/v1", "base URL of the OpenAI-compatible LLM server")
-	llmModel := flag.String("llm-model", "Qwen4-35B-A3B-oQ6e-mtp", "model name the LLM server serves")
+	llmBase := flag.String("llm-base", "", "base URL of the LLM server (overrides LLM_ENDPOINT; empty takes the provider's default)")
+	llmModel := flag.String("llm-model", "", "model name the LLM server serves (overrides LLM_MODEL)")
 	llmTimeout := flag.Duration("llm-timeout", defaultLLMTimeout, "deadline for a single LLM request")
 	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact; an empty value sends nothing and defers to the server default — the escape for servers that reject the field)`)
 	level := flag.String("level", "", "starting CEFR level for the practice (A1-C2; empty takes the A1 default)")
@@ -44,39 +46,80 @@ func start() error {
 		return nil
 	}
 
-	// WHY: the key comes from the environment only — a flag would leak it into shell history and
-	// the process listing, and nothing logs the environment; without it no session can run.
-	apiKey := os.Getenv("OMLX_KEY")
-	if apiKey == "" {
-		return errors.New("no LLM API key: set the OMLX_KEY environment variable")
+	// WHY: the files fill the environment before anything reads it — real environment >
+	// .env.local > .env > defaults. Warnings go to stderr; the loader never prints a value.
+	fileWarnings, err := run.LoadDotEnv(".")
+	if err != nil {
+		return err
 	}
+	printAll(fileWarnings)
+
+	settings, renameWarnings := run.ReadEnv(os.LookupEnv)
+	printAll(renameWarnings)
+
+	// WHY: a flag that is explicitly set beats the environment (flags > real environment > files
+	// > defaults); flag.Visit sees only the flags the user passed, so a default never masks a
+	// configured value. The provider and the keys have no flag: a secret never goes in a flag.
+	explicit := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	endpoint, model := settings.LLMEndpoint, settings.LLMModel
+	if explicit["llm-base"] {
+		endpoint = *llmBase
+	}
+	if explicit["llm-model"] {
+		model = *llmModel
+	}
+	if model == "" {
+		model = defaultLLMModel
+	}
+
+	// WHY: the opt-in gate — a remote provider without a key stops the run here, visibly; the
+	// notices name what leaves the machine (endpoint and engine type, never a key). OMLX_KEY is
+	// still read as the LLM key of the OpenAI-compatible providers (ReadEnv), so existing
+	// setups keep working.
+	llm, tts, notices, err := run.ResolveEngines(
+		settings.LLMProvider, endpoint, model, settings.LLMKey,
+		settings.TTSProvider, settings.TTSCommand, settings.TTSKey, settings.Voices,
+	)
+	if err != nil {
+		return err
+	}
+	printAll(notices)
 
 	// WHY: main does not validate the timeout — run.Run owns that check, so the binary and the
 	// tests cannot diverge on it.
 	return run.Run(run.Config{
 		User:             "learner-1",
-		BaseURL:          *llmBase,
-		Model:            *llmModel,
-		APIKey:           apiKey,
+		LLMProvider:      llm.Adapter,
+		BaseURL:          llm.Endpoint,
+		Model:            llm.Model,
+		APIKey:           llm.Key,
 		Timeout:          *llmTimeout,
 		InitialWidth:     initialWidth,
 		ReasoningEffort:  *llmEffort,
 		Level:            *level,
 		MaxSentenceWords: *maxWords,
 		DBPath:           *dbPath,
-		// WHY: voice input is on — the binary names the catalogue models; TALK_TO_LEARN_MODELS
-		// points the model manager at a directory of models (the variable the real-model tests
-		// use), so models already on disk are reused instead of downloaded again.
+		// WHY: voice input is on — the binary names the catalogue models; MODELS_DIR points the
+		// model manager at a directory of models, so models already on disk are reused instead
+		// of downloaded again. The tutor speaks the voices of the TTS plan (per language, the
+		// guidance in the mother tongue and the practice sentence in the target); M9's language
+		// pack will feed the pair from data. MIC_COMMAND reaches the recorder through its own
+		// environment read.
 		Voice: run.VoiceConfig{
 			WhisperModel: "whisper-small",
 			SileroModel:  "silero-v6.2.0",
-			ModelDir:     os.Getenv("TALK_TO_LEARN_MODELS"),
-			// WHY: the tutor speaks — the guidance in the mother tongue (English), the practice
-			// sentence in the target (German); the pair is locked (Key Decisions, 2026-12-18),
-			// and M9's language pack will feed these from data. TALK_TO_LEARN_PIPER overrides
-			// the piper binary, like TALK_TO_LEARN_MIC_COMMAND does for the recorder.
-			TTSVoices:   map[string]string{"en": "en_US-lessac-medium", "de": "de_DE-thorsten-medium"},
-			PiperBinary: os.Getenv("TALK_TO_LEARN_PIPER"),
+			ModelDir:     settings.ModelsDir,
+			TTSVoices:    tts.Voices,
+			PiperBinary:  tts.Command,
+			TTSProvider:  tts.Provider,
+			TTSKey:       tts.Key,
 		},
 	})
+}
+
+func printAll(lines []string) {
+	for _, l := range lines {
+		fmt.Fprintln(os.Stderr, l)
+	}
 }
