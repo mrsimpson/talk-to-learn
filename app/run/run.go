@@ -207,14 +207,8 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			cancel()
 			return err
 		}
-		voices := make(map[string]tts.Voice, len(cfg.Voice.TTSVoices))
-		for lang, model := range cfg.Voice.TTSVoices {
-			// WHY: the catalogue carries the config beside the model (name + ".json") — piper
-			// discovers it next to the model, and both are verified files.
-			voices[lang] = tts.Voice{Model: model, Config: model + ".json"}
-		}
 		speaker = voice.NewSpeaker(
-			tts.New(tts.Config{Provider: ttsProvider, PiperBinary: piperBin, Models: models.New(modelDir), Voices: voices, APIKey: cfg.Voice.TTSKey}),
+			tts.New(tts.Config{Provider: ttsProvider, PiperBinary: piperBin, Models: models.New(modelDir), Voices: cfg.Voice.TTSVoices, APIKey: cfg.Voice.TTSKey}),
 			coreaudio.New(coreaudio.Config{Player: playerBin}),
 		)
 	}

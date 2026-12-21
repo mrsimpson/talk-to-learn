@@ -6,9 +6,7 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/models"
 	"github.com/mrsimpson/talk-to-learn/app/tts/piper"
-	// WHY: the remote adapters are scaffolded, not built — the blank import keeps the parent's
-	// wiring of its child in place until the factory constructs them.
-	_ "github.com/mrsimpson/talk-to-learn/app/tts/remote"
+	"github.com/mrsimpson/talk-to-learn/app/tts/remote"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
@@ -20,30 +18,33 @@ type Config struct {
 	PiperBinary string
 	// WHY: if-models — the only way the local engine reaches a voice model file.
 	Models models.Catalog
-	// WHY: language (ISO 639-1) → the catalog names of the voice's model and its config.
-	Voices map[string]Voice
+	// WHY: language (ISO 639-1) → the provider's voice id. For the local engine the id is the
+	// catalog name of the voice's model (its config is the name plus ".json"); a remote provider
+	// takes the id as its own voice identifier.
+	Voices map[string]string
 	// WHY: the key of a remote provider; empty for the local engine, which never needs one.
 	APIKey string
+	// WHY: the base URL of a remote provider; empty takes the adapter's documented default.
+	Endpoint string
 }
 
-type Voice struct {
-	Model  string
-	Config string
-}
-
-// WHY: an unknown or not yet built provider answers with a port whose every call fails visibly,
+// WHY: an unknown provider answers with a port whose every call fails visibly,
 // so a misconfiguration surfaces as a failure event at the first speech, never as a silent
 // fallback to another engine (engines are chosen by configuration only).
 func New(cfg Config) voice.TTS {
 	switch cfg.Provider {
 	case "local":
 		voices := make(map[string]piper.Voice, len(cfg.Voices))
-		for lang, v := range cfg.Voices {
-			voices[lang] = piper.Voice{Model: v.Model, Config: v.Config}
+		for lang, model := range cfg.Voices {
+			// WHY: the catalogue carries the config beside the model (name + ".json") — piper
+			// discovers it next to the model, and both are verified files.
+			voices[lang] = piper.Voice{Model: model, Config: model + ".json"}
 		}
 		return piper.New(piper.Config{Binary: cfg.PiperBinary, Models: cfg.Models, Voices: voices})
-	case "elevenlabs", "openai-tts":
-		return unavailable{err: fmt.Errorf("tts: remote TTS not implemented yet")}
+	case "elevenlabs":
+		return remote.NewElevenLabs(remote.Config{APIKey: cfg.APIKey, BaseURL: cfg.Endpoint, Voices: cfg.Voices})
+	case "openai-tts":
+		return remote.NewOpenAI(remote.Config{APIKey: cfg.APIKey, BaseURL: cfg.Endpoint, Voices: cfg.Voices})
 	default:
 		return unavailable{err: fmt.Errorf("tts: unknown provider %q", cfg.Provider)}
 	}
