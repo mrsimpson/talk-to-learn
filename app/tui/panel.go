@@ -103,6 +103,11 @@ func (m *Model) engineLines(w int) []string {
 	if m.cfg.LLMEffort != "" {
 		llm += " (" + m.cfg.LLMEffort + ")"
 	}
+	// WHY: the provider leads the value so the learner sees local versus remote first; an empty
+	// provider (zero config, tests) shows the model alone.
+	if m.cfg.LLMProvider != "" {
+		llm = m.cfg.LLMProvider + " · " + llm
+	}
 	add("llm", llm)
 	add("api", orDash(m.cfg.LLMBase))
 	add("stt", orDash(m.cfg.STTModel))
@@ -118,6 +123,9 @@ func (m *Model) engineLines(w int) []string {
 		parts := make([]string, 0, len(langs))
 		for _, l := range langs {
 			parts = append(parts, l+" "+m.cfg.TTSVoices[l])
+		}
+		if m.cfg.TTSProvider != "" {
+			parts = append([]string{m.cfg.TTSProvider}, parts...)
 		}
 		add("tts", strings.Join(parts, " · "))
 	}

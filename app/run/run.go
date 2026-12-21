@@ -33,9 +33,12 @@ type Config struct {
 	APIKey  string
 	// WHY: the factory's provider name for the LLM (the resolved engine plan's adapter); empty
 	// takes "openai", the OpenAI-compatible client the tests and the zero config have always used.
-	LLMProvider  string
-	Timeout      time.Duration
-	InitialWidth int
+	LLMProvider string
+	// WHY: the provider the user named (omlx, anthropic, ...), for display only; LLMProvider
+	// carries the normalized adapter, which several user-facing names share (openai-compatible).
+	LLMProviderName string
+	Timeout         time.Duration
+	InitialWidth    int
 
 	// WHY: the SQLite file holding the learner's persistent capability model — the learned words and
 	// the difficulty level, across runs. Empty takes the app's XDG data directory; the wiring creates
@@ -220,6 +223,8 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// speech engines the run uses — so the wiring injects it into the view once, before the first
 	// paint. The mic is not here: the shell owns that runtime state (the toggle installed below).
 	model.SetConfig(tui.Config{
+		LLMProvider:    cfg.LLMProviderName,
+		TTSProvider:    cfg.Voice.TTSProvider,
 		LLMBase:        cfg.BaseURL,
 		LLMModel:       cfg.Model,
 		LLMEffort:      cfg.ReasoningEffort,

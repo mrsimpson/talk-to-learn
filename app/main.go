@@ -91,6 +91,7 @@ func start() error {
 	return run.Run(run.Config{
 		User:             "learner-1",
 		LLMProvider:      llm.Adapter,
+		LLMProviderName:  llm.Provider,
 		BaseURL:          llm.Endpoint,
 		Model:            llm.Model,
 		APIKey:           llm.Key,

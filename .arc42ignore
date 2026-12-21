@@ -6,6 +6,8 @@ README.md
 Makefile
 go.mod
 go.sum
+# The committed starter for the engine configuration (placeholders, no secrets).
+.env.example
 docs
 tests
 # Agent tooling: the plans of the development workflow (.vibe).

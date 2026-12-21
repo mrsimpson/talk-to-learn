@@ -18,6 +18,11 @@ var _ tea.Model = (*Model)(nil)
 // is injected at the tea boundary, not carried on the event stream. Plain data: the view formats it
 // and owns no behaviour. The mic is not here — the shell owns that runtime state.
 type Config struct {
+	// WHY: the user-facing provider names (omlx, anthropic, elevenlabs, local), never the keys:
+	// the panel shows the learner whether the conversation and the voice are local or remote.
+	LLMProvider string
+	TTSProvider string
+
 	LLMBase   string
 	LLMModel  string
 	LLMEffort string
