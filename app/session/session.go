@@ -241,15 +241,17 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 
 // WHY: the difficulty line is the capability model made visible — the interface shows the target
 // the adaptation loop checks replies against, and shows it again when a demonstration grew the
-// vocabulary, so the learner watches the adaptation happen. The fields are the derived
-// constraints' own projection; the count, never the words, because the line is a status, not a
-// list.
+// vocabulary, so the learner watches the adaptation happen. The fields are the derived constraints'
+// own projection: the count for the status line, and the words themselves for the panel that lists
+// what the learner has demonstrated. The slice is Derive's fresh copy, published as a read-only
+// snapshot — the next demonstration derives a new one, so the event never sees a mutation.
 func (s *Session) publishDifficulty() {
 	s.publish(Event{
 		Kind:             KindDifficulty,
 		Level:            s.constraints.Level,
 		MaxSentenceWords: s.constraints.MaxSentenceWords,
 		KnownWords:       len(s.constraints.KnownVocabulary),
+		Words:            s.constraints.KnownVocabulary,
 	})
 }
 
