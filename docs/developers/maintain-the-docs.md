@@ -12,6 +12,7 @@ into the repository.
 | On the site | Comes from |
 |---|---|
 | Start here | `README.md` |
+| For users | `docs/users/*.md` |
 | For developers | `docs/developers/*.md` |
 | Decisions | `docs/architecture/decisions/*.md` |
 | Architecture | the output of `arc42 build` for `docs/architecture/` |

@@ -1,0 +1,119 @@
+# Configure engines
+
+By default talk-to-learn runs entirely on your machine: a local language model and the local Piper
+voice. You can point the LLM and the voice at stronger or nicer engines — a hosted model or an
+OpenAI-compatible server for the conversation, a cloud voice for speech. Everything stays local
+until you say otherwise, and every change you make is explicit.
+
+## The two engines you can configure
+
+| Engine | What it does | Default |
+|---|---|---|
+| **LLM** | Understands you and writes the tutor's replies | a local OpenAI-compatible server |
+| **TTS** | Speaks the tutor's replies aloud | local Piper |
+
+Each engine is chosen by a *provider*. The provider decides the defaults — the endpoint, how the
+app proves who you are, and the wire format — so you usually set one name and a key, nothing else.
+
+## The variables
+
+Configuration lives in environment variables. They are grouped by a short prefix per engine.
+
+```
+LLM_PROVIDER   omlx | litellm | openai | anthropic | local
+LLM_ENDPOINT   base URL of the server; the provider supplies the default
+LLM_MODEL      the model name the server serves
+LLM_KEY        secret; required only for remote providers
+
+TTS_PROVIDER   local | elevenlabs | openai-tts
+TTS_COMMAND    the local engine's command (Piper today, Kokoro tomorrow); default: piper
+TTS_KEY        secret; required only for remote providers
+TTS_VOICE_DE   voice id for German
+TTS_VOICE_EN   voice id for English
+```
+
+A few rules make the scheme predictable:
+
+- **`<ENGINE>_PROVIDER` selects, `<ENGINE>_KEY` is the secret.** The same shape for both engines.
+- **Voices are per language.** `TTS_VOICE_DE` and `TTS_VOICE_EN` carry the voice id for each
+  language, using the uppercase ISO code.
+- **The local voice is named by its command, not its brand.** `TTS_PROVIDER=local` says "run a local
+  engine", and `TTS_COMMAND` says which one. Piper is today's occupant; Kokoro can take the role
+  later without a new provider name.
+- **Keys are only for remote providers.** A local engine needs no key and no endpoint.
+
+## Where the variables live: `.env` and `.env.local`
+
+You do not have to export variables by hand. The app reads two files, both gitignored:
+
+- **`.env`** — your stable setup: provider choices, endpoints, models, keys.
+- **`.env.local`** — machine-specific overrides and experiments. It wins over `.env`. This is where
+  `MODELS_DIR` lives (it differs per machine) and where you try a voice for an afternoon.
+
+Neither file is written from scratch by you: the app can emit a starter `.env.example` (committed,
+no secrets) that you copy to `.env` and fill in.
+
+### What wins when
+
+The same setting can come from several places. The strongest wins:
+
+```
+flags  >  real environment  >  .env.local  >  .env  >  defaults
+```
+
+- **Flags** win for one-off experiments (`-llm-model gpt-4o` for an afternoon).
+- **Real environment variables** win over both files, so an `export` or a CI secret always applies
+  and nothing is trapped in a file.
+- **`.env.local`** overrides `.env` — the local layer is the more specific one.
+- **`.env`** carries the persistent setup.
+- **Defaults** are the local engines: zero configuration, zero network.
+
+The files load into this app's process only. A variable you set in your shell is never overwritten
+by a file — the loader fills what is unset, it does not clobber what is set.
+
+## Remote engines are opt-in, and you are told
+
+A remote engine is active only when the provider names it **and** a key is present. On first use the
+run prints a one-line notice naming what will leave the machine — the endpoint and the engine type,
+never the key.
+
+- A remote provider with no key **fails visibly**; it does not silently fall back to a local engine.
+- Local engines print no notice.
+- Keys never appear in flags, logs, or the on-screen panel. The panel names providers, not
+  credentials.
+
+## Using a stronger model or a better voice
+
+A few common setups:
+
+- **A hosted model (OpenAI).** Set `LLM_PROVIDER=openai`, `LLM_MODEL` to the model you want, and
+  `LLM_KEY` to your OpenAI key.
+- **Anthropic.** Set `LLM_PROVIDER=anthropic` and `LLM_KEY` to your Anthropic key. Anthropic is
+  spoken to natively, through its own adapter.
+- **A local or self-hosted server (Ollama, LM Studio, oMLX, a litellm proxy).** These are
+  OpenAI-compatible, so set `LLM_PROVIDER` to the matching name and `LLM_ENDPOINT` if it is not the
+  default. oMLX and loopback servers may run without a key.
+- **A cloud voice.** Set `TTS_PROVIDER=elevenlabs` (or `openai-tts`) and `TTS_KEY`, then give a
+  voice per language with `TTS_VOICE_DE` / `TTS_VOICE_EN`.
+
+A voice that cannot speak a language falls back to the local engine, visibly. Kokoro, for example,
+has no German voice today, so German would fall back to Piper until a German voice exists.
+
+## Renamed variables
+
+The earlier variable names are folded into this scheme. If you exported the old names, update them:
+
+| Old | New |
+|---|---|
+| `TALK_TO_LEARN_PIPER` | `TTS_COMMAND` |
+| `TALK_TO_LEARN_MODELS` | `MODELS_DIR` |
+| `TALK_TO_LEARN_MIC_COMMAND` | `MIC_COMMAND` |
+
+## How this is put together
+
+The configuration is a plan the app executes, not wiring baked into the program: you name the
+providers, and the composition root — the only code that knows the adapters exist — turns that plan
+into a running engine. The core never sees a provider name, which is what lets engines be swapped
+without touching the conversation logic. The full design, including how a new provider is added and
+what a defect looks like, is in the
+[engine-configuration design doc](https://github.com/mrsimpson/talk-to-learn/blob/main/.vibe/docs/design-engine-configuration.md).

@@ -14,6 +14,7 @@ export default defineConfig({
       social: [{ icon: "github", label: "GitHub", href: repository }],
       sidebar: [
         { label: "Start here", slug: "index" },
+        { label: "For users", items: [{ autogenerate: { directory: "users" } }] },
         { label: "For developers", items: [{ autogenerate: { directory: "developers" } }] },
         { label: "Decisions", items: [{ autogenerate: { directory: "decisions" } }] },
         // Not a Starlight page: the output of "arc42 build", added after the site build.

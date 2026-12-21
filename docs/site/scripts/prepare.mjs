@@ -26,6 +26,7 @@ function fail(message) {
 function collectPages() {
   const pages = new Map([["README.md", ""]]);
   const folders = [
+    ["docs/users", "users"],
     ["docs/developers", "developers"],
     ["docs/architecture/decisions", "decisions"],
   ];
