@@ -7,7 +7,7 @@
       "input": { "kind": "command", "command": "repeat-target" },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen." },
-        "effects": [{ "kind": "speak", "text": "Ich möchte ein Brot kaufen.", "practice": true }]
+        "effects": [{ "kind": "speak", "text": "Ich möchte ein Brot kaufen.", "practice": true, "content": "practice" }]
       }
     },
     {
@@ -16,7 +16,7 @@
       "input": { "kind": "command", "command": "repeat-target" },
       "expected": {
         "state": { "mode": "correcting", "expected": "  Wo ist der Bahnhof?  " },
-        "effects": [{ "kind": "speak", "text": "  Wo ist der Bahnhof?  ", "practice": true }]
+        "effects": [{ "kind": "speak", "text": "  Wo ist der Bahnhof?  ", "practice": true, "content": "practice" }]
       }
     },
     {

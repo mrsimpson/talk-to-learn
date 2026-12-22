@@ -7,7 +7,7 @@
       "input": { "kind": "llm-answer", "answer": { "verdict": "correct", "feedback": "Sehr gut! Genau so.", "scenario": "" } },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Sehr gut! Genau so." }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ]
+        "effects": [ { "kind": "speak", "text": "Sehr gut! Genau so.", "content": "feedback" }, { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" } ]
       }
     },
     {
@@ -17,8 +17,8 @@
       "expected": {
         "state": { "mode": "listening" },
         "effects": [
-          { "kind": "speak", "text": "Sehr gut!" },
-          { "kind": "speak", "text": "Die Theke rechts bietet alles an." },
+          { "kind": "speak", "text": "Sehr gut!", "content": "feedback" },
+          { "kind": "speak", "text": "Die Theke rechts bietet alles an.", "content": "scenario" },
           { "kind": "record-evidence", "text": "Ich möchte ein Brot kaufen" }
         ]
       }
@@ -38,7 +38,7 @@
       "input": { "kind": "llm-answer", "answer": { "verdict": "wrong", "target": "Ich möchte eine Brot kaufen", "feedback": "Achte auf den Artikel.", "scenario": "" } },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
-        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true } ]
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" } ]
       }
     },
     {
@@ -47,7 +47,7 @@
       "input": { "kind": "llm-answer", "answer": { "verdict": "maybe", "feedback": "Kannst du das nochmal sagen?", "scenario": "" } },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Kannst du das nochmal sagen?" } ]
+        "effects": [ { "kind": "speak", "text": "Kannst du das nochmal sagen?", "content": "feedback" } ]
       }
     }
   ]

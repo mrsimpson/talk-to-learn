@@ -66,7 +66,7 @@ func TestCorrectVerdictEndsTheRequestCycleWithTheReply(t *testing.T) {
 			// target when present, marked practice — and stays in listening.
 			wantEffects := guidanceEffects(c.Input.Answer)
 			if c.Input.Answer.Target != "" {
-				wantEffects = append(wantEffects, Effect{Kind: EffectSpeak, Text: c.Input.Answer.Target, Practice: true})
+				wantEffects = append(wantEffects, Effect{Kind: EffectSpeak, Text: c.Input.Answer.Target, Practice: true, Content: SpeakPractice})
 			}
 			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
 				t.Fatalf("vector expected effects = %#v, want %#v", c.Expected.Effects, wantEffects)

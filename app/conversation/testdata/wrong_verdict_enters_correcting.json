@@ -13,9 +13,9 @@
   "expected": {
     "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
     "effects": [
-      { "kind": "speak", "text": "Fast richtig. Das Brot ist sächlich: ein Brot, nicht eine Brot." },
-      { "kind": "speak", "text": "Du bist in der Bäckerei und möchtest ein Brot kaufen." },
-      { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true }
+      { "kind": "speak", "text": "Fast richtig. Das Brot ist sächlich: ein Brot, nicht eine Brot.", "content": "feedback" },
+      { "kind": "speak", "text": "Du bist in der Bäckerei und möchtest ein Brot kaufen.", "content": "scenario" },
+      { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" }
     ]
   }
 }

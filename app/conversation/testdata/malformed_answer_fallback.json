@@ -10,7 +10,7 @@
       },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Das klingt interessant. Erzähl mir mehr." } ]
+        "effects": [ { "kind": "speak", "text": "Das klingt interessant. Erzähl mir mehr.", "content": "feedback" } ]
       }
     },
     {
@@ -22,7 +22,7 @@
       },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Entschuldigung, kannst du das wiederholen?" } ]
+        "effects": [ { "kind": "speak", "text": "Entschuldigung, kannst du das wiederholen?", "content": "feedback" } ]
       }
     },
     {
@@ -34,7 +34,7 @@
       },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Das war nicht ganz richtig." } ]
+        "effects": [ { "kind": "speak", "text": "Das war nicht ganz richtig.", "content": "feedback" } ]
       }
     },
     {
@@ -46,7 +46,7 @@
       },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Das war nicht ganz richtig." } ]
+        "effects": [ { "kind": "speak", "text": "Das war nicht ganz richtig.", "content": "feedback" } ]
       }
     },
     {
@@ -58,7 +58,7 @@
       },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Das war nicht ganz richtig." } ]
+        "effects": [ { "kind": "speak", "text": "Das war nicht ganz richtig.", "content": "feedback" } ]
       }
     },
     {

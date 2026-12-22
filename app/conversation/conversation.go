@@ -78,6 +78,19 @@ const (
 	EffectRecordEvidence EffectKind = "record-evidence"
 )
 
+// WHY: the layer of a spoken text — the machine's own vocabulary for what it speaks: the
+// feedback (the reaction to the learner's last utterance), the scenario (the situation
+// narration) or the practice (the sentence the learner must say). The conductor tags the
+// voice command with it and the voice mode picks what to speak from it; the machine itself
+// stays language-blind and never weighs the choice.
+type SpeakContent string
+
+const (
+	SpeakFeedback SpeakContent = "feedback"
+	SpeakScenario SpeakContent = "scenario"
+	SpeakPractice SpeakContent = "practice"
+)
+
 type Effect struct {
 	Kind       EffectKind `json:"kind"`
 	Transcript string     `json:"transcript,omitempty"`
@@ -86,6 +99,9 @@ type Effect struct {
 	// so the conductor surfaces it as the distinct "say this" line instead of a guidance line.
 	// Guidance speaks (feedback, scenario) leave it false.
 	Practice bool `json:"practice,omitempty"`
+	// WHY: the layer of the spoken text (SpeakFeedback, SpeakScenario, SpeakPractice) — the
+	// guide is the machine's own Answer layers; a speak effect always carries exactly one.
+	Content SpeakContent `json:"content,omitempty"`
 }
 
 // WHY: Step is pure — same state and input, same result, the input state is never modified —

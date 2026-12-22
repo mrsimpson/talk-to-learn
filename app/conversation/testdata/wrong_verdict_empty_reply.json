@@ -10,7 +10,7 @@
       },
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
-        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true } ]
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" } ]
       }
     },
     {
@@ -23,8 +23,8 @@
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
         "effects": [
-          { "kind": "speak", "text": "Fast richtig." },
-          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true }
+          { "kind": "speak", "text": "Fast richtig.", "content": "feedback" },
+          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" }
         ]
       }
     },
@@ -38,8 +38,8 @@
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
         "effects": [
-          { "kind": "speak", "text": "Du bist in der Bäckerei." },
-          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true }
+          { "kind": "speak", "text": "Du bist in der Bäckerei.", "content": "scenario" },
+          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" }
         ]
       }
     },
@@ -53,8 +53,8 @@
       "expected": {
         "state": { "mode": "correcting", "expected": "Ich möchte ein Brot kaufen" },
         "effects": [
-          { "kind": "speak", "text": " " },
-          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true }
+          { "kind": "speak", "text": " ", "content": "feedback" },
+          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" }
         ]
       }
     }
