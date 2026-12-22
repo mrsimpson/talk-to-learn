@@ -257,6 +257,21 @@ func TestReadEnvVoicesForKnownCodes(t *testing.T) {
 	}
 }
 
+// WHY: the pair is configuration (i18n): MOTHER_TONGUE and TARGET_LANGUAGE name the languages the
+// prompts, the schema and the engines anchor on; empty keeps the MVP default the wiring applies.
+func TestReadEnvPair(t *testing.T) {
+	s, _ := ReadEnv(lookupFrom(map[string]string{
+		"MOTHER_TONGUE": "German", "TARGET_LANGUAGE": "Spanish",
+	}))
+	if s.MotherTongue != "German" || s.TargetLanguage != "Spanish" {
+		t.Errorf("settings = %+v, want the configured pair", s)
+	}
+	d, _ := ReadEnv(lookupFrom(nil))
+	if d.MotherTongue != "" || d.TargetLanguage != "" {
+		t.Errorf("settings = %+v, want an empty pair (the default)", d)
+	}
+}
+
 func TestReadEnvDeprecatedAliases(t *testing.T) {
 	s, warnings := ReadEnv(lookupFrom(map[string]string{
 		"TALK_TO_LEARN_PIPER": "/old/piper", "TALK_TO_LEARN_MODELS": "/old/models", "TALK_TO_LEARN_MIC_COMMAND": "old-rec",

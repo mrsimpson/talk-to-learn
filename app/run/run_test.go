@@ -107,3 +107,21 @@ func TestLoadScenarioPromptFailsVisibly(t *testing.T) {
 		t.Errorf("error = %q, want it to name the unknown placeholder", err)
 	}
 }
+
+// WHY: the speaker voices both languages of the pair — the guidance in the mother tongue, the
+// practice sentence in the target — so a voice map missing one of the codes is a run that would
+// fail at its first spoken turn; the gate names the language and the variable that configures the
+// voice instead. The empty map is the keyboard-only session, which the caller skips.
+func TestVoicesForPair(t *testing.T) {
+	if err := voicesForPair(map[string]string{"de": "v-de", "es": "v-es"}, "German", "de", "Spanish", "es"); err != nil {
+		t.Errorf("voicesForPair with both voices = %v, want nil", err)
+	}
+	err := voicesForPair(map[string]string{"de": "v-de"}, "German", "de", "Spanish", "es")
+	if err == nil || !strings.Contains(err.Error(), "Spanish") || !strings.Contains(err.Error(), "es") || !strings.Contains(err.Error(), "TTS_VOICE_ES") {
+		t.Errorf("voicesForPair without the target voice = %v, want an error naming Spanish, its code and TTS_VOICE_ES", err)
+	}
+	err = voicesForPair(map[string]string{"es": "v-es"}, "German", "de", "Spanish", "es")
+	if err == nil || !strings.Contains(err.Error(), "German") || !strings.Contains(err.Error(), "TTS_VOICE_DE") {
+		t.Errorf("voicesForPair without the mother-tongue voice = %v, want an error naming German and TTS_VOICE_DE", err)
+	}
+}

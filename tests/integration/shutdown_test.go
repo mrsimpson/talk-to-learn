@@ -233,6 +233,30 @@ func TestRunRejectsAnUnknownLevel(t *testing.T) {
 	}
 }
 
+// WHY: the speaker must voice both languages of the pair — the guidance in the mother tongue, the
+// practice sentence in the target — so a configured voice map missing one of the codes fails the
+// run visibly at startup, naming the language and the variable to set, instead of failing at the
+// first spoken turn. The pair is configuration (i18n) and the voices follow it. An empty voice map
+// is the keyboard-only session, which every other test in this file already runs.
+func TestRunRejectsAVoicelessLanguage(t *testing.T) {
+	cfg := runConfig(t, "http://127.0.0.1:1/v1")
+	cfg.MotherTongue = "German"
+	cfg.TargetLanguage = "Spanish"
+	cfg.Voice.TTSVoices = map[string]string{"de": "de_DE-thorsten-medium"}
+
+	// WHY: same hang-into-failure shape as the timeout and level pins — without the gate the
+	// wiring would start the program and block.
+	done := startRun(cfg)
+	err := awaitRun(t, done, 2*time.Second)
+	if err == nil {
+		t.Fatal("run.Run with a target language without a voice returned nil, want a prompt error")
+	}
+	msg := strings.ToLower(err.Error())
+	if !strings.Contains(msg, "spanish") || !strings.Contains(msg, "tts_voice_es") {
+		t.Errorf("run.Run returned %v, want an error naming Spanish and TTS_VOICE_ES", err)
+	}
+}
+
 // WHY: the knob end to end — the configured level and cap ride the seeded profile through the
 // capability model onto the difficulty event and into the rendered view, so the user can finally
 // see and test a difficulty other than the A1 default. Lowercase on purpose: -level b1 is b1.
