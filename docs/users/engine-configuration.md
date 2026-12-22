@@ -23,6 +23,7 @@ Configuration lives in environment variables. They are grouped by a short prefix
 MOTHER_TONGUE     the language you speak — an ISO code (de) or a name (German); known: en, fr, de, it, es, tr
 TARGET_LANGUAGE   the language you learn; with nothing set the pair is English → German
 VOICE_MODE        how much the tutor speaks aloud: silent | conversation | hands-off (default: silent)
+LEVEL             the CEFR level the practice is fixed at (A1-C2); empty resumes the stored level
 
 LLM_PROVIDER   omlx | litellm | openai | anthropic | local
 LLM_ENDPOINT   base URL of the server; the provider supplies the default
@@ -93,6 +94,20 @@ one, so you can settle into a conversation or put the screen away without restar
 configuration like the pair: an unknown value fails the run at startup and lists the known ones,
 and a speaking mode with no voices fails too — the modes speak, and a run with nothing to voice
 them with is a contradiction. The on-demand `s` key works in every mode.
+
+## The level you practise at
+
+The tutor practises at a CEFR level, A1 to C2. `LEVEL` fixes it:
+
+```
+LEVEL=B2
+```
+
+A level is an explicit choice: while it is set, every run practises at it, and it persists for the
+language you learn — the stored level follows what you configured. Remove `LEVEL` and the run
+resumes the stored level (A1 on the first run). The `-level` flag overrides it for a single run,
+and an unknown code fails the run at startup. The level belongs to the language you learn: a B2
+French profile and an A1 German one coexist.
 
 ## Where the variables live: `.env` and `.env.local`
 
