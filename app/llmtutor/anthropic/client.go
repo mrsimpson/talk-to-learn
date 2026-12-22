@@ -48,6 +48,10 @@ type Config struct {
 	TargetLanguage     string
 	MotherTongueCode   string
 	TargetLanguageCode string
+	// WHY: the learner-tuned scenario prompt (TUTOR_PROMPT_FILE); empty renders the built-in
+	// prompt, so the zero-configuration behaviour is untouched. The template is validated at
+	// startup by the composition root — the adapter renders what it is given.
+	ScenarioPrompt string
 }
 
 type Client struct {
@@ -74,7 +78,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	// that prompt in the top-level system field and only the conversation in messages.
 	var system string
 	messages := make([]message, 0, len(req.History)+1)
-	for _, m := range shared.BuildMessages(pair, req) {
+	for _, m := range shared.BuildMessages(pair, c.cfg.ScenarioPrompt, req) {
 		if m.Role == "system" {
 			system = m.Content
 			continue

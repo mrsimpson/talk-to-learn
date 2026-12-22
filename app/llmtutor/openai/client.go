@@ -32,6 +32,10 @@ type Config struct {
 	// translates display names into these codes; a pack that changes the pair changes both.
 	MotherTongueCode   string
 	TargetLanguageCode string
+	// WHY: the learner-tuned scenario prompt (TUTOR_PROMPT_FILE); empty renders the built-in
+	// prompt, so the zero-configuration behaviour is untouched. The template is validated at
+	// startup by the composition root — the adapter renders what it is given.
+	ScenarioPrompt string
 }
 
 type Client struct {
@@ -59,7 +63,7 @@ func (c *Client) pair() shared.Pair {
 func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
 	pair := c.pair()
 	messages := make([]chatMessage, 0, len(req.History)+2)
-	for _, m := range shared.BuildMessages(pair, req) {
+	for _, m := range shared.BuildMessages(pair, c.cfg.ScenarioPrompt, req) {
 		messages = append(messages, chatMessage{Role: m.Role, Content: m.Content})
 	}
 	body, err := json.Marshal(chatRequest{

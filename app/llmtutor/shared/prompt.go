@@ -90,6 +90,18 @@ func regenerationGuidance(rejectedTarget string) string {
 		"give a replacement within the difficulty target and keep the scenario going. "
 }
 
+// WHY: the compile pin of the red phase — the template renderer the tuned prompt flows through;
+// the green phase fills it in.
+func RenderScenario(tmpl string, pair Pair, d session.Difficulty, rejectedTarget string) string {
+	return tmpl
+}
+
+// WHY: the compile pin of the red phase — the placeholder validator the startup gate calls; the
+// green phase fills it in.
+func ValidateScenarioTemplate(tmpl string) error {
+	return nil
+}
+
 // WHY: the correction loop's near-miss judge. Where the scenario prompt judges a learner's first
 // utterance strictly to surface errors, this prompt judges a REPEAT leniently: the learner is
 // retrying a target they were just given, so natural variation — word order, politeness fillers,
@@ -141,14 +153,18 @@ type Message struct {
 // compares the repeat to the target, not to the conversation); the turn needs the prior history and
 // the transcript as the current user message. The messages are wire-agnostic: each adapter maps
 // them onto its own envelope.
-func BuildMessages(pair Pair, req session.LLMRequest) []Message {
+func BuildMessages(pair Pair, scenarioTmpl string, req session.LLMRequest) []Message {
 	if req.Target != "" {
 		return []Message{
 			{Role: "system", Content: judgePromptFor(pair)},
 			{Role: "user", Content: "Target sentence: " + req.Target + "\nThe learner's repeat: " + req.Transcript},
 		}
 	}
-	messages := []Message{{Role: "system", Content: scenarioPrompt(pair, req.Difficulty, req.RejectedTarget)}}
+	system := scenarioPrompt(pair, req.Difficulty, req.RejectedTarget)
+	if scenarioTmpl != "" {
+		system = RenderScenario(scenarioTmpl, pair, req.Difficulty, req.RejectedTarget)
+	}
+	messages := []Message{{Role: "system", Content: system}}
 	for _, m := range req.History {
 		messages = append(messages, Message{Role: m.Role, Content: m.Content})
 	}
