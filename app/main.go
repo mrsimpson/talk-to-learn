@@ -105,6 +105,12 @@ func start() error {
 		// is a persistent tuning artefact the learner edits and keeps; empty takes the built-in
 		// prompt. The wiring reads, ~-expands and validates it before the program starts.
 		ScenarioPromptFile: settings.ScenarioPromptFile,
+		// WHY: the language pair (i18n): MOTHER_TONGUE and TARGET_LANGUAGE name the languages the
+		// prompts, the schema and the engines anchor on; empty takes the MVP default the wiring
+		// applies. The voices follow the pair — TTS_VOICE_<CODE> per language — and a pair the
+		// engines do not know fails the run visibly at startup.
+		MotherTongue:   settings.MotherTongue,
+		TargetLanguage: settings.TargetLanguage,
 		// WHY: voice input is on — the binary names the catalogue models; MODELS_DIR points the
 		// model manager at a directory of models, so models already on disk are reused instead
 		// of downloaded again. The tutor speaks the voices of the TTS plan (per language, the

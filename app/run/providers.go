@@ -174,6 +174,10 @@ type EnvSettings struct {
 	MicCommand  string
 	// WHY: the file the learner-tuned tutor prompt is read from; empty takes the built-in prompt.
 	ScenarioPromptFile string
+	// WHY: the language pair (i18n): the display names the prompts, the schema and the engines
+	// anchor on; empty takes the MVP default the wiring applies.
+	MotherTongue   string
+	TargetLanguage string
 }
 
 // WHY: the old names are deprecated aliases for one release: honoured, but loudly, so a setup
@@ -215,6 +219,8 @@ func ReadEnv(lookup func(string) (string, bool)) (EnvSettings, []string) {
 	s.ModelsDir = renamed(renamedVariables[1].old, renamedVariables[1].new)
 	s.MicCommand = renamed(renamedVariables[2].old, renamedVariables[2].new)
 	s.ScenarioPromptFile = get("TUTOR_PROMPT_FILE")
+	s.MotherTongue = get("MOTHER_TONGUE")
+	s.TargetLanguage = get("TARGET_LANGUAGE")
 
 	if s.LLMKey == "" {
 		if p, ok := llmProfiles[s.LLMProvider]; ok && p.protocol == protocolOpenAICompatible {

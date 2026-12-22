@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -130,11 +131,22 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// carry both as data and retire this map. A name without a code fails the run visibly.
 	motherCode, ok := languageCodes[motherTongue]
 	if !ok {
-		return fmt.Errorf("run: no ISO code for the mother tongue %q", motherTongue)
+		return fmt.Errorf("run: no ISO code for the mother tongue %q (known: %s)", motherTongue, knownLanguages())
 	}
 	targetCode, ok := languageCodes[targetLanguage]
 	if !ok {
-		return fmt.Errorf("run: no ISO code for the target language %q", targetLanguage)
+		return fmt.Errorf("run: no ISO code for the target language %q (known: %s)", targetLanguage, knownLanguages())
+	}
+
+	// WHY: the speaker voices both languages of the pair — the guidance in the mother tongue, the
+	// practice sentence in the target — so a configured voice map missing one of the codes is a
+	// run that would fail at its first spoken turn; it fails here instead, visibly, naming the
+	// language and the variable that configures the voice. An empty map is the keyboard-only
+	// session and skips the gate.
+	if len(cfg.Voice.TTSVoices) > 0 {
+		if err := voicesForPair(cfg.Voice.TTSVoices, motherTongue, motherCode, targetLanguage, targetCode); err != nil {
+			return err
+		}
 	}
 
 	// WHY: the difficulty knob's level is a CEFR code (F6: A1–C2); an unknown one fails the run
@@ -649,4 +661,31 @@ var languageCodes = map[string]string{
 	"Spanish": "es",
 	"Italian": "it",
 	"Turkish": "tr",
+}
+
+// WHY: the languages a pair may name, sorted — the startup errors list them so a typo in
+// MOTHER_TONGUE or TARGET_LANGUAGE teaches the spelling instead of just failing.
+func knownLanguages() string {
+	names := make([]string, 0, len(languageCodes))
+	for name := range languageCodes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
+// WHY: the speaker voices both languages of the pair — the guidance in the mother tongue, the
+// practice sentence in the target — so each code needs a voice; the error names the language, its
+// code and the variable that configures the voice, because the pair is configuration and the
+// voices follow it.
+func voicesForPair(voices map[string]string, motherTongue, motherCode, targetLanguage, targetCode string) error {
+	for _, lang := range []struct{ name, code string }{
+		{motherTongue, motherCode},
+		{targetLanguage, targetCode},
+	} {
+		if _, ok := voices[lang.code]; !ok {
+			return fmt.Errorf("run: the speaker has no voice for %s (%s): set TTS_VOICE_%s", lang.name, lang.code, strings.ToUpper(lang.code))
+		}
+	}
+	return nil
 }
