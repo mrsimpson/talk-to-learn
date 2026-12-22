@@ -101,6 +101,12 @@ type VoiceConfig struct {
 	// empty takes "local", the piper engine.
 	TTSProvider string
 	TTSKey      string
+
+	// WHY: how much of the conversation the tutor speaks aloud (VOICE_MODE: silent,
+	// conversation, hands-off); empty takes silent — the text-first conversation the 's' key
+	// voices on request. The modes speak through the configured voices, so a speaking mode
+	// without them fails the run at startup.
+	VoiceMode string
 }
 
 // WHY: any field set wires its side of the chain; the zero config is the keyboard-only session.
@@ -148,6 +154,19 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		if err := voicesForPair(cfg.Voice.TTSVoices, motherTongue, motherCode, targetLanguage, targetCode); err != nil {
 			return err
 		}
+	}
+
+	// WHY: the voice mode is configuration like the pair — resolved and gated before a program
+	// starts: an unknown mode fails visibly naming the known ones, and a speaking mode without
+	// voices fails too, because the modes speak and a run with nothing to voice them with would
+	// stay silent against the configured expectation.
+	var voiceMode VoiceMode
+	voiceMode, err = resolveVoiceMode(cfg.Voice.VoiceMode)
+	if err != nil {
+		return fmt.Errorf("run: %w", err)
+	}
+	if voiceMode != VoiceModeSilent && len(cfg.Voice.TTSVoices) == 0 {
+		return fmt.Errorf("run: the voice mode %q speaks, but no TTS voices are configured: set TTS_VOICE_<CODE> for the pair, or VOICE_MODE=silent", voiceMode)
 	}
 
 	// WHY: the difficulty knob's level is a CEFR code (F6: A1–C2); an unknown one fails the run
@@ -292,9 +311,17 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	}
 	// WHY: the on-demand voice behind the 's' command — the gated speaker, wired only when voices
 	// are configured; with no voices there is nothing to voice and the command drops visibly.
+	// The conversation's voice is the mode voice above the same gated speaker: it applies the
+	// voice mode's filter — silent drops everything, conversation drops the feedback, hands-off
+	// speaks everything — and a dropped text never opens the half-duplex gate, so the microphone
+	// is never locked for a word nobody hears. With no voices the silent voice stands in.
+	modeState := newVoiceModeState(voiceMode)
+	var voiceOut voice.Voice = silentVoice{}
 	var onDemandVoice voice.Voice
 	if speaker != nil {
-		onDemandVoice = newGatedVoice(speaker, gate)
+		gated := newGatedVoice(speaker, gate)
+		voiceOut = newModeVoice(gated, modeState)
+		onDemandVoice = gated
 	}
 	var bridgeDone chan struct{}
 	if pipeline != nil {
@@ -345,9 +372,10 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 			}),
 			timeout: cfg.Timeout,
 		},
-		// WHY: the conversation is text-first — its voice is silent, the words reach the screen.
-		// The on-demand voice (the gated speaker) serves the 's' command alone.
-		Voice:   silentVoice{},
+		// WHY: the conversation's voice carries the voice mode — what reaches the air is the
+		// mode's decision, made per spoken text; the screen shows every text in every mode. The
+		// on-demand voice (the gated speaker) serves the 's' command in every mode.
+		Voice:   voiceOut,
 		Speaker: onDemandVoice,
 		// WHY: the decorated store refreshes the vocabulary file after every demonstrated repeat,
 		// so the file the learner reads is current; the session still sees only the store port.

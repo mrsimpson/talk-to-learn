@@ -178,6 +178,10 @@ type EnvSettings struct {
 	// anchor on; empty takes the MVP default the wiring applies.
 	MotherTongue   string
 	TargetLanguage string
+	// WHY: how much of the conversation the tutor speaks aloud (VOICE_MODE: silent,
+	// conversation, hands-off); empty takes the wiring's default — silent, the text-first
+	// conversation. The reader carries the raw value; the resolver owns the validation.
+	VoiceMode string
 }
 
 // WHY: the old names are deprecated aliases for one release: honoured, but loudly, so a setup
@@ -221,6 +225,7 @@ func ReadEnv(lookup func(string) (string, bool)) (EnvSettings, []string) {
 	s.ScenarioPromptFile = get("TUTOR_PROMPT_FILE")
 	s.MotherTongue = get("MOTHER_TONGUE")
 	s.TargetLanguage = get("TARGET_LANGUAGE")
+	s.VoiceMode = get("VOICE_MODE")
 
 	if s.LLMKey == "" {
 		if p, ok := llmProfiles[s.LLMProvider]; ok && p.protocol == protocolOpenAICompatible {

@@ -11,12 +11,14 @@ import (
 	"errors"
 	"io"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"charm.land/bubbletea/v2"
 	"github.com/mrsimpson/talk-to-learn/app/run"
+	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
 // WHY: same hang-into-failure shape as the timeout, level and voiceless-language pins — without
@@ -54,20 +56,32 @@ func TestRunRejectsASpeakingModeWithoutVoices(t *testing.T) {
 // WHY: silent mode with voices configured is the invariant the modes rest on — the exchange
 // happens (the tutor's words render), but nothing reaches the air: the mode voice drops every
 // speak before the gated speaker, so the run exits cleanly without ever invoking the engines.
-// The piper override stands in for the real engine, which silent mode never runs.
+// The input chain is the headless script (a quiet VAD that never fires, so the only turn is the
+// typed one) and the piper override stands in for the engine silent mode never runs.
 func TestRunSpeaksNothingInSilentModeWithVoices(t *testing.T) {
 	llm := &fakeLLM{}
 	srv := httptest.NewServer(llm.handler())
 	defer srv.Close()
+
+	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "whisper", "testdata", "brot.wav"))
+	if err != nil {
+		t.Fatalf("NewWAVSource = %v", err)
+	}
+	defer wavSrc.Close()
 
 	keysR, keysW := io.Pipe()
 	defer keysW.Close()
 	frames := &syncBuffer{}
 
 	cfg := runConfig(t, srv.URL)
-	cfg.Voice.VoiceMode = "silent"
-	cfg.Voice.TTSVoices = map[string]string{"en": "en_US-lessac-medium", "de": "de_DE-thorsten-medium"}
-	cfg.Voice.PiperBinary = "/bin/echo"
+	cfg.Voice = run.VoiceConfig{
+		AudioIn:     &paddedSource{in: wavSrc, pad: 150},
+		VAD:         &scriptedVAD{speechWindows: 0},
+		STT:         &fixedSTT{},
+		TTSVoices:   map[string]string{"en": "en_US-lessac-medium", "de": "de_DE-thorsten-medium"},
+		PiperBinary: "/bin/echo",
+		VoiceMode:   "silent",
+	}
 
 	done := startRun(cfg,
 		tea.WithInput(keysR),
@@ -81,7 +95,7 @@ func TestRunSpeaksNothingInSilentModeWithVoices(t *testing.T) {
 
 	typeKeys(keysW, "q\r")
 
-	err := awaitRun(t, done, runReturnLimit)
+	err = awaitRun(t, done, runReturnLimit)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		t.Errorf("run.Run = %v, want nil or the context error: silent mode with voices configured still exits cleanly", err)
 	}
