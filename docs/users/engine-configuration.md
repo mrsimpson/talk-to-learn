@@ -30,6 +30,8 @@ TTS_COMMAND    the local engine's command (Piper today, Kokoro tomorrow); defaul
 TTS_KEY        secret; required only for remote providers
 TTS_VOICE_DE   voice id for German
 TTS_VOICE_EN   voice id for English
+
+TUTOR_PROMPT_FILE   the file the tutor's instructions are read from; empty uses the built-in prompt
 ```
 
 A few rules make the scheme predictable:
@@ -101,6 +103,45 @@ A few common setups:
 
 A voice that cannot speak a language falls back to the local engine, visibly. Kokoro, for example,
 has no German voice today, so German would fall back to Piper until a German voice exists.
+
+## Tuning the tutor's behaviour
+
+The conversation is driven by a set of instructions — the tutor's prompt — that the app ships with.
+If the tutor asks questions that don't suit or teaches in a way that misses the mark, you can
+rewrite those instructions yourself instead of waiting for a code change.
+
+Point `TUTOR_PROMPT_FILE` at a file holding the prompt you want; a leading `~` is expanded:
+
+```
+TUTOR_PROMPT_FILE=~/tutor.md
+```
+
+The simplest start is to copy the shipped example and edit it:
+
+```
+cp prompts/tutor.example.md ~/tutor.md
+```
+
+**The file is the whole prompt.** What you write — after placeholders are filled — is exactly what
+the model sees. No hidden instructions are appended and nothing is silently repaired. Your answer is
+still guaranteed to be a valid, machine-readable verdict, because the response format is enforced by
+the grammar; what the tutor *says* and *does* is yours to shape.
+
+**Placeholders** the app fills on every turn:
+
+| Placeholder | Carries |
+|---|---|
+| `{{mother_tongue}}`, `{{target_language}}` | the language names (English, German) |
+| `{{mother_tongue_code}}`, `{{target_language_code}}` | the ISO codes (en, de) that key the bilingual fields |
+| `{{difficulty}}` | the learner's level, sentence cap and known words — empty when there is none |
+| `{{regeneration}}` | the rejected sentence the model must replace — empty except when regenerating |
+
+Keep the example's descriptions of `verdict`, `guidance` and `translation`: the machine reads those
+fields, and the example shows where each belongs.
+
+**A typo'd placeholder fails the run** — the app names the unknown token and lists the known set at
+startup rather than send literal braces to the model. With `TUTOR_PROMPT_FILE` empty or unset, the
+built-in prompt is used.
 
 ## Renamed variables
 
