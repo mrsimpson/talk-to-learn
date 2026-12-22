@@ -200,6 +200,20 @@ func TestReadEnvDefaults(t *testing.T) {
 	}
 }
 
+// WHY: the voice mode is configuration like the language pair — read from the environment,
+// empty when unset so the wiring applies its default (silent); the resolver owns the validation,
+// the reader only carries the raw value.
+func TestReadEnvVoiceMode(t *testing.T) {
+	s, _ := ReadEnv(lookupFrom(map[string]string{"VOICE_MODE": "conversation"}))
+	if s.VoiceMode != "conversation" {
+		t.Errorf("VoiceMode = %q, want %q", s.VoiceMode, "conversation")
+	}
+	d, _ := ReadEnv(lookupFrom(nil))
+	if d.VoiceMode != "" {
+		t.Errorf("VoiceMode = %q, want empty: unset means the wiring's default", d.VoiceMode)
+	}
+}
+
 func TestReadEnvNewNames(t *testing.T) {
 	s, warnings := ReadEnv(lookupFrom(map[string]string{
 		"LLM_PROVIDER": "openai", "LLM_ENDPOINT": "https://e/v1", "LLM_MODEL": "gpt", "LLM_KEY": "k",
