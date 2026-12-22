@@ -64,8 +64,9 @@ type Config struct {
 	MotherTongue   string
 	TargetLanguage string
 
-	// WHY: the difficulty knob (live run 8, user): the starting CEFR level and the sentence
-	// word cap the capability model derives from — empty/zero takes the A1/six-word default.
+	// WHY: the difficulty knob (live run 8, user), configuration like the pair (LEVEL, the
+	// -level flag): the CEFR level the practice is fixed at and the sentence word cap the
+	// capability model derives from — empty/zero takes the stored level (A1 on the first run).
 	// They ride the profile the store seeds; M6's database will carry the assessed values.
 	Level            string
 	MaxSentenceWords int

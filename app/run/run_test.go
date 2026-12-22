@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // WHY: HOME is read through os.UserHomeDir, so the test pins it to a fake home and checks the
@@ -158,5 +159,16 @@ func TestResolveLanguageAcceptsNamesAndCodes(t *testing.T) {
 func TestVocabFilePathIsPerLanguage(t *testing.T) {
 	if got, want := vocabFilePath("/data/talk-to-learn.db", "es"), "/data/vocabulary-es.md"; got != want {
 		t.Errorf("vocabFilePath = %q, want %q", got, want)
+	}
+}
+
+// WHY: the level is configuration (LEVEL, the -level flag) and every value rides the same gate:
+// an unknown CEFR code fails the run visibly — before a store, a program or a request starts —
+// rather than ride the seeded profile into the prompt as garbage. A typo in .env must end the
+// run here, not surface as a confused first answer.
+func TestRunRejectsAnUnknownLevel(t *testing.T) {
+	err := Run(Config{Timeout: time.Second, Level: "B9"})
+	if err == nil || !strings.Contains(err.Error(), "CEFR") {
+		t.Errorf("Run(Config{Level: \"B9\"}) = %v, want the CEFR gate to fail the run visibly", err)
 	}
 }

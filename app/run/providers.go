@@ -230,6 +230,7 @@ func ReadEnv(lookup func(string) (string, bool)) (EnvSettings, []string) {
 	s.MotherTongue = get("MOTHER_TONGUE")
 	s.TargetLanguage = get("TARGET_LANGUAGE")
 	s.VoiceMode = get("VOICE_MODE")
+	s.Level = get("LEVEL")
 
 	if s.LLMKey == "" {
 		if p, ok := llmProfiles[s.LLMProvider]; ok && p.protocol == protocolOpenAICompatible {

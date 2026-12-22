@@ -36,7 +36,7 @@ func start() error {
 	llmModel := flag.String("llm-model", "", "model name the LLM server serves (overrides LLM_MODEL)")
 	llmTimeout := flag.Duration("llm-timeout", defaultLLMTimeout, "deadline for a single LLM request")
 	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact; an empty value sends nothing and defers to the server default — the escape for servers that reject the field)`)
-	level := flag.String("level", "", "starting CEFR level for the practice (A1-C2; empty takes the A1 default)")
+	levelFlag := flag.String("level", "", "starting CEFR level for the practice (A1-C2; overrides LEVEL; empty takes the stored level, A1 on the first run)")
 	maxWords := flag.Int("max-words", 0, "maximum words per practice sentence the tutor gives (0 takes the six-word default)")
 	voiceMode := flag.String("voice-mode", "", "how much of the conversation the tutor speaks aloud: silent (text-first), conversation (role and the sentences to say) or hands-off (everything; overrides VOICE_MODE)")
 	dbPath := flag.String("db", "", "SQLite file holding the learned words and difficulty across runs (empty takes the app's data directory)")
@@ -77,6 +77,13 @@ func start() error {
 	if explicit["voice-mode"] {
 		mode = *voiceMode
 	}
+	// WHY: the level is configuration like the mode — the flag beats the environment, and an
+	// empty value takes the stored level (A1 on the first run); the run's CEFR gate validates
+	// whatever the merge produces, so a typo in .env fails the run visibly.
+	level := settings.Level
+	if explicit["level"] {
+		level = *levelFlag
+	}
 
 	// WHY: the opt-in gate — a remote provider without a key stops the run here, visibly; the
 	// notices name what leaves the machine (endpoint and engine type, never a key). OMLX_KEY is
@@ -103,7 +110,7 @@ func start() error {
 		Timeout:          *llmTimeout,
 		InitialWidth:     initialWidth,
 		ReasoningEffort:  *llmEffort,
-		Level:            *level,
+		Level:            level,
 		MaxSentenceWords: *maxWords,
 		DBPath:           *dbPath,
 		// WHY: the learner-tuned tutor prompt (TUTOR_PROMPT_FILE) — a file, not a flag, because it
