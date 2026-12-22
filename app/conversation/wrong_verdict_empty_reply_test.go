@@ -41,7 +41,7 @@ func TestWrongVerdictNeverSpeaksEmptyText(t *testing.T) {
 			// WHY: the guidance (feedback, then scenario, each only when non-empty) is spoken
 			// before the target, so the learner always hears the explanation first and the
 			// sentence to repeat last; the target is marked practice.
-			wantEffects := append(guidanceEffects(c.Input.Answer), Effect{Kind: EffectSpeak, Text: c.Input.Answer.Target, Practice: true, Content: SpeakPractice})
+			wantEffects := append(guidanceEffects(c.Input.Answer), Effect{Kind: EffectSpeak, Text: c.Input.Answer.Target, Content: SpeakPractice})
 			if !reflect.DeepEqual(c.Expected.Effects, wantEffects) {
 				t.Fatalf("vector expected effects = %#v, want %#v", c.Expected.Effects, wantEffects)
 			}

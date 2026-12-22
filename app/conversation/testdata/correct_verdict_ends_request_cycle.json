@@ -27,7 +27,7 @@
         "state": { "mode": "listening" },
         "effects": [
           { "kind": "speak", "text": "Sehr gut, das war richtig.", "content": "feedback" },
-          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" }
+          { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "content": "practice" }
         ]
       }
     },
@@ -52,7 +52,7 @@
       },
       "expected": {
         "state": { "mode": "listening" },
-        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "practice": true, "content": "practice" } ]
+        "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "content": "practice" } ]
       }
     }
   ]
