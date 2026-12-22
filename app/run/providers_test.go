@@ -214,6 +214,20 @@ func TestReadEnvVoiceMode(t *testing.T) {
 	}
 }
 
+// WHY: the level is configuration like the pair and the voice mode — read from the environment,
+// empty when unset so the wiring resumes the stored level (A1 on the first run); the run's CEFR
+// gate owns the validation, the reader only carries the raw value.
+func TestReadEnvLevel(t *testing.T) {
+	s, _ := ReadEnv(lookupFrom(map[string]string{"LEVEL": "B2"}))
+	if s.Level != "B2" {
+		t.Errorf("Level = %q, want %q", s.Level, "B2")
+	}
+	d, _ := ReadEnv(lookupFrom(nil))
+	if d.Level != "" {
+		t.Errorf("Level = %q, want empty: unset means the stored level resumes", d.Level)
+	}
+}
+
 func TestReadEnvNewNames(t *testing.T) {
 	s, warnings := ReadEnv(lookupFrom(map[string]string{
 		"LLM_PROVIDER": "openai", "LLM_ENDPOINT": "https://e/v1", "LLM_MODEL": "gpt", "LLM_KEY": "k",

@@ -182,6 +182,10 @@ type EnvSettings struct {
 	// conversation, hands-off); empty takes the wiring's default — silent, the text-first
 	// conversation. The reader carries the raw value; the resolver owns the validation.
 	VoiceMode string
+	// WHY: the CEFR level the practice is fixed at (LEVEL); empty takes the stored level —
+	// A1 on the first run. The reader carries the raw value; the run's CEFR gate owns the
+	// validation, and the flag beats the variable like every other knob.
+	Level string
 }
 
 // WHY: the old names are deprecated aliases for one release: honoured, but loudly, so a setup
