@@ -20,7 +20,7 @@ app proves who you are, and the wire format — so you usually set one name and 
 Configuration lives in environment variables. They are grouped by a short prefix per engine.
 
 ```
-MOTHER_TONGUE     the language you speak; known: English, French, German, Italian, Spanish, Turkish
+MOTHER_TONGUE     the language you speak — an ISO code (de) or a name (German); known: en, fr, de, it, es, tr
 TARGET_LANGUAGE   the language you learn; with nothing set the pair is English → German
 
 LLM_PROVIDER   omlx | litellm | openai | anthropic | local
@@ -53,14 +53,16 @@ A few rules make the scheme predictable:
 ## The language you learn
 
 The pair is configuration: `MOTHER_TONGUE` is the language you speak, `TARGET_LANGUAGE` the one you
-learn. With nothing set, the pair is English → German. Known languages: English, French, German,
-Italian, Spanish, Turkish — an unknown name fails the run at startup and lists them.
+learn. Each takes an **ISO code** (`de`, `es` — case-insensitive) or the **display name**
+(`German`, `Spanish`); both land on the same pair. With nothing set, the pair is English → German.
+Known: English (en), French (fr), German (de), Italian (it), Spanish (es), Turkish (tr) — an
+unknown value fails the run at startup and lists them.
 
 To learn Spanish from German:
 
 ```
-MOTHER_TONGUE=German
-TARGET_LANGUAGE=Spanish
+MOTHER_TONGUE=de
+TARGET_LANGUAGE=es
 ```
 
 The whole app follows the pair: the tutor's prompt anchors it, the microphone listens for both
