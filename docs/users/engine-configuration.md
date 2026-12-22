@@ -41,6 +41,9 @@ A few rules make the scheme predictable:
   engine", and `TTS_COMMAND` says which one. Piper is today's occupant; Kokoro can take the role
   later without a new provider name.
 - **Keys are only for remote providers.** A local engine needs no key and no endpoint.
+- **Paths may start with `~`.** It means your home directory, and the app expands it wherever it
+  reads a path — from a file, a quoted export, or a flag. `MODELS_DIR=~/models` finds your models
+  instead of looking for a folder named `~`.
 
 ## Where the variables live: `.env` and `.env.local`
 
