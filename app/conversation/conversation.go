@@ -124,7 +124,7 @@ func Step(s State, in Input) (State, []Effect) {
 		// WHY: silence is not worth a judge call — an empty or whitespace-only transcript
 		// re-speaks the target by rule, so the loop stays alive without spending the LLM.
 		if normalize(in.Text) == "" {
-			return s, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true}}
+			return s, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true, Content: SpeakPractice}}
 		}
 		// WHY: a near miss goes to the LLM judge instead of a deterministic re-speaks — the
 		// deliberate retirement of the "the LLM never judges the repetition" invariant. The machine
@@ -133,7 +133,7 @@ func Step(s State, in Input) (State, []Effect) {
 		return State{Mode: ModeJudging, Expected: s.Expected}, []Effect{{Kind: EffectJudge, Transcript: in.Text}}
 	}
 	if s.Mode == ModeCorrecting && in.Kind == KindCommand && in.Command == CommandRepeatTarget {
-		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true}}
+		return s, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true, Content: SpeakPractice}}
 	}
 	if s.Mode == ModeJudging && in.Kind == KindLLMAnswer {
 		switch in.Answer.Verdict {
@@ -149,7 +149,7 @@ func Step(s State, in Input) (State, []Effect) {
 			// WHY: the judge rejected the repeat — re-speak the SAME target (expected unchanged,
 			// never the answer's target or guidance: the learner repeats the sentence they were
 			// asked to repeat) and the loop continues in correcting.
-			return State{Mode: ModeCorrecting, Expected: s.Expected}, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true}}
+			return State{Mode: ModeCorrecting, Expected: s.Expected}, []Effect{{Kind: EffectSpeak, Text: s.Expected, Practice: true, Content: SpeakPractice}}
 		default:
 			// WHY: a malformed verdict falls back per ADR 0006 — the request cycle ends; the
 			// machine never re-enters correcting on garbage.
@@ -171,7 +171,7 @@ func Step(s State, in Input) (State, []Effect) {
 				// Whitespace-only text is not empty and is spoken verbatim; text cleanup belongs
 				// to the speech adapter, not to the machine.
 				effects := guidanceEffects(in.Answer)
-				effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Target, Practice: true})
+				effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Target, Practice: true, Content: SpeakPractice})
 				return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, effects
 			}
 			// WHY: a wrong verdict without a usable target is malformed — unguarded, the
@@ -220,7 +220,7 @@ func endRequestCycle(a Answer) (State, []Effect) {
 func endRequestCycleWithTarget(a Answer) (State, []Effect) {
 	effects := guidanceEffects(a)
 	if a.Target != "" {
-		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Target, Practice: true})
+		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Target, Practice: true, Content: SpeakPractice})
 	}
 	if len(effects) == 0 {
 		return New(), []Effect{}
@@ -231,14 +231,15 @@ func endRequestCycleWithTarget(a Answer) (State, []Effect) {
 // WHY: the guidance is spoken as at most two utterances — feedback, then scenario — each only
 // when non-empty, so the learner never hears silence and the split stays visible to the
 // conductor. The machine speaks the mother-tongue guidance; the conductor has already projected
-// it from the wire's bilingual payload, so the machine never sees a language code.
+// it from the wire's bilingual payload, so the machine never sees a language code. Each utterance
+// carries its layer, so the voice modes can tell the reaction from the role.
 func guidanceEffects(a Answer) []Effect {
 	effects := []Effect{}
 	if a.Feedback != "" {
-		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Feedback})
+		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Feedback, Content: SpeakFeedback})
 	}
 	if a.Scenario != "" {
-		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Scenario})
+		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Scenario, Content: SpeakScenario})
 	}
 	return effects
 }
