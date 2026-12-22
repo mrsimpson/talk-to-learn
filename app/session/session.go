@@ -210,13 +210,13 @@ func cloneMessages(msgs []Message) []Message {
 }
 
 // WHY: the session owns the projection — the LLM adapter reads session.Difficulty, never
-// learner.Constraints, so the learner package stays out of the adapter's imports. The vocabulary
-// is the derived copy, never the constraints' own slice.
+// learner.Constraints, so the learner package stays out of the adapter's imports. The learned
+// vocabulary is not projected: it left the prompt for a file, so the adapter gets the two knobs
+// the prompt still carries.
 func toDifficulty(c learner.Constraints) Difficulty {
 	return Difficulty{
 		Level:            c.Level,
 		MaxSentenceWords: c.MaxSentenceWords,
-		Vocabulary:       c.KnownVocabulary,
 	}
 }
 

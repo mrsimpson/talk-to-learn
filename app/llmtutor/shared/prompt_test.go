@@ -31,7 +31,7 @@ func TestExampleTemplateRendersTheBuiltInPrompt(t *testing.T) {
 		d        session.Difficulty
 		rejected string
 	}{
-		{"level, cap and known words", session.Difficulty{Level: "A1", MaxSentenceWords: 6, Vocabulary: []string{"brot", "kaufen"}}, ""},
+		{"level and cap", session.Difficulty{Level: "A1", MaxSentenceWords: 6}, ""},
 		{"a rejected target", session.Difficulty{Level: "A1", MaxSentenceWords: 6}, "Ich möchte heute ein ganz frisches Brot kaufen"},
 		{"no difficulty at all", session.Difficulty{}, ""},
 	}
@@ -51,7 +51,7 @@ func TestExampleTemplateRendersTheBuiltInPrompt(t *testing.T) {
 // difficulty guidance and the regeneration hint from the request — and none is left behind.
 func TestRenderScenarioSubstitutesEveryPlaceholder(t *testing.T) {
 	tmpl := "MT={{mother_tongue}} TL={{target_language}} MC={{mother_tongue_code}} TC={{target_language_code}} D={{difficulty}}R={{regeneration}}"
-	d := session.Difficulty{Level: "B1", MaxSentenceWords: 9, Vocabulary: []string{"haus", "kaufen"}}
+	d := session.Difficulty{Level: "B1", MaxSentenceWords: 9}
 	got := RenderScenario(tmpl, examplePair, d, "zu langer satz")
 	for _, want := range []string{
 		"MT=English", "TL=German", "MC=en", "TC=de",

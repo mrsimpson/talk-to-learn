@@ -93,7 +93,7 @@ func TestJudgeRequestsCarryNoDifficulty(t *testing.T) {
 	if len(got.llm.difficulties) != 2 {
 		t.Fatalf("recorded %d LLM requests, want the scenario turn and the judge", len(got.llm.difficulties))
 	}
-	if !reflect.DeepEqual(got.llm.difficulties[0], session.Difficulty{Level: "A1", MaxSentenceWords: 6, Vocabulary: []string{}}) {
+	if !reflect.DeepEqual(got.llm.difficulties[0], session.Difficulty{Level: "A1", MaxSentenceWords: 6}) {
 		t.Errorf("scenario request difficulty = %+v, want the empty-profile default", got.llm.difficulties[0])
 	}
 	if !reflect.DeepEqual(got.llm.difficulties[1], session.Difficulty{}) {

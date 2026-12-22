@@ -40,12 +40,12 @@ type LLMRequest struct {
 
 // WHY: the learner's difficulty constraints in the form the LLM adapter reads — derived from the
 // stored profile by the session, which owns the conversion because the adapter may not import the
-// learner package (the LLM adapters require if-llm only). The Vocabulary slice is shared between the
-// session and its requests, never mutated after derivation.
+// learner package (the LLM adapters require if-llm only). The learned vocabulary is deliberately
+// not here: it left the prompt for a file beside the database, so the adapter needs the two
+// stable knobs only.
 type Difficulty struct {
 	Level            string
 	MaxSentenceWords int
-	Vocabulary       []string
 }
 
 // WHY: one text field in both languages of the locked pair, resolved by the adapter from the

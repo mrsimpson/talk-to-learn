@@ -2,7 +2,8 @@ package session_test
 
 // WHY: M4 evidence effect, the conductor side — the machine signals a demonstrated target with
 // EffectRecordEvidence; the conductor turns the sentence into word evidence, grows the in-session
-// capability model (later requests in this run prefer the now-known words) and saves the evidence
+// capability model (surfaced through the difficulty event the conductor publishes — the prompt no
+// longer carries the words, they live in a file beside the database) and saves the evidence
 // through the store. The machine stays language-blind; interpreting the sentence is the
 // conductor's job.
 
@@ -43,7 +44,8 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 	src := &fakeSource{log: log, clock: clock}
 	// WHY: a wrong verdict puts the machine into correcting; the learner then repeats the target
 	// and it matches by the fast path — the demonstration the conductor must record. A third turn
-	// follows so the next scenario request shows the in-session vocabulary the demonstration grew.
+	// continues the scenario afterwards; the demonstration's in-session growth is observed through
+	// the difficulty event below, not through a request (the words left the prompt).
 	src.script = []inputStep{
 		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
 		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich gehe nach Hause."}},
@@ -66,6 +68,7 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 		}},
 	}
 	store := &recordingStore{log: log, profile: learner.NewProfile()}
+	listener := &recordingListener{}
 	s := session.New(session.Deps{
 		User:     "learner-1",
 		Inputs:   src,
@@ -73,7 +76,7 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 		LLM:      fl,
 		Store:    store,
 		Clock:    clock,
-		Listener: &recordingListener{},
+		Listener: listener,
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -101,14 +104,19 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 	if !reflect.DeepEqual(gotWords, wantWords) {
 		t.Errorf("saved words = %v, want %v", gotWords, wantWords)
 	}
-	// WHY: the demonstration grew the in-session profile, so the next scenario request carries the
-	// demonstrated words — the adaptation made visible in the conductor's own constraint projection.
-	// Sorted byte-wise: capitals before lowercase.
-	if len(fl.difficulties) != 3 {
-		t.Fatalf("recorded %d LLM requests, want 3: two scenario turns and the repeat's reaction", len(fl.difficulties))
-	}
+	// WHY: the learned vocabulary left the prompt — it lives in a file beside the database now — so
+	// the demonstration's in-session growth is no longer observable on a request. It is observed
+	// where the vocabulary still surfaces: the difficulty event the conductor publishes after
+	// recording the evidence (the TUI panel's source). The demonstrated words, sorted byte-wise
+	// (capitals before lowercase), must appear in one of them.
 	wantVocab := []string{"Hause", "Ich", "gehe", "nach"}
-	if !reflect.DeepEqual(fl.difficulties[2].Vocabulary, wantVocab) {
-		t.Errorf("third request's vocabulary = %v, want %v: the demonstrated words must grow the in-session constraints", fl.difficulties[2].Vocabulary, wantVocab)
+	var grownFound bool
+	for _, e := range listener.events {
+		if e.Kind == session.KindDifficulty && reflect.DeepEqual(e.Words, wantVocab) {
+			grownFound = true
+		}
+	}
+	if !grownFound {
+		t.Errorf("no difficulty event carries the demonstrated words %v: the in-session capability model must grow when the learner demonstrates the target", wantVocab)
 	}
 }

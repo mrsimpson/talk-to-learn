@@ -120,7 +120,7 @@ func TestJudgePromptCarriesNoDifficulty(t *testing.T) {
 	req := session.LLMRequest{
 		Transcript: transcript,
 		Target:     "Ich möchte ein Brot kaufen.",
-		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6, Vocabulary: []string{"brot"}},
+		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)

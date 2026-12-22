@@ -58,8 +58,9 @@ func scenarioPrompt(cfg Pair, d session.Difficulty, rejectedTarget string) strin
 
 // WHY: the capability model's constraints shape the reply before it is generated: the level and
 // the sentence-length cap anchor the difficulty target the adaptation loop will check the reply
-// against, and the known vocabulary steers the model toward words the learner can already use.
-// The difficulty rides the request (session.Difficulty), so the adapter never imports the learner
+// against. The learned vocabulary is deliberately NOT here — it grew without bound and the learner
+// moved it to a file beside the database, so the prompt carries the two stable knobs only. The
+// difficulty rides the request (session.Difficulty), so the adapter never imports the learner
 // package; a request that carries no difficulty adds nothing to the prompt. The trailing space
 // keeps the prompt's one-sentence-per-segment rhythm when this guidance is followed by more.
 func difficultyGuidance(d session.Difficulty) string {
@@ -69,9 +70,6 @@ func difficultyGuidance(d session.Difficulty) string {
 	}
 	if d.MaxSentenceWords > 0 {
 		parts = append(parts, fmt.Sprintf("Keep every sentence you give the learner at most %d words long.", d.MaxSentenceWords))
-	}
-	if len(d.Vocabulary) > 0 {
-		parts = append(parts, "Prefer these words the learner already knows where they fit: "+strings.Join(d.Vocabulary, ", ")+".")
 	}
 	if len(parts) == 0 {
 		return ""
