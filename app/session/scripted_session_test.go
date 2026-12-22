@@ -172,6 +172,9 @@ type fakeVoice struct {
 	// WHY: the language every Speak carried — the conductor's tag (practice → target language,
 	// guidance → mother tongue), recorded beside the text.
 	languages []string
+	// WHY: the layer every Speak carried (feedback, scenario, practice) — the conductor's tag
+	// from the machine's effect, which the voice modes act on to decide what reaches the air.
+	contents []string
 }
 
 func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
@@ -186,6 +189,7 @@ func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 	}
 	v.spoken = append(v.spoken, cmd.Text)
 	v.languages = append(v.languages, cmd.Language)
+	v.contents = append(v.contents, cmd.Content)
 	v.clock.advance(v.speakMS)
 	return nil
 }
