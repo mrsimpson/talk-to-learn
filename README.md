@@ -2,7 +2,9 @@
 
 A conversational language-learning application for the terminal. You talk, the tutor talks back,
 and everything that is said appears on screen with each word highlighted as it is spoken.
-The first language pair is **German, learned via English**.
+The default language pair is **German, learned via English**. The pair is configuration —
+`MOTHER_TONGUE` and `TARGET_LANGUAGE` choose it from English, French, German, Italian, Spanish and
+Turkish (see [engine configuration](docs/users/engine-configuration.md)).
 
 **Status:** architecture phase. Nothing is implemented yet. The architecture is in
 [docs/architecture/](docs/architecture/) (arc42, with decision records under

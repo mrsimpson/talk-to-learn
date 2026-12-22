@@ -20,6 +20,9 @@ app proves who you are, and the wire format — so you usually set one name and 
 Configuration lives in environment variables. They are grouped by a short prefix per engine.
 
 ```
+MOTHER_TONGUE     the language you speak; known: English, French, German, Italian, Spanish, Turkish
+TARGET_LANGUAGE   the language you learn; with nothing set the pair is English → German
+
 LLM_PROVIDER   omlx | litellm | openai | anthropic | local
 LLM_ENDPOINT   base URL of the server; the provider supplies the default
 LLM_MODEL      the model name the server serves
@@ -28,8 +31,7 @@ LLM_KEY        secret; required only for remote providers
 TTS_PROVIDER   local | elevenlabs | openai-tts
 TTS_COMMAND    the local engine's command (Piper today, Kokoro tomorrow); default: piper
 TTS_KEY        secret; required only for remote providers
-TTS_VOICE_DE   voice id for German
-TTS_VOICE_EN   voice id for English
+TTS_VOICE_<CODE>   voice id per language, e.g. TTS_VOICE_DE, TTS_VOICE_ES — one per known code
 
 TUTOR_PROMPT_FILE   the file the tutor's instructions are read from; empty uses the built-in prompt
 ```
@@ -37,8 +39,9 @@ TUTOR_PROMPT_FILE   the file the tutor's instructions are read from; empty uses 
 A few rules make the scheme predictable:
 
 - **`<ENGINE>_PROVIDER` selects, `<ENGINE>_KEY` is the secret.** The same shape for both engines.
-- **Voices are per language.** `TTS_VOICE_DE` and `TTS_VOICE_EN` carry the voice id for each
-  language, using the uppercase ISO code.
+- **Voices are per language.** `TTS_VOICE_<CODE>` carries the voice id for each language, using the
+  uppercase ISO code — one variable per language the app knows (en, de, fr, es, it, tr); a variable
+  for an unknown code is never read, so a typo cannot create a voice.
 - **The local voice is named by its command, not its brand.** `TTS_PROVIDER=local` says "run a local
   engine", and `TTS_COMMAND` says which one. Piper is today's occupant; Kokoro can take the role
   later without a new provider name.
@@ -46,6 +49,26 @@ A few rules make the scheme predictable:
 - **Paths may start with `~`.** It means your home directory, and the app expands it wherever it
   reads a path — from a file, a quoted export, or a flag. `MODELS_DIR=~/models` finds your models
   instead of looking for a folder named `~`.
+
+## The language you learn
+
+The pair is configuration: `MOTHER_TONGUE` is the language you speak, `TARGET_LANGUAGE` the one you
+learn. With nothing set, the pair is English → German. Known languages: English, French, German,
+Italian, Spanish, Turkish — an unknown name fails the run at startup and lists them.
+
+To learn Spanish from German:
+
+```
+MOTHER_TONGUE=German
+TARGET_LANGUAGE=Spanish
+```
+
+The whole app follows the pair: the tutor's prompt anchors it, the microphone listens for both
+languages (an utterance in your mother tongue is an interaction, one in the target is practice),
+and the verdict carries both. The voices follow it too — every language of the pair needs a voice
+(`TTS_VOICE_<CODE>`), and a language without one fails the run at startup, naming the variable to
+set. The local engine ships voices for English, German and Spanish; a remote provider takes its own
+voice ids.
 
 ## Where the variables live: `.env` and `.env.local`
 
@@ -99,10 +122,11 @@ A few common setups:
   OpenAI-compatible, so set `LLM_PROVIDER` to the matching name and `LLM_ENDPOINT` if it is not the
   default. oMLX and loopback servers may run without a key.
 - **A cloud voice.** Set `TTS_PROVIDER=elevenlabs` (or `openai-tts`) and `TTS_KEY`, then give a
-  voice per language with `TTS_VOICE_DE` / `TTS_VOICE_EN`.
+  voice per language with `TTS_VOICE_<CODE>` — for a German→Spanish pair, `TTS_VOICE_DE` and
+  `TTS_VOICE_ES`.
 
-A voice that cannot speak a language falls back to the local engine, visibly. Kokoro, for example,
-has no German voice today, so German would fall back to Piper until a German voice exists.
+A language of your pair without a voice fails the run at startup, naming the language and the
+variable to set — the app never starts a session it cannot voice.
 
 ## Tuning the tutor's behaviour
 
