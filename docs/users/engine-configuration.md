@@ -164,9 +164,12 @@ the grammar; what the tutor *says* and *does* is yours to shape.
 | `{{regeneration}}` | the rejected sentence the model must replace — empty except when regenerating |
 
 The learned vocabulary is not among them. It used to ride `{{difficulty}}` ("prefer these words…")
-and grew without bound; the app now writes it to a `vocabulary.md` beside the database instead —
-regenerated on every run and after every demonstrated repeat — so `{{difficulty}}` carries the
-level and the cap only.
+and grew without bound; the app now writes it to a file beside the database instead — regenerated
+on every run and after every demonstrated repeat — so `{{difficulty}}` carries the level and the
+cap only. The file is **per target language** (`vocabulary-de.md`, `vocabulary-es.md`, …), because
+the words you demonstrate in one language are not the words you know in another: switching the pair
+never overwrites the other language's list, and each language's vocabulary and difficulty start
+clean and persist on their own.
 
 Keep the example's descriptions of `verdict`, `guidance` and `translation`: the machine reads those
 fields, and the example shows where each belongs.
