@@ -133,8 +133,13 @@ the grammar; what the tutor *says* and *does* is yours to shape.
 |---|---|
 | `{{mother_tongue}}`, `{{target_language}}` | the language names (English, German) |
 | `{{mother_tongue_code}}`, `{{target_language_code}}` | the ISO codes (en, de) that key the bilingual fields |
-| `{{difficulty}}` | the learner's level, sentence cap and known words — empty when there is none |
+| `{{difficulty}}` | the learner's level and sentence cap — empty when there is none |
 | `{{regeneration}}` | the rejected sentence the model must replace — empty except when regenerating |
+
+The learned vocabulary is not among them. It used to ride `{{difficulty}}` ("prefer these words…")
+and grew without bound; the app now writes it to a `vocabulary.md` beside the database instead —
+regenerated on every run and after every demonstrated repeat — so `{{difficulty}}` carries the
+level and the cap only.
 
 Keep the example's descriptions of `verdict`, `guidance` and `translation`: the machine reads those
 fields, and the example shows where each belongs.
