@@ -1,13 +1,12 @@
 package shared
 
 // WHY: the tutor prompt is a file the learner tunes (Key Decisions, 2026-12-22): the scenario
-// prompt renders from a template over a small, documented placeholder set, and the shipped
-// example (prompts/tutor.example.md) is the built-in prompt expressed as that template. These pins
-// guard the mechanism — substitution, unknown-placeholder validation, and the example's promise
-// that an unedited copy behaves exactly like the built-in prompt.
+// prompt renders from a template over a small, documented placeholder set, and the built-in default
+// is that same template embedded from tutor.md — one source, so the default and the learner's
+// starting point cannot drift. These pins guard the mechanism — substitution, unknown-placeholder
+// validation, and the embedded default rendering a complete, valid prompt.
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -17,33 +16,32 @@ import (
 // WHY: the MVP pair every prompt test anchors; the codes key the wire's bilingual fields.
 var examplePair = Pair{MotherTongue: "English", TargetLanguage: "German", MotherTongueCode: "en", TargetLanguageCode: "de"}
 
-// WHY: the shipped example is the default the app renders when no file is configured, so an
-// unedited copy must produce byte-identical prompts — for a populated difficulty, a rejected
-// target and an empty difficulty alike. This is the drift guard between the file and the code.
-func TestExampleTemplateRendersTheBuiltInPrompt(t *testing.T) {
-	raw, err := os.ReadFile("../../../prompts/tutor.example.md")
-	if err != nil {
-		t.Fatalf("read the example template: %v", err)
+// WHY: the embedded tutor.md is the single source of the built-in prompt — there is no second copy
+// to drift from — so this pin guards the file itself: it stays a valid template, and rendering it
+// fills the pair, the difficulty and the regeneration hint and leaves no placeholder behind. A
+// corrupted edit to the default fails here, not in a live turn.
+func TestDefaultTutorTemplateRendersTheBuiltInPrompt(t *testing.T) {
+	if err := ValidateScenarioTemplate(defaultTutorTemplate); err != nil {
+		t.Fatalf("the embedded default template is not valid: %v", err)
 	}
-	tmpl := string(raw)
-	cases := []struct {
-		name     string
-		d        session.Difficulty
-		rejected string
-	}{
-		{"level and cap", session.Difficulty{Level: "A1", MaxSentenceWords: 6}, ""},
-		{"a rejected target", session.Difficulty{Level: "A1", MaxSentenceWords: 6}, "Ich möchte heute ein ganz frisches Brot kaufen"},
-		{"no difficulty at all", session.Difficulty{}, ""},
+	rejected := "Ich möchte heute ein ganz frisches Brot kaufen"
+	got := RenderScenario(defaultTutorTemplate, examplePair, session.Difficulty{Level: "A1", MaxSentenceWords: 6}, rejected)
+	for _, want := range []string{
+		"strict German tutor",
+		"mother tongue is English",
+		"whose en key",
+		"whose de key",
+		"CEFR level A1",
+		"at most 6 words",
+		rejected,
+		"verdict", "guidance", "translation",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the built-in prompt is missing %q", want)
+		}
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := RenderScenario(tmpl, examplePair, c.d, c.rejected)
-			want := scenarioPrompt(examplePair, c.d, c.rejected)
-			if got != want {
-				at := firstDiff(got, want)
-				t.Errorf("the example template renders differently from the built-in prompt\nfirst difference at byte %d:\n got: …%q…\nwant: …%q…", at, around(got, at), around(want, at))
-			}
-		})
+	if strings.Contains(got, "{{") {
+		t.Errorf("the built-in prompt = %q, want no placeholder left", got)
 	}
 }
 
@@ -130,26 +128,4 @@ func TestBuildMessagesJudgePathIgnoresTheScenarioTemplate(t *testing.T) {
 	if want := judgePromptFor(examplePair); msgs[0].Content != want {
 		t.Errorf("judge system prompt = %q, want the built-in judge prompt (the scenario template must not touch it)", msgs[0].Content)
 	}
-}
-
-func firstDiff(a, b string) int {
-	n := min(len(a), len(b))
-	for i := 0; i < n; i++ {
-		if a[i] != b[i] {
-			return i
-		}
-	}
-	return n
-}
-
-func around(s string, at int) string {
-	lo := at - 30
-	if lo < 0 {
-		lo = 0
-	}
-	hi := at + 40
-	if hi > len(s) {
-		hi = len(s)
-	}
-	return s[lo:hi]
 }

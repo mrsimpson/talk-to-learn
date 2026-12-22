@@ -1,6 +1,7 @@
 package shared
 
 import (
+	_ "embed"
 	"fmt"
 	"regexp"
 	"strings"
@@ -23,37 +24,17 @@ import (
 // rules came from the next live run (2026-12-19): the recognizer's case and punctuation are not
 // the learner's hand, so they are never corrected; and a line the learner voices for the other
 // character is a role mix-up to explain and repeat, not a grammar error to punish.
+
+// WHY: the default prompt is embedded from this one file, so the built-in template and the
+// learner's copyable starting point are the same text and cannot drift; a tuned file
+// (TUTOR_PROMPT_FILE) overrides it at runtime. The rules above are documented here, not in
+// the file, because the file is sent to the model verbatim and must carry no comments.
+
+//go:embed tutor.md
+var defaultTutorTemplate string
+
 func scenarioPrompt(cfg Pair, d session.Difficulty, rejectedTarget string) string {
-	mt, tl := cfg.MotherTongueCode, cfg.TargetLanguageCode
-	return "You are a strict " + cfg.TargetLanguage + " tutor conducting a spoken practice scenario. " +
-		"The learner's mother tongue is " + cfg.MotherTongue + " and the language they are learning is " + cfg.TargetLanguage + ". " +
-		difficultyGuidance(d) +
-		regenerationGuidance(rejectedTarget) +
-		"Utterances in " + cfg.MotherTongue + " are interactions, not practice: the learner may name the practice situation, ask about the language, or question the practice itself — answer them in the guidance (verdict \"correct\"), then keep the practice in " + cfg.TargetLanguage + " going with the next sentence. " +
-		"On the learner's first message, adopt the situation they name or establish a simple everyday " +
-		"situation and state it in the scenario; keep the scenario consistent across turns — every turn " +
-		"advances it and gives the learner something to say next. " +
-		"Earlier exchanges arrive as previous messages; the current sentence is the last user message. " +
-		"Judge the " + cfg.TargetLanguage + " practice sentences strictly: any grammar, article, word-choice or meaning error " +
-		`makes the verdict "wrong". ` +
-		"The learner's transcript comes from speech recognition, which adds letter case and punctuation " +
-		"artificially: a word that exists in two cases, or a missing or misplaced comma or period, is not an " +
-		"error — never mark the verdict wrong for case or punctuation, and never correct them in the guidance. " +
-		"The learner sometimes voices a line that belongs to the other character in the scenario — quoting what " +
-		"the waitress said, for example — instead of speaking their own part. That is a role mix-up, not a " +
-		"language error, but it still needs correcting: mark the verdict \"wrong\", explain in the feedback that " +
-		"the line belongs to the other character and the perspective shifts, and make that other person's " +
-		"sentence the practice sentence the learner repeats. " +
-		"Your answer is one JSON object with three keys. " +
-		`"verdict" is "correct" or "wrong". ` +
-		`"guidance" is the mother-tongue instruction layer: "feedback" is your short reaction to the learner's last utterance and "scenario" narrates the situation; each is an object whose ` + mt + ` key is the text the tutor speaks and whose ` + tl + ` key is the same content for the interface to show beside it. ` +
-		`"translation" is the practice layer: "full" is the sentence for the learner to say — its ` + tl + ` key is the sentence, its ` + mt + ` key the translation — and "parts" glosses it word by word or in meaningful chunks, each an object with a ` + tl + ` key and a ` + mt + ` key. ` +
-		"When the verdict is \"wrong\", the " + tl + " side of \"full\" is the corrected sentence to repeat — do not ask a new question, the learner must repeat it. " +
-		"When the verdict is \"correct\", the " + tl + " side of \"full\" is the NEXT sentence that carries the scenario forward — the learner says it as a fresh attempt; leave \"translation\" empty only when there is genuinely nothing to say. " +
-		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code " +
-		"fences, no second object, no examples. " +
-		`Inside the JSON strings, escape every ASCII double quote as \" and never use typographic ` +
-		"quotes like „ “ ” ‚ ‘ ’ « » — single quotes ' are fine. Keep the guidance short."
+	return RenderScenario(defaultTutorTemplate, cfg, d, rejectedTarget)
 }
 
 // WHY: the capability model's constraints shape the reply before it is generated: the level and
