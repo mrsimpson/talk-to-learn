@@ -177,6 +177,17 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	}
 	defer func() { _ = store.Close() }()
 
+	// WHY: the learned vocabulary is written beside the database as a readable file — it left the
+	// prompt (Key Decisions, 2026-12-22). The startup write is strict: a file that cannot be
+	// created fails the run here, like a bad DB path. The session's store is then wrapped so every
+	// demonstrated repeat refreshes the file mid-run; the file is a derived view of the evidence
+	// log, never the other way round.
+	vocabPath := filepath.Join(filepath.Dir(dbPath), "vocabulary.md")
+	if err := writeVocabulary(ctx, store, vocabPath, cfg.User); err != nil {
+		cancel()
+		return err
+	}
+
 	// WHY: the voice chain is wired before the program starts — a missing recorder or an
 	// unresolvable model must fail the run visibly instead of flashing a UI that cannot listen.
 	// The engines the wiring builds are the wiring's to close; injected engines belong to the
@@ -321,9 +332,11 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		},
 		// WHY: the conversation is text-first — its voice is silent, the words reach the screen.
 		// The on-demand voice (the gated speaker) serves the 's' command alone.
-		Voice:    silentVoice{},
-		Speaker:  onDemandVoice,
-		Store:    store,
+		Voice:   silentVoice{},
+		Speaker: onDemandVoice,
+		// WHY: the decorated store refreshes the vocabulary file after every demonstrated repeat,
+		// so the file the learner reads is current; the session still sees only the store port.
+		Store:    vocabStore{Store: store, path: vocabPath, user: cfg.User},
 		Clock:    realClock{},
 		Listener: listener,
 		// WHY: the conductor tags the spoken texts — the practice sentence the target language,
