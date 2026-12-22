@@ -498,7 +498,7 @@ func dataDir() (string, error) {
 
 func resolveModelDir(dir string) (string, error) {
 	if dir != "" {
-		return dir, nil
+		return expandTilde(dir), nil
 	}
 	base, err := dataDir()
 	if err != nil {
@@ -507,11 +507,30 @@ func resolveModelDir(dir string) (string, error) {
 	return filepath.Join(base, "models"), nil
 }
 
+// WHY: a leading ~ is the shell's shorthand for the home directory, but a .env value or a quoted
+// flag never passes through a shell, so the app expands it where it consumes a path — MODELS_DIR
+// and friends mean the home directory, not a folder literally named "~". Only a bare ~ or a ~/
+// prefix is expanded; ~user and a mid-string tilde are left alone, and a home directory that
+// cannot be found leaves the value untouched rather than guessing.
+func expandTilde(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	if path == "~" {
+		return home
+	}
+	return filepath.Join(home, path[2:])
+}
+
 // WHY: the database file of the config, or the app's own data directory — the store lives beside the
 // models. The wiring creates the directory, so a first run needs no setup.
 func resolveDBPath(dbPath string) (string, error) {
 	if dbPath != "" {
-		return dbPath, nil
+		return expandTilde(dbPath), nil
 	}
 	base, err := dataDir()
 	if err != nil {
@@ -526,7 +545,7 @@ func resolveDBPath(dbPath string) (string, error) {
 // up on PATH like the default, so the factory always receives a resolved binary.
 func resolveBinary(override, name string) (string, error) {
 	if strings.ContainsRune(override, filepath.Separator) {
-		return override, nil
+		return expandTilde(override), nil
 	}
 	if override != "" {
 		name = override
