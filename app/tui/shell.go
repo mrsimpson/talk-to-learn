@@ -24,6 +24,13 @@ type Shell struct {
 	// and shows no mute, because there is no microphone to mute.
 	muteToggle func() bool
 	muted      bool
+
+	// WHY: the voice-mode toggle the wiring installs — 'v' cycles the wiring's voice mode
+	// through it (silent → conversation → hands-off) and the new mode feeds the status bar. Nil
+	// (the keyboard-only runs, the tests) leaves 'v' inert and shows no mode, because there is
+	// no voice to mode.
+	voiceModeToggle func() string
+	voiceMode       string
 }
 
 func NewShell(ctx context.Context, width int, pump *Pump, sink session.CommandSink, cancel context.CancelFunc) *Shell {
@@ -46,6 +53,13 @@ func (s *Shell) KeyPress(key Key) error {
 			s.muted = s.muteToggle()
 		}
 		return nil
+	case KeyVoiceMode:
+		// WHY: the mode is wiring, not a session command — it cycles the voice mode in-process
+		// and never reaches the sink (the conductor never learns of it).
+		if s.voiceModeToggle != nil {
+			s.voiceMode = s.voiceModeToggle()
+		}
+		return nil
 	}
 	return HandleKey(s.ctx, key, s.sink, s.cancel)
 }
@@ -54,6 +68,21 @@ func (s *Shell) KeyPress(key Key) error {
 func (s *Shell) SetMuteToggle(toggle func() bool) {
 	s.muteToggle = toggle
 }
+
+// WHY: the wiring installs the toggle and the starting mode — 'v' cycles the voice mode through
+// it, and the configured mode is what the chip shows before the first press.
+func (s *Shell) SetVoiceModeToggle(cycle func() string, initial string) {
+	s.voiceModeToggle = cycle
+	s.voiceMode = initial
+}
+
+// WHY: VoiceMode reports the current voice mode for the status bar — empty when no toggle is
+// installed; the keyboard-only runs have no mode to show.
+func (s *Shell) VoiceMode() string { return s.voiceMode }
+
+// WHY: HasVoiceModes reports whether the run has voices to speak with at all — the toggle is
+// installed only when it does, so its absence is the keyboard-only case the header shows no mode.
+func (s *Shell) HasVoiceModes() bool { return s.voiceModeToggle != nil }
 
 // WHY: Muted reports the mic-mute state for the status bar — true only when a toggle is installed
 // and 'm' has been pressed; the keyboard-only runs never mute.

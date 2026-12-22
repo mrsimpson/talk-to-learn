@@ -209,8 +209,29 @@ func (m *Model) header(w int) string {
 	if mode := m.latestMode(); mode != "" {
 		right = append(right, stFaint.Render("● "+mode))
 	}
+	if tag := m.voiceTag(); tag != "" {
+		right = append(right, tag)
+	}
 	right = append(right, m.micTag())
 	return spread(title, strings.Join(right, "  "), w)
+}
+
+// WHY: the voice mode chip — how much of the conversation the tutor speaks aloud, the state the
+// learner toggles with 'v'. The color encodes the loudness: silent sits quiet in the border
+// color, conversation lights up, hands-off burns green. It stands in only when the run has
+// voices to speak with — a keyboard-only run has no mode to show.
+func (m *Model) voiceTag() string {
+	if !m.shell.HasVoiceModes() {
+		return ""
+	}
+	switch m.shell.VoiceMode() {
+	case "hands-off":
+		return micChip("♪ hands-off", cGreen, "#000000")
+	case "conversation":
+		return micChip("♪ conversation", cAccent, "#000000")
+	default:
+		return micChip("♪ silent", cBorder, "#000000")
+	}
 }
 
 // WHY: the newest state event is the current mode; the transcript no longer carries it, so the
@@ -322,7 +343,7 @@ func (m *Model) footer(w int) string {
 	hint := func(k, label string) string { return stKey.Render(k) + " " + stFaint.Render(label) }
 	hints := []string{
 		hint("r", "repeat"), hint("l", "listen"), hint("s", "speak"),
-		hint("m", "mute"), hint("↑↓", "scroll"), hint("?", "keys"), hint("q", "quit"),
+		hint("v", "voice"), hint("m", "mute"), hint("↑↓", "scroll"), hint("?", "keys"), hint("q", "quit"),
 	}
 	if !m.wide() {
 		hints = append(hints, hint("tab", "panel"))
@@ -340,6 +361,7 @@ func (m *Model) helpBox() string {
 		row("r", "repeat the last practice sentence"),
 		row("l", "hear the last sentence again"),
 		row("s", "voice the last practice sentence"),
+		row("v", "cycle the voice mode: silent, conversation, hands-off"),
 		row("m", "mute or unmute the microphone"),
 		row("↑ ↓", "scroll the transcript"),
 		row("pgup/pgdn", "scroll a page"),
@@ -464,6 +486,8 @@ func (m *Model) press(key tea.Key) {
 		m.shell.KeyPress(KeySpeech)
 	case "m":
 		m.shell.KeyPress(KeyMute)
+	case "v":
+		m.shell.KeyPress(KeyVoiceMode)
 	case "?":
 		m.help = true
 	default:

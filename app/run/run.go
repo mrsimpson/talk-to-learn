@@ -322,6 +322,10 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		gated := newGatedVoice(speaker, gate)
 		voiceOut = newModeVoice(gated, modeState)
 		onDemandVoice = gated
+		// WHY: the runtime toggle — 'v' cycles the mode through the same state the filter reads,
+		// so the key and the speaker agree on what is spoken; the shell shows what the key just
+		// set. It is installed only when there are voices to mode with.
+		shell.SetVoiceModeToggle(func() string { return string(modeState.Cycle()) }, string(voiceMode))
 	}
 	var bridgeDone chan struct{}
 	if pipeline != nil {

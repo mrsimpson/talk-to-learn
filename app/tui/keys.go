@@ -18,6 +18,10 @@ const (
 	// toggles the wiring's mic mute in-process (the bridge drops transcripts while muted), so it
 	// never reaches the sink. Like ctrl+c the shell handles it itself.
 	KeyMute Key = "m"
+	// WHY: the voice mode toggle — like the mute, not a session command and not in Bindings: it
+	// cycles the wiring's voice mode in-process (the mode voice filters on it), so it never
+	// reaches the sink. The shell handles it itself.
+	KeyVoiceMode Key = "v"
 )
 
 // WHY: ctrl+c is the terminal's interrupt key, not a binding of the key contract (Bindings); the
