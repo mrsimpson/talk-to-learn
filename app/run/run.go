@@ -129,14 +129,15 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	// WHY: the composition root translates the display names into the ISO 639-1 codes the
 	// engines take (whisper's language table knows "de", not "German"); M9's language pack will
 	// carry both as data and retire this map. A name without a code fails the run visibly.
-	motherCode, ok := languageCodes[motherTongue]
-	if !ok {
-		return fmt.Errorf("run: no ISO code for the mother tongue %q (known: %s)", motherTongue, knownLanguages())
+	motherName, motherCode, err := resolveLanguage(motherTongue)
+	if err != nil {
+		return fmt.Errorf("run: the mother tongue %q is not a known language: %w", motherTongue, err)
 	}
-	targetCode, ok := languageCodes[targetLanguage]
-	if !ok {
-		return fmt.Errorf("run: no ISO code for the target language %q (known: %s)", targetLanguage, knownLanguages())
+	targetName, targetCode, err := resolveLanguage(targetLanguage)
+	if err != nil {
+		return fmt.Errorf("run: the target language %q is not a known language: %w", targetLanguage, err)
 	}
+	motherTongue, targetLanguage = motherName, targetName
 
 	// WHY: the speaker voices both languages of the pair — the guidance in the mother tongue, the
 	// practice sentence in the target — so a configured voice map missing one of the codes is a
@@ -663,15 +664,46 @@ var languageCodes = map[string]string{
 	"Turkish": "tr",
 }
 
-// WHY: the languages a pair may name, sorted — the startup errors list them so a typo in
-// MOTHER_TONGUE or TARGET_LANGUAGE teaches the spelling instead of just failing.
+// WHY: the languages a pair may name, sorted as "Name (code)" pairs — the resolver's error lists
+// them so a typo in MOTHER_TONGUE or TARGET_LANGUAGE teaches both spellings instead of just
+// failing.
 func knownLanguages() string {
 	names := make([]string, 0, len(languageCodes))
 	for name := range languageCodes {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	return strings.Join(names, ", ")
+	pairs := make([]string, 0, len(names))
+	for _, name := range names {
+		pairs = append(pairs, name+" ("+languageCodes[name]+")")
+	}
+	return strings.Join(pairs, ", ")
+}
+
+// WHY: the pair is configuration and both spellings are welcome: a display name ("German") or an
+// ISO code ("de", case-insensitive — the engines' own language the learner prefers). Either way
+// the run speaks in display names (the prompts anchor them, the panel renders them) and the
+// engines take codes; a value that is neither fails with the known pairs listed.
+func resolveLanguage(value string) (name, code string, err error) {
+	if code, ok := languageCodes[value]; ok {
+		return value, code, nil
+	}
+	code = strings.ToLower(value)
+	if name, ok := languageNameFor(code); ok {
+		return name, code, nil
+	}
+	return "", "", fmt.Errorf("known languages: %s", knownLanguages())
+}
+
+// WHY: the display name for an ISO code — the reverse of languageCodes, which is one-to-one
+// today (one name per code), so the lookup is deterministic.
+func languageNameFor(code string) (string, bool) {
+	for name, c := range languageCodes {
+		if c == code {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // WHY: the speaker voices both languages of the pair — the guidance in the mother tongue, the
