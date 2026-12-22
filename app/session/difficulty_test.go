@@ -73,7 +73,7 @@ func TestSessionLoadsTheProfileAndCarriesTheDerivedDifficulty(t *testing.T) {
 			t.Error("store.save-evidence was called: evidence saving stays deferred until the adaptation loop's evidence effect")
 		}
 	}
-	want := session.Difficulty{Level: "A1", MaxSentenceWords: 6, Vocabulary: []string{"brot", "kaufen"}}
+	want := session.Difficulty{Level: "A1", MaxSentenceWords: 6}
 	if len(fl.difficulties) != 1 {
 		t.Fatalf("recorded %d LLM requests, want exactly the one scenario turn", len(fl.difficulties))
 	}

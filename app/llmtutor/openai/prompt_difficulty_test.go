@@ -33,7 +33,7 @@ func TestSystemMessageCarriesTheDifficultyConstraints(t *testing.T) {
 	client := openai.New(testConfig(srv.URL))
 	req := session.LLMRequest{
 		Transcript: transcript,
-		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6, Vocabulary: []string{"brot", "kaufen"}},
+		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
@@ -43,10 +43,37 @@ func TestSystemMessageCarriesTheDifficultyConstraints(t *testing.T) {
 	if sys.Role != "system" {
 		t.Fatalf("first message role = %q, want \"system\"", sys.Role)
 	}
-	for _, want := range []string{"CEFR level A1", "at most 6 words", "brot, kaufen"} {
+	for _, want := range []string{"CEFR level A1", "at most 6 words"} {
 		if !strings.Contains(sys.Content, want) {
 			t.Errorf("system message = %q, want it to carry the difficulty constraint %q", sys.Content, want)
 		}
+	}
+}
+
+// WHY: the learned vocabulary is no longer part of the prompt — it grew without bound and the
+// learner moved it to a file beside the database. The prompt must not carry a word list, so the
+// guidance never says "already knows" however large the learner's vocabulary is.
+func TestSystemMessageCarriesNoVocabularyList(t *testing.T) {
+	var got wireChatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("decode request body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		io.WriteString(w, chatResponseBody(t, answer, ""))
+	}))
+	defer srv.Close()
+
+	client := openai.New(testConfig(srv.URL))
+	req := session.LLMRequest{
+		Transcript: transcript,
+		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+	}
+	if _, err := client.Complete(context.Background(), req); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+	if strings.Contains(got.Messages[0].Content, "already knows") {
+		t.Errorf("system message = %q, want no vocabulary list: the learned words live in a file, not the prompt", got.Messages[0].Content)
 	}
 }
 
