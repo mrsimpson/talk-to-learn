@@ -22,6 +22,7 @@ Configuration lives in environment variables. They are grouped by a short prefix
 ```
 MOTHER_TONGUE     the language you speak — an ISO code (de) or a name (German); known: en, fr, de, it, es, tr
 TARGET_LANGUAGE   the language you learn; with nothing set the pair is English → German
+VOICE_MODE        how much the tutor speaks aloud: silent | conversation | hands-off (default: silent)
 
 LLM_PROVIDER   omlx | litellm | openai | anthropic | local
 LLM_ENDPOINT   base URL of the server; the provider supplies the default
@@ -71,6 +72,27 @@ and the verdict carries both. The voices follow it too — every language of the
 (`TTS_VOICE_<CODE>`), and a language without one fails the run at startup, naming the variable to
 set. The local engine ships voices for English, German and Spanish; a remote provider takes its own
 voice ids.
+
+## Voice modes: how much the tutor speaks
+
+The conversation is text-first: every word the tutor speaks is on screen, and by default nothing
+reaches the air. `VOICE_MODE` chooses how much the tutor says aloud:
+
+| Mode | Spoken aloud | On screen |
+|---|---|---|
+| `silent` (default) | nothing on its own — `s` voices the sentence to say when you ask | everything |
+| `conversation` | the role (the scenario narration) and every sentence you shall say | everything |
+| `hands-off` | everything — the feedback included | everything |
+
+```
+VOICE_MODE=conversation
+```
+
+`v` cycles the mode mid-run — silent → conversation → hands-off — and the header shows the current
+one, so you can settle into a conversation or put the screen away without restarting. The mode is
+configuration like the pair: an unknown value fails the run at startup and lists the known ones,
+and a speaking mode with no voices fails too — the modes speak, and a run with nothing to voice
+them with is a contradiction. The on-demand `s` key works in every mode.
 
 ## Where the variables live: `.env` and `.env.local`
 

@@ -17,7 +17,8 @@ Italian, Spanish and Turkish (see [engine configuration](docs/users/engine-confi
    change direction at any time, again by speaking. There is no menu of lessons.
 2. **The tutor answers in German, by voice.** It adapts to what you can do now: your CEFR level,
    the vocabulary you already know, the mistakes you keep making. Its sentences are slightly above
-   your level, not far beyond it.
+   your level, not far beyond it. You choose how much it speaks aloud — the role and your sentences,
+   or the feedback too — and one key switches the mode mid-conversation.
 3. **You answer in German, by voice.** Push a key to start; the end of your turn is detected
    automatically and tolerates the long pauses that learners need to think.
 4. **Your answer is transcribed and judged strictly.** Grammar, word choice and meaning are
