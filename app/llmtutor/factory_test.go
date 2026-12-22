@@ -6,6 +6,7 @@ package llmtutor_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,49 @@ func TestNewFailsVisiblyForAnUnknownProvider(t *testing.T) {
 	_, err := llm.Complete(context.Background(), session.LLMRequest{Transcript: "Hallo"})
 	if err == nil || !strings.Contains(err.Error(), `unknown provider "nope"`) {
 		t.Fatalf("Complete error = %v, want it to name the unknown provider", err)
+	}
+}
+
+// WHY: the composition root validates the tuned prompt through this block (it may import the
+// parent, not the shared child), so the wrapper must pass the verdict of the shared validator
+// through untouched — a known-placeholder template is accepted, an unknown one is rejected.
+func TestValidateScenarioPromptAcceptsAndRejects(t *testing.T) {
+	if err := llmtutor.ValidateScenarioPrompt("A {{target_language}} tutor with {{difficulty}}."); err != nil {
+		t.Errorf("ValidateScenarioPrompt(known placeholders) = %v, want nil", err)
+	}
+	err := llmtutor.ValidateScenarioPrompt("A {{target}} tutor.")
+	if err == nil || !strings.Contains(err.Error(), "{{target}}") {
+		t.Errorf("ValidateScenarioPrompt(unknown placeholder) = %v, want an error naming {{target}}", err)
+	}
+}
+
+// WHY: the factory must carry the tuned template into the adapter, so the system prompt on the
+// wire is the rendered template and not the built-in prompt — the whole tuning path in one pin.
+func TestNewPassesTheScenarioPromptToTheAdapter(t *testing.T) {
+	var system string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if len(body.Messages) > 0 {
+			system = body.Messages[0].Content
+		}
+		io.WriteString(w, `{"choices":[{"index":0,"message":{"role":"assistant","content":`+quote(verdictJSON)+`},"finish_reason":"stop"}]}`)
+	}))
+	defer srv.Close()
+
+	cfg := factoryConfig("openai", srv.URL)
+	cfg.ScenarioPrompt = "Custom {{target_language}} tutor at {{mother_tongue_code}}."
+	llm := llmtutor.New(cfg)
+	if _, err := llm.Complete(context.Background(), session.LLMRequest{Transcript: "Hallo"}); err != nil {
+		t.Fatalf("Complete = %v, want the parsed answer", err)
+	}
+	if want := "Custom German tutor at en."; system != want {
+		t.Errorf("system prompt = %q, want %q (the factory must pass the tuned template to the adapter)", system, want)
 	}
 }
 

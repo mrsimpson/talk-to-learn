@@ -200,16 +200,18 @@ func TestReadEnvNewNames(t *testing.T) {
 		"LLM_PROVIDER": "openai", "LLM_ENDPOINT": "https://e/v1", "LLM_MODEL": "gpt", "LLM_KEY": "k",
 		"TTS_PROVIDER": "elevenlabs", "TTS_COMMAND": "kokoro", "TTS_KEY": "tk",
 		"TTS_VOICE_DE": "vde", "TTS_VOICE_EN": "ven", "MODELS_DIR": "/m", "MIC_COMMAND": "rec",
+		"TUTOR_PROMPT_FILE": "~/tutor.md",
 	}))
 	want := EnvSettings{
 		LLMProvider: "openai", LLMEndpoint: "https://e/v1", LLMModel: "gpt", LLMKey: "k",
 		TTSProvider: "elevenlabs", TTSCommand: "kokoro", TTSKey: "tk",
 		Voices:    map[string]string{"de": "vde", "en": "ven"},
-		ModelsDir: "/m", MicCommand: "rec",
+		ModelsDir: "/m", MicCommand: "rec", ScenarioPromptFile: "~/tutor.md",
 	}
 	if s.LLMProvider != want.LLMProvider || s.LLMEndpoint != want.LLMEndpoint || s.LLMModel != want.LLMModel ||
 		s.LLMKey != want.LLMKey || s.TTSProvider != want.TTSProvider || s.TTSCommand != want.TTSCommand ||
-		s.TTSKey != want.TTSKey || s.ModelsDir != want.ModelsDir || s.MicCommand != want.MicCommand {
+		s.TTSKey != want.TTSKey || s.ModelsDir != want.ModelsDir || s.MicCommand != want.MicCommand ||
+		s.ScenarioPromptFile != want.ScenarioPromptFile {
 		t.Errorf("settings = %+v, want %+v", s, want)
 	}
 	if s.Voices["de"] != "vde" || s.Voices["en"] != "ven" || len(s.Voices) != 2 {

@@ -101,6 +101,10 @@ func start() error {
 		Level:            *level,
 		MaxSentenceWords: *maxWords,
 		DBPath:           *dbPath,
+		// WHY: the learner-tuned tutor prompt (TUTOR_PROMPT_FILE) — a file, not a flag, because it
+		// is a persistent tuning artefact the learner edits and keeps; empty takes the built-in
+		// prompt. The wiring reads, ~-expands and validates it before the program starts.
+		ScenarioPromptFile: settings.ScenarioPromptFile,
 		// WHY: voice input is on — the binary names the catalogue models; MODELS_DIR points the
 		// model manager at a directory of models, so models already on disk are reused instead
 		// of downloaded again. The tutor speaks the voices of the TTS plan (per language, the

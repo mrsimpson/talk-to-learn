@@ -49,6 +49,11 @@ type Config struct {
 	// the schema and the verdicts; empty leaves the server's own default in charge.
 	ReasoningEffort string
 
+	// WHY: the file the learner-tuned tutor prompt is read from (TUTOR_PROMPT_FILE); empty takes
+	// the built-in prompt. The wiring expands ~, reads it, and validates its placeholders before a
+	// program starts, so a missing file or a typo'd placeholder fails the run visibly.
+	ScenarioPromptFile string
+
 	// WHY: the voice input chain (microphone → pipeline → bridge → pump); the zero config
 	// keeps the keyboard-only session the shutdown tests pin.
 	Voice VoiceConfig
@@ -139,6 +144,14 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	level := strings.ToUpper(strings.TrimSpace(cfg.Level))
 	if level != "" && !cefrLevels[level] {
 		return fmt.Errorf("run: %q is not a CEFR level (A1-C2)", cfg.Level)
+	}
+
+	// WHY: the learner-tuned prompt is read and validated before a program starts — a missing file
+	// or an unknown placeholder must end the run here, visibly, not surface as a confused first
+	// answer once the conversation is under way.
+	scenarioPrompt, err := loadScenarioPrompt(cfg.ScenarioPromptFile)
+	if err != nil {
+		return err
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -302,6 +315,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 				// the display-name→code translation (languageCodes above).
 				MotherTongueCode:   motherCode,
 				TargetLanguageCode: targetCode,
+				ScenarioPrompt:     scenarioPrompt,
 			}),
 			timeout: cfg.Timeout,
 		},
@@ -524,6 +538,24 @@ func expandTilde(path string) string {
 		return home
 	}
 	return filepath.Join(home, path[2:])
+}
+
+// WHY: the learner tunes the tutor prompt through a file (TUTOR_PROMPT_FILE), so it is read at
+// startup — ~ expanded, the file read, the placeholders validated — and a missing file or a typo'd
+// placeholder fails the run visibly before a program starts, not as a confusing first answer. An
+// empty path is the built-in prompt, read nowhere and validated by no one.
+func loadScenarioPrompt(path string) (string, error) {
+	if path == "" {
+		return "", nil
+	}
+	raw, err := os.ReadFile(expandTilde(path))
+	if err != nil {
+		return "", fmt.Errorf("run: read the tutor prompt %s: %w", path, err)
+	}
+	if err := llmtutor.ValidateScenarioPrompt(string(raw)); err != nil {
+		return "", fmt.Errorf("run: the tutor prompt %s: %w", path, err)
+	}
+	return string(raw), nil
 }
 
 // WHY: the database file of the config, or the app's own data directory — the store lives beside the

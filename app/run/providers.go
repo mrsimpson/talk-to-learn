@@ -167,6 +167,8 @@ type EnvSettings struct {
 	Voices      map[string]string
 	ModelsDir   string
 	MicCommand  string
+	// WHY: the file the learner-tuned tutor prompt is read from; empty takes the built-in prompt.
+	ScenarioPromptFile string
 }
 
 // WHY: the old names are deprecated aliases for one release: honoured, but loudly, so a setup
@@ -207,6 +209,7 @@ func ReadEnv(lookup func(string) (string, bool)) (EnvSettings, []string) {
 	s.TTSCommand = firstNonEmpty(renamed(renamedVariables[0].old, renamedVariables[0].new), "piper")
 	s.ModelsDir = renamed(renamedVariables[1].old, renamedVariables[1].new)
 	s.MicCommand = renamed(renamedVariables[2].old, renamedVariables[2].new)
+	s.ScenarioPromptFile = get("TUTOR_PROMPT_FILE")
 
 	if s.LLMKey == "" {
 		if p, ok := llmProfiles[s.LLMProvider]; ok && p.protocol == protocolOpenAICompatible {

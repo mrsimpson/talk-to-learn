@@ -6,7 +6,9 @@ package run
 // hundreds of megabytes into a folder literally named "~" instead of reusing the configured one.
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +55,55 @@ func TestResolveBinaryExpandsTilde(t *testing.T) {
 	}
 	if want := filepath.Join("/fake/home", "bin", "piper"); got != want {
 		t.Errorf("resolveBinary(~/bin/piper) = %q, want %q", got, want)
+	}
+}
+
+// WHY: an empty path is the built-in prompt — read nowhere, validated by no one, no error.
+func TestLoadScenarioPromptEmptyPathIsTheBuiltIn(t *testing.T) {
+	got, err := loadScenarioPrompt("")
+	if err != nil || got != "" {
+		t.Errorf("loadScenarioPrompt(\"\") = %q, %v; want \"\", nil", got, err)
+	}
+}
+
+// WHY: the tuned prompt is read verbatim when the file is valid, and ~ expands to the home
+// directory — the same rule the model dir and the engine binary follow.
+func TestLoadScenarioPromptReadsAndExpandsTilde(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	content := "You are a strict {{target_language}} tutor. {{difficulty}}"
+	if err := os.WriteFile(filepath.Join(home, "tutor.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := loadScenarioPrompt("~/tutor.md")
+	if err != nil {
+		t.Fatalf("loadScenarioPrompt(~/tutor.md) = %v, want the file's content", err)
+	}
+	if got != content {
+		t.Errorf("loadScenarioPrompt = %q, want %q", got, content)
+	}
+}
+
+// WHY: a missing file or an unknown placeholder ends the run visibly — the error names the path
+// and, for a typo, the placeholder — instead of a confused first answer mid-conversation.
+func TestLoadScenarioPromptFailsVisibly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	if _, err := loadScenarioPrompt("~/missing.md"); err == nil {
+		t.Error("loadScenarioPrompt on a missing file = nil, want a visible error")
+	} else if !strings.Contains(err.Error(), "missing.md") {
+		t.Errorf("error = %q, want it to name the path", err)
+	}
+
+	if err := os.WriteFile(filepath.Join(home, "typo.md"), []byte("Hello {{target}}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := loadScenarioPrompt("~/typo.md")
+	if err == nil {
+		t.Fatal("loadScenarioPrompt with an unknown placeholder = nil, want a visible error")
+	}
+	if !strings.Contains(err.Error(), "{{target}}") {
+		t.Errorf("error = %q, want it to name the unknown placeholder", err)
 	}
 }
