@@ -35,6 +35,11 @@ func TestCataloguePinsTheSpeechModels(t *testing.T) {
 		{"de_DE-thorsten-medium.json", "de_DE-thorsten-medium.onnx.json", "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9", 6455, []string{"de"}},
 		{"en_US-lessac-medium", "en_US-lessac-medium.onnx", "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f", 63201294, []string{"en"}},
 		{"en_US-lessac-medium.json", "en_US-lessac-medium.onnx.json", "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0", 4885, []string{"en"}},
+		// WHY: the pair is configuration (i18n) — a Spanish target needs a Spanish voice, so the
+		// catalogue carries one. The pins are verified against the files themselves: the onnx sha256
+		// is the LFS object id Hugging Face reports and the config was hashed from the download.
+		{"es_ES-sharvard-medium", "es_ES-sharvard-medium.onnx", "234dc4cf0fdb53ccb76b9b2c4d7ef1330364762674c1b78c1b62d8608c528a54", 76753841, []string{"es"}},
+		{"es_ES-sharvard-medium.json", "es_ES-sharvard-medium.onnx.json", "c3d92a576c2fb5ac5120c9feeb6dd09e6577a564e20c75b91981ee1ceb441a90", 6160, []string{"es"}},
 	}
 	for _, c := range cases {
 		got, ok := m.Get(c.name)

@@ -158,6 +158,11 @@ func TestLocalTTSKeepsPiperDefaults(t *testing.T) {
 	if tts.Voices["de"] != "de-custom" || tts.Voices["en"] != "en_US-lessac-medium" {
 		t.Errorf("voices = %v, want de overridden and en defaulted to the piper voice", tts.Voices)
 	}
+	// WHY: the pair is configuration (i18n) — the local defaults must cover a Spanish target too,
+	// so a de→es run on the local engine voices the practice sentence without any configuration.
+	if tts.Voices["es"] != "es_ES-sharvard-medium" {
+		t.Errorf("voices = %v, want es defaulted to the piper voice too", tts.Voices)
+	}
 }
 
 func TestNoticesNeverContainKeys(t *testing.T) {
@@ -219,6 +224,36 @@ func TestReadEnvNewNames(t *testing.T) {
 	}
 	if len(warnings) != 0 {
 		t.Errorf("warnings = %v, want none", warnings)
+	}
+}
+
+// WHY: the pair is configuration (i18n): the app must be able to voice any language it knows, so
+// every known code gets its TTS_VOICE_<CODE> variable — and only those. A variable for an unknown
+// code is never even looked up: a typo cannot create a voice the app cannot use, and the set of
+// voice variables is exactly the set of languages a pair may name.
+func TestReadEnvVoicesForKnownCodes(t *testing.T) {
+	env := map[string]string{
+		"TTS_VOICE_ES": "es-voice", "TTS_VOICE_FR": "fr-voice",
+		"TTS_VOICE_IT": "it-voice", "TTS_VOICE_TR": "tr-voice",
+		"TTS_VOICE_FOO": "foo-voice",
+	}
+	lookedUp := map[string]bool{}
+	lookup := func(k string) (string, bool) {
+		lookedUp[k] = true
+		return lookupFrom(env)(k)
+	}
+	s, _ := ReadEnv(lookup)
+	want := map[string]string{"es": "es-voice", "fr": "fr-voice", "it": "it-voice", "tr": "tr-voice"}
+	for code, voice := range want {
+		if s.Voices[code] != voice {
+			t.Errorf("voices[%q] = %q, want %q", code, s.Voices[code], voice)
+		}
+	}
+	if len(s.Voices) != len(want) {
+		t.Errorf("voices = %v, want exactly %v", s.Voices, want)
+	}
+	if lookedUp["TTS_VOICE_FOO"] {
+		t.Error("ReadEnv looked up TTS_VOICE_FOO: an unknown code must not create a voice")
 	}
 }
 
