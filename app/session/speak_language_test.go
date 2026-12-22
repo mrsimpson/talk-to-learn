@@ -2,8 +2,8 @@ package session_test
 
 // WHY: the conductor tags every spoken text with its language — the practice sentence is the
 // target language, the guidance the mother tongue — and the voice picks the speaker for it. The
-// Practice marker the machine carries is the conductor's only signal at speak time, and it is
-// exactly the right one: guidance is never practice, practice is never guidance.
+// machine's content layer is the conductor's signal at speak time: practice is the target
+// language, the guidance layers are the mother tongue.
 
 import (
 	"context"

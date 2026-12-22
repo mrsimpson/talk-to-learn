@@ -54,9 +54,9 @@ type Session struct {
 	deps       Deps
 	state      conversation.State
 	lastSpoken string
-	// WHY: whether the last spoken text was the practice sentence, and the gloss it carried, so
-	// listen-again replays it with the same distinct rendering it first had.
-	lastSpokenPractice    bool
+	// WHY: the layer of the last spoken text and the gloss it carried, so listen-again replays
+	// it with the same distinct rendering and the same layer it first had.
+	lastSpokenContent     conversation.SpeakContent
 	lastSpokenTranslation string
 	// WHY: the last practice sentence — the target-language sentence to say — and its gloss. The
 	// 's' command voices it on demand (live run 10: text-first by default, speech on request);
@@ -127,7 +127,7 @@ func (s *Session) command(ctx context.Context, c Command) error {
 			s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonNothingSpoken})
 			return nil
 		}
-		return s.speak(ctx, s.lastSpoken, s.lastSpokenPractice, s.lastSpokenTranslation)
+		return s.speak(ctx, s.lastSpoken, s.lastSpokenContent, s.lastSpokenTranslation)
 	case CommandSpeakLast:
 		// WHY: the explicit "hear it" — voice the last practice sentence through the Speaker (the
 		// gated, on-demand voice), not the conversation Voice. With no practice sentence yet, or
@@ -180,10 +180,10 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			// answer's target — the machine flattens the answer and never sees the translation,
 			// so the conductor matches the sentence against the target it holds.
 			translation := ""
-			if e.Practice && e.Text == s.answerTarget {
+			if e.Content == conversation.SpeakPractice && e.Text == s.answerTarget {
 				translation = s.answerTranslation
 			}
-			err = s.speak(ctx, e.Text, e.Practice, translation)
+			err = s.speak(ctx, e.Text, e.Content, translation)
 			spoken = append(spoken, e.Text)
 		case conversation.EffectRecordEvidence:
 			// WHY: the learner demonstrated the target — the conductor records its words as known
@@ -360,21 +360,24 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 	return regenAnswer
 }
 
-func (s *Session) speak(ctx context.Context, text string, practice bool, translation string) error {
+func (s *Session) speak(ctx context.Context, text string, content conversation.SpeakContent, translation string) error {
+	practice := content == conversation.SpeakPractice
 	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation})
 	start := s.deps.Clock.Now()
-	// WHY: the Practice marker is the language signal — the practice sentence is the target
+	// WHY: the practice layer is the language signal — the practice sentence is the target
 	// language, everything the tutor says around it is the mother tongue.
 	language := s.deps.Languages.MotherTongueCode
 	if practice {
 		language = s.deps.Languages.TargetLanguageCode
 	}
-	if err := s.deps.Voice.Speak(ctx, voice.SpeakCommand{Text: text, Language: language}); err != nil {
+	// WHY: the layer rides the command beside the language — the voice modes decide from it
+	// what reaches the air, and the conductor is the one that knows what kind of text it is.
+	if err := s.deps.Voice.Speak(ctx, voice.SpeakCommand{Text: text, Language: language, Content: string(content)}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
 	s.publishTiming(StageSpeak, start)
 	s.lastSpoken = text
-	s.lastSpokenPractice = practice
+	s.lastSpokenContent = content
 	s.lastSpokenTranslation = translation
 	// WHY: the practice sentence is the target-language sentence to say — kept for the 's'
 	// command, which voices it on demand even though the conversation itself stays text-first.
@@ -392,7 +395,7 @@ func (s *Session) speak(ctx context.Context, text string, practice bool, transla
 func (s *Session) speakLastPractice(ctx context.Context) error {
 	s.publish(Event{Kind: KindTutorText, Text: s.lastPractice, Practice: true, Translation: s.lastPracticeTranslation})
 	start := s.deps.Clock.Now()
-	if err := s.deps.Speaker.Speak(ctx, voice.SpeakCommand{Text: s.lastPractice, Language: s.deps.Languages.TargetLanguageCode}); err != nil {
+	if err := s.deps.Speaker.Speak(ctx, voice.SpeakCommand{Text: s.lastPractice, Language: s.deps.Languages.TargetLanguageCode, Content: string(conversation.SpeakPractice)}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
 	s.publishTiming(StageSpeak, start)
