@@ -48,10 +48,15 @@ var ttsProfiles = map[string]ttsProfile{
 	"openai-tts": {protocol: protocolOpenAITTS, endpoint: "https://api.openai.com/v1", remote: true},
 }
 
-// WHY: the piper voices the app speaks with when nothing else is configured — the pair the
-// binary has always used. They are catalogue names of the local engine, so only the local
-// provider defaults to them; a remote provider's voice ids are its own.
-var defaultLocalVoices = map[string]string{"en": "en_US-lessac-medium", "de": "de_DE-thorsten-medium"}
+// WHY: the piper voices the app speaks with when nothing else is configured — one per language the
+// catalogue carries, so any pair the configuration names is voiceable on the local engine without
+// further setup. They are catalogue names of the local engine, so only the local provider defaults
+// to them; a remote provider's voice ids are its own.
+var defaultLocalVoices = map[string]string{
+	"en": "en_US-lessac-medium",
+	"de": "de_DE-thorsten-medium",
+	"es": "es_ES-sharvard-medium",
+}
 
 // WHY: the resolved LLM engine — what the factory is fed and what the privacy notice names.
 // Adapter is the factory's provider name; Provider is what the learner chose.
@@ -216,11 +221,13 @@ func ReadEnv(lookup func(string) (string, bool)) (EnvSettings, []string) {
 			s.LLMKey = get("OMLX_KEY")
 		}
 	}
-	if v := get("TTS_VOICE_DE"); v != "" {
-		s.Voices["de"] = v
-	}
-	if v := get("TTS_VOICE_EN"); v != "" {
-		s.Voices["en"] = v
+	// WHY: the voice variables follow the known languages: every code a pair may name gets its
+	// TTS_VOICE_<CODE>, and no other variable is read — a typo cannot create a voice the app
+	// cannot use, and the set of voice variables is exactly the set of languages on offer.
+	for _, code := range languageCodes {
+		if v := get("TTS_VOICE_" + strings.ToUpper(code)); v != "" {
+			s.Voices[code] = v
+		}
 	}
 	return s, warnings
 }

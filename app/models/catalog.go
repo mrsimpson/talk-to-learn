@@ -101,4 +101,26 @@ var catalog = []Model{
 		Languages: []string{"en"},
 		About:     "English voice config — piper lessac, medium quality",
 	},
+	{
+		// WHY: the Spanish voice — the pair is configuration (i18n), so a Spanish target speaks
+		// its practice sentence in Spanish. The pins are verified against the files themselves:
+		// the onnx sha256 is the LFS object id Hugging Face reports, the config hashed from its
+		// download. Downloads stay lazy, so a pair that never names Spanish never fetches it.
+		Name:      "es_ES-sharvard-medium",
+		File:      "es_ES-sharvard-medium.onnx",
+		URL:       "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx",
+		SHA256:    "234dc4cf0fdb53ccb76b9b2c4d7ef1330364762674c1b78c1b62d8608c528a54",
+		Size:      76753841,
+		Languages: []string{"es"},
+		About:     "Spanish voice — piper sharvard, medium quality",
+	},
+	{
+		Name:      "es_ES-sharvard-medium.json",
+		File:      "es_ES-sharvard-medium.onnx.json",
+		URL:       "https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx.json",
+		SHA256:    "c3d92a576c2fb5ac5120c9feeb6dd09e6577a564e20c75b91981ee1ceb441a90",
+		Size:      6160,
+		Languages: []string{"es"},
+		About:     "Spanish voice config — piper sharvard, medium quality",
+	},
 }
