@@ -2,9 +2,12 @@ package sqlite_test
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	_ "modernc.org/sqlite"
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
@@ -147,6 +150,151 @@ func TestStoreKnobsPersistAndOverride(t *testing.T) {
 	}
 	if p.MaxSentenceWords != 9 {
 		t.Errorf("max_sentence_words = %d, want the stored 9: an unset cap must not reset it", p.MaxSentenceWords)
+	}
+}
+
+// WHY: the learned vocabulary and the reached difficulty are properties of the TARGET language —
+// the German words demonstrated in practice must not surface as "known" in a Spanish session, and
+// a Spanish profile must not inherit a German level. One database, one user, scoped per language:
+// the store instance is the scope (the port is unchanged — the conductor never sees a language).
+func TestStoreScopesByTargetLanguage(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "scoped.db")
+	ctx := context.Background()
+	open := func(lang string, seed learner.Profile) *sqlite.Store {
+		s, err := sqlite.New(dbPath, seed, lang)
+		if err != nil {
+			t.Fatalf("sqlite.New(%q): %v", lang, err)
+		}
+		return s
+	}
+
+	// WHY: the evidence is per language — the same user demonstrates German and Spanish words and
+	// neither list may leak into the other language's profile.
+	de := open("de", learner.NewProfile())
+	defer de.Close()
+	if err := de.SaveEvidence(ctx, "learner-1", []learner.Evidence{{Word: "Brot", Correct: true}}); err != nil {
+		t.Fatalf("SaveEvidence de: %v", err)
+	}
+	es := open("es", learner.NewProfile())
+	defer es.Close()
+	p, err := es.LoadProfile(ctx, "learner-1")
+	if err != nil {
+		t.Fatalf("LoadProfile es: %v", err)
+	}
+	if len(p.KnownVocabulary) != 0 {
+		t.Errorf("es vocabulary = %v, want empty: the German words must not leak", p.KnownVocabulary)
+	}
+	if err := es.SaveEvidence(ctx, "learner-1", []learner.Evidence{{Word: "Pan", Correct: true}}); err != nil {
+		t.Fatalf("SaveEvidence es: %v", err)
+	}
+	p, err = es.LoadProfile(ctx, "learner-1")
+	if err != nil {
+		t.Fatalf("LoadProfile es after its evidence: %v", err)
+	}
+	if !reflect.DeepEqual(p.KnownVocabulary, []string{"Pan"}) {
+		t.Errorf("es vocabulary = %v, want [Pan]", p.KnownVocabulary)
+	}
+	p, err = de.LoadProfile(ctx, "learner-1")
+	if err != nil {
+		t.Fatalf("LoadProfile de after the es evidence: %v", err)
+	}
+	if !reflect.DeepEqual(p.KnownVocabulary, []string{"Brot"}) {
+		t.Errorf("de vocabulary = %v, want [Brot]: the Spanish words must not leak", p.KnownVocabulary)
+	}
+
+	// WHY: the difficulty is per language too — an explicit level seeds and overrides within one
+	// language only: a German B1 stays B1 while the Spanish is set to A1, and the German resumes
+	// its own level afterwards.
+	deB1 := open("de", learner.Profile{Level: "B1"})
+	defer deB1.Close()
+	if p, err = deB1.LoadProfile(ctx, "learner-1"); err != nil {
+		t.Fatalf("LoadProfile de B1: %v", err)
+	}
+	if p.Level != "B1" {
+		t.Errorf("de level = %q, want the explicit B1", p.Level)
+	}
+	esA1 := open("es", learner.Profile{Level: "A1"})
+	defer esA1.Close()
+	if p, err = esA1.LoadProfile(ctx, "learner-1"); err != nil {
+		t.Fatalf("LoadProfile es A1: %v", err)
+	}
+	if p.Level != "A1" {
+		t.Errorf("es level = %q, want the explicit A1", p.Level)
+	}
+	deBack := open("de", learner.NewProfile())
+	defer deBack.Close()
+	if p, err = deBack.LoadProfile(ctx, "learner-1"); err != nil {
+		t.Fatalf("LoadProfile de resumed: %v", err)
+	}
+	if p.Level != "B1" {
+		t.Errorf("de level resumed = %q, want the stored B1: the es A1 must not overwrite it", p.Level)
+	}
+
+	// WHY: an empty target language would silently share one scope across all languages — the
+	// store must refuse it visibly, like a bad path.
+	if _, err := sqlite.New(dbPath, learner.NewProfile(), ""); err == nil {
+		t.Error("sqlite.New with an empty target language = nil, want a visible error")
+	}
+}
+
+// WHY: a database written before the scoping was necessarily created under the locked
+// English→German pair — the pair became configurable only after that pair had run — so its rows
+// are German-target data: the migration backfills them as "de", a German run finds its progress,
+// and a Spanish run starts clean instead of inheriting German words and levels.
+func TestStoreMigrationScopesLegacyRowsToGerman(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+	ctx := context.Background()
+
+	// WHY: the legacy database is built by hand — the 001 schema as it stood before the scoping
+	// migration, recorded as applied, with one German profile and its evidence.
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open the legacy db: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+		`INSERT INTO schema_migrations (version) VALUES ('001_init.sql')`,
+		`CREATE TABLE profiles (user_id TEXT PRIMARY KEY, level TEXT NOT NULL DEFAULT '', max_sentence_words INTEGER NOT NULL DEFAULT 0)`,
+		`INSERT INTO profiles (user_id, level, max_sentence_words) VALUES ('learner-1', 'B1', 9)`,
+		`CREATE TABLE evidence (user_id TEXT NOT NULL, word TEXT NOT NULL, correct INTEGER NOT NULL, error_pattern TEXT NOT NULL DEFAULT '', recorded_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+		`INSERT INTO evidence (user_id, word, correct) VALUES ('learner-1', 'Brot', 1)`,
+		`CREATE INDEX evidence_user ON evidence (user_id)`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("build the legacy db (%q): %v", stmt, err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close the legacy db: %v", err)
+	}
+
+	de, err := sqlite.New(dbPath, learner.NewProfile(), "de")
+	if err != nil {
+		t.Fatalf("sqlite.New de on the legacy db: %v", err)
+	}
+	defer de.Close()
+	p, err := de.LoadProfile(ctx, "learner-1")
+	if err != nil {
+		t.Fatalf("LoadProfile de on the legacy db: %v", err)
+	}
+	if !reflect.DeepEqual(p.KnownVocabulary, []string{"Brot"}) || p.Level != "B1" || p.MaxSentenceWords != 9 {
+		t.Errorf("de profile = %+v (vocabulary %v), want the legacy progress: B1 / 9 words / [Brot]", p, p.KnownVocabulary)
+	}
+
+	es, err := sqlite.New(dbPath, learner.NewProfile(), "es")
+	if err != nil {
+		t.Fatalf("sqlite.New es on the legacy db: %v", err)
+	}
+	defer es.Close()
+	p, err = es.LoadProfile(ctx, "learner-1")
+	if err != nil {
+		t.Fatalf("LoadProfile es on the legacy db: %v", err)
+	}
+	if len(p.KnownVocabulary) != 0 {
+		t.Errorf("es vocabulary = %v, want empty: the legacy German words must not leak", p.KnownVocabulary)
+	}
+	if p.Level == "B1" {
+		t.Errorf("es level = %q, want not the legacy German B1", p.Level)
 	}
 }
 

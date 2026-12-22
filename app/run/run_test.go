@@ -151,3 +151,12 @@ func TestResolveLanguageAcceptsNamesAndCodes(t *testing.T) {
 		t.Errorf("resolveLanguage(\"Klingon\") = %v, want an error listing the known names and codes", err)
 	}
 }
+
+// WHY: the vocabulary file is a derived view per target language — one database, one file per
+// language (vocabulary-de.md, vocabulary-es.md), so switching pairs never overwrites the other
+// language's list.
+func TestVocabFilePathIsPerLanguage(t *testing.T) {
+	if got, want := vocabFilePath("/data/talk-to-learn.db", "es"), "/data/vocabulary-es.md"; got != want {
+		t.Errorf("vocabFilePath = %q, want %q", got, want)
+	}
+}
