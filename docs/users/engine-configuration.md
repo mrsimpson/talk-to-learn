@@ -116,10 +116,11 @@ Point `TUTOR_PROMPT_FILE` at a file holding the prompt you want; a leading `~` i
 TUTOR_PROMPT_FILE=~/tutor.md
 ```
 
-The simplest start is to copy the shipped example and edit it:
+The simplest start is to copy the app's own default — the very template it renders when you set
+nothing — and edit it:
 
 ```
-cp prompts/tutor.example.md ~/tutor.md
+cp app/llmtutor/shared/tutor.md ~/tutor.md
 ```
 
 **The file is the whole prompt.** What you write — after placeholders are filled — is exactly what
