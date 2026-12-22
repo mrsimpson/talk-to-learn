@@ -4,11 +4,19 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
+
+// WHY: the vocabulary file is a derived view per target language — one file per language beside
+// the database (vocabulary-de.md, vocabulary-es.md) — so switching pairs never overwrites the
+// other language's list, and every file matches the scope of the store that wrote it.
+func vocabFilePath(dbPath, targetCode string) string {
+	return filepath.Join(filepath.Dir(dbPath), "vocabulary-"+targetCode+".md")
+}
 
 // WHY: the learned vocabulary left the prompt — it grew without bound and the learner moved it
 // out — and lives here as a readable file beside the database. The store is the source of truth

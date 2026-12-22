@@ -20,7 +20,7 @@ import (
 func TestStoreContract(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "store.db")
 	open := func() *sqlite.Store {
-		s, err := sqlite.New(dbPath, learner.NewProfile())
+		s, err := sqlite.New(dbPath, learner.NewProfile(), "de")
 		if err != nil {
 			t.Fatalf("sqlite.New: %v", err)
 		}
@@ -106,7 +106,7 @@ func TestStoreKnobsPersistAndOverride(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "knobs.db")
 	ctx := context.Background()
 
-	seeded, err := sqlite.New(dbPath, learner.Profile{Level: "B1", MaxSentenceWords: 9})
+	seeded, err := sqlite.New(dbPath, learner.Profile{Level: "B1", MaxSentenceWords: 9}, "de")
 	if err != nil {
 		t.Fatalf("sqlite.New: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestStoreKnobsPersistAndOverride(t *testing.T) {
 
 	// WHY: a restart with no configured knobs resumes the persisted ones — the level and cap live in
 	// the database now, not in the flags.
-	resumed, err := sqlite.New(dbPath, learner.NewProfile())
+	resumed, err := sqlite.New(dbPath, learner.NewProfile(), "de")
 	if err != nil {
 		t.Fatalf("sqlite.New: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestStoreKnobsPersistAndOverride(t *testing.T) {
 
 	// WHY: an explicit -level overrides the stored level and persists; an unset cap keeps the stored
 	// 9, so a flag adjusts one knob without resetting the other.
-	override, err := sqlite.New(dbPath, learner.Profile{Level: "C1"})
+	override, err := sqlite.New(dbPath, learner.Profile{Level: "C1"}, "de")
 	if err != nil {
 		t.Fatalf("sqlite.New: %v", err)
 	}

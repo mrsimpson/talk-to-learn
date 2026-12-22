@@ -183,7 +183,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		cancel()
 		return fmt.Errorf("run: create the data directory: %w", err)
 	}
-	store, err := sqlite.New(dbPath, learner.Profile{Level: level, MaxSentenceWords: cfg.MaxSentenceWords})
+	store, err := sqlite.New(dbPath, learner.Profile{Level: level, MaxSentenceWords: cfg.MaxSentenceWords}, targetCode)
 	if err != nil {
 		cancel()
 		return err
@@ -191,11 +191,13 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 	defer func() { _ = store.Close() }()
 
 	// WHY: the learned vocabulary is written beside the database as a readable file — it left the
-	// prompt (Key Decisions, 2026-12-22). The startup write is strict: a file that cannot be
-	// created fails the run here, like a bad DB path. The session's store is then wrapped so every
-	// demonstrated repeat refreshes the file mid-run; the file is a derived view of the evidence
-	// log, never the other way round.
-	vocabPath := filepath.Join(filepath.Dir(dbPath), "vocabulary.md")
+	// prompt (Key Decisions, 2026-12-22) — and it is scoped to the target language, so the file is
+	// per language (vocabulary-de.md, vocabulary-es.md): switching pairs never overwrites the other
+	// language's list. The startup write is strict: a file that cannot be created fails the run
+	// here, like a bad DB path. The session's store is then wrapped so every demonstrated repeat
+	// refreshes the file mid-run; the file is a derived view of the evidence log, never the other
+	// way round.
+	vocabPath := vocabFilePath(dbPath, targetCode)
 	if err := writeVocabulary(ctx, store, vocabPath, cfg.User); err != nil {
 		cancel()
 		return err

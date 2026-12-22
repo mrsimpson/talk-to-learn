@@ -13,11 +13,11 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session"
 )
 
-// WHY: the first implementation of the store port — SQLite with a user on every row, the plain-SQL
-// migrations applied in order, and every query scoped to one user (ADR 0005). The repository owns
-// all the SQL; the conductor only ever sees the port. The known vocabulary and error patterns are
-// derived from the evidence log on load, so the log stays the single source of truth and a profile
-// survives a restart by replay.
+// WHY: the first implementation of the store port — SQLite with a user and a target language on
+// every row, the plain-SQL migrations applied in order, and every query scoped to one (user,
+// language) (ADR 0005). The repository owns all the SQL; the conductor only ever sees the port.
+// The known vocabulary and error patterns are derived from the evidence log on load, so the log
+// stays the single source of truth and a profile survives a restart by replay.
 var _ session.Store = (*Store)(nil)
 
 //go:embed migrations/*.sql
@@ -26,12 +26,19 @@ var migrations embed.FS
 type Store struct {
 	db   *sql.DB
 	seed learner.Profile
+	lang string
 }
 
 // WHY: the seed carries the configured difficulty knobs (the -level / -max-words flags). They seed a
 // new profile; an explicitly set knob later overrides the stored one (applySeed), so the flag keeps
-// working for a returning learner instead of being shadowed by the persisted default.
-func New(dbPath string, seed learner.Profile) (*Store, error) {
+// working for a returning learner instead of being shadowed by the persisted default. The target
+// language scopes the store: every row belongs to (user, language), so one database holds the
+// vocabulary and the difficulty of several languages without any of them leaking into another. An
+// empty language is refused — it would silently share one scope across all languages.
+func New(dbPath string, seed learner.Profile, targetLanguage string) (*Store, error) {
+	if targetLanguage == "" {
+		return nil, fmt.Errorf("sqlite: the target language must be configured (an ISO 639-1 code)")
+	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: open %s: %w", dbPath, err)
@@ -43,19 +50,20 @@ func New(dbPath string, seed learner.Profile) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, seed: seed}, nil
+	return &Store{db: db, seed: seed, lang: targetLanguage}, nil
 }
 
 // WHY: Close releases the file; the run's shutdown calls it so the next run opens cleanly.
 func (s *Store) Close() error { return s.db.Close() }
 
 // WHY: the profile is the stored knobs plus the vocabulary and patterns derived from the user's
-// evidence. A missing profile row is seeded from the configured knobs, so the first run starts at
-// the configured difficulty and every later run resumes it.
+// evidence in this language. A missing profile row is seeded from the configured knobs, so the
+// first run in a language starts at the configured difficulty and every later run resumes it —
+// while the other languages keep their own.
 func (s *Store) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT OR IGNORE INTO profiles (user_id, level, max_sentence_words) VALUES (?, ?, ?)`,
-		user, s.seed.Level, s.seed.MaxSentenceWords); err != nil {
+		`INSERT OR IGNORE INTO profiles (user_id, target_language, level, max_sentence_words) VALUES (?, ?, ?, ?)`,
+		user, s.lang, s.seed.Level, s.seed.MaxSentenceWords); err != nil {
 		return learner.Profile{}, fmt.Errorf("sqlite: seed the profile of %s: %w", user, err)
 	}
 	if err := s.applySeed(ctx, user); err != nil {
@@ -64,7 +72,7 @@ func (s *Store) LoadProfile(ctx context.Context, user string) (learner.Profile, 
 	var level string
 	var maxWords int
 	if err := s.db.QueryRowContext(ctx,
-		`SELECT level, max_sentence_words FROM profiles WHERE user_id = ?`, user).
+		`SELECT level, max_sentence_words FROM profiles WHERE user_id = ? AND target_language = ?`, user, s.lang).
 		Scan(&level, &maxWords); err != nil {
 		return learner.Profile{}, fmt.Errorf("sqlite: load the profile of %s: %w", user, err)
 	}
@@ -75,12 +83,13 @@ func (s *Store) LoadProfile(ctx context.Context, user string) (learner.Profile, 
 	return learner.Apply(learner.Profile{Level: level, MaxSentenceWords: maxWords}, evidence), nil
 }
 
-// WHY: the evidence log is append-only — one row per demonstrated word, the user on it — so the
-// history of what the learner produced stays intact and the vocabulary is always reproducible.
+// WHY: the evidence log is append-only — one row per demonstrated word, the user and the language
+// on it — so the history of what the learner produced stays intact and the vocabulary is always
+// reproducible, per language.
 func (s *Store) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT OR IGNORE INTO profiles (user_id, level, max_sentence_words) VALUES (?, ?, ?)`,
-		user, s.seed.Level, s.seed.MaxSentenceWords); err != nil {
+		`INSERT OR IGNORE INTO profiles (user_id, target_language, level, max_sentence_words) VALUES (?, ?, ?, ?)`,
+		user, s.lang, s.seed.Level, s.seed.MaxSentenceWords); err != nil {
 		return fmt.Errorf("sqlite: seed the profile of %s: %w", user, err)
 	}
 	for _, e := range evidence {
@@ -89,8 +98,8 @@ func (s *Store) SaveEvidence(ctx context.Context, user string, evidence []learne
 			correct = 1
 		}
 		if _, err := s.db.ExecContext(ctx,
-			`INSERT INTO evidence (user_id, word, correct, error_pattern) VALUES (?, ?, ?, ?)`,
-			user, e.Word, correct, e.ErrorPattern); err != nil {
+			`INSERT INTO evidence (user_id, target_language, word, correct, error_pattern) VALUES (?, ?, ?, ?, ?)`,
+			user, s.lang, e.Word, correct, e.ErrorPattern); err != nil {
 			return fmt.Errorf("sqlite: record the evidence of %s: %w", user, err)
 		}
 	}
@@ -98,16 +107,16 @@ func (s *Store) SaveEvidence(ctx context.Context, user string, evidence []learne
 }
 
 // WHY: applySeed writes the explicitly configured knobs over the stored ones — a -level or -max-words
-// flag is the learner's explicit choice and persists — while an unset knob (""/0) leaves the stored
-// value alone, so a plain run resumes the difficulty the learner reached.
+// flag is the learner's explicit choice and persists, in this language only — while an unset knob
+// (""/0) leaves the stored value alone, so a plain run resumes the difficulty the learner reached.
 func (s *Store) applySeed(ctx context.Context, user string) error {
 	if s.seed.Level != "" {
-		if _, err := s.db.ExecContext(ctx, `UPDATE profiles SET level = ? WHERE user_id = ?`, s.seed.Level, user); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE profiles SET level = ? WHERE user_id = ? AND target_language = ?`, s.seed.Level, user, s.lang); err != nil {
 			return fmt.Errorf("sqlite: apply the level of %s: %w", user, err)
 		}
 	}
 	if s.seed.MaxSentenceWords > 0 {
-		if _, err := s.db.ExecContext(ctx, `UPDATE profiles SET max_sentence_words = ? WHERE user_id = ?`, s.seed.MaxSentenceWords, user); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE profiles SET max_sentence_words = ? WHERE user_id = ? AND target_language = ?`, s.seed.MaxSentenceWords, user, s.lang); err != nil {
 			return fmt.Errorf("sqlite: apply the word cap of %s: %w", user, err)
 		}
 	}
@@ -116,7 +125,7 @@ func (s *Store) applySeed(ctx context.Context, user string) error {
 
 func (s *Store) loadEvidence(ctx context.Context, user string) ([]learner.Evidence, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT word, correct, error_pattern FROM evidence WHERE user_id = ? ORDER BY rowid`, user)
+		`SELECT word, correct, error_pattern FROM evidence WHERE user_id = ? AND target_language = ? ORDER BY rowid`, user, s.lang)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: load the evidence of %s: %w", user, err)
 	}
