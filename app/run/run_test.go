@@ -125,3 +125,29 @@ func TestVoicesForPair(t *testing.T) {
 		t.Errorf("voicesForPair without the mother-tongue voice = %v, want an error naming German and TTS_VOICE_DE", err)
 	}
 }
+
+// WHY: the pair is configuration and the learner writes ISO codes (de, es) — the engines' own
+// language — while the prompts and the panel speak display names; the resolver accepts either, so
+// MOTHER_TONGUE=German and MOTHER_TONGUE=de land on the same pair. A value that is neither fails
+// visibly and lists both forms, because a typo should teach the spelling.
+func TestResolveLanguageAcceptsNamesAndCodes(t *testing.T) {
+	for _, c := range []struct{ in, wantName, wantCode string }{
+		{"German", "German", "de"},
+		{"de", "German", "de"},
+		{"DE", "German", "de"},
+		{"Spanish", "Spanish", "es"},
+		{"es", "Spanish", "es"},
+		{"English", "English", "en"},
+		{"en", "English", "en"},
+		{"Turkish", "Turkish", "tr"},
+	} {
+		name, code, err := resolveLanguage(c.in)
+		if err != nil || name != c.wantName || code != c.wantCode {
+			t.Errorf("resolveLanguage(%q) = %q, %q, %v; want %q, %q, nil", c.in, name, code, err, c.wantName, c.wantCode)
+		}
+	}
+	_, _, err := resolveLanguage("Klingon")
+	if err == nil || !strings.Contains(err.Error(), "German (de)") || !strings.Contains(err.Error(), "Spanish (es)") {
+		t.Errorf("resolveLanguage(\"Klingon\") = %v, want an error listing the known names and codes", err)
+	}
+}
