@@ -2,6 +2,7 @@ package shared
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/mrsimpson/talk-to-learn/app/session"
@@ -90,15 +91,50 @@ func regenerationGuidance(rejectedTarget string) string {
 		"give a replacement within the difficulty target and keep the scenario going. "
 }
 
-// WHY: the compile pin of the red phase — the template renderer the tuned prompt flows through;
-// the green phase fills it in.
+// WHY: the placeholders are the whole contract between a tuned prompt and the request: the pair
+// names and codes the model reads and the wire keys by, and the two machine-derived guidance
+// blocks the adaptation loop injects. strings.NewReplacer substitutes in one pass and never
+// re-scans a substituted value, so a rejected target that itself carries placeholder syntax is
+// inserted verbatim — dynamic content is data, never a template.
 func RenderScenario(tmpl string, pair Pair, d session.Difficulty, rejectedTarget string) string {
-	return tmpl
+	return strings.NewReplacer(
+		"{{mother_tongue}}", pair.MotherTongue,
+		"{{target_language}}", pair.TargetLanguage,
+		"{{mother_tongue_code}}", pair.MotherTongueCode,
+		"{{target_language_code}}", pair.TargetLanguageCode,
+		"{{difficulty}}", difficultyGuidance(d),
+		"{{regeneration}}", regenerationGuidance(rejectedTarget),
+	).Replace(tmpl)
 }
 
-// WHY: the compile pin of the red phase — the placeholder validator the startup gate calls; the
-// green phase fills it in.
+// WHY: the placeholder set the tutor prompt may use — the same six RenderScenario fills.
+var scenarioPlaceholders = []string{
+	"{{mother_tongue}}", "{{target_language}}",
+	"{{mother_tongue_code}}", "{{target_language_code}}",
+	"{{difficulty}}", "{{regeneration}}",
+}
+
+// WHY: a typo'd placeholder would reach the model as literal braces and silently degrade the
+// turn, so validation names every unknown token and lists the known set; the composition root
+// calls it at startup, turning a typo into a visible failure before the first turn. A `{{` without
+// a closing `}}` is prose, not a placeholder, and is left alone.
+var scenarioPlaceholderPattern = regexp.MustCompile(`\{\{[^}]*\}\}`)
+
 func ValidateScenarioTemplate(tmpl string) error {
+	known := make(map[string]bool, len(scenarioPlaceholders))
+	for _, p := range scenarioPlaceholders {
+		known[p] = true
+	}
+	var unknown []string
+	for _, token := range scenarioPlaceholderPattern.FindAllString(tmpl, -1) {
+		if !known[token] {
+			unknown = append(unknown, token)
+		}
+	}
+	if len(unknown) > 0 {
+		return fmt.Errorf("unknown placeholder(s) %s in the tutor prompt; known placeholders: %s",
+			strings.Join(unknown, ", "), strings.Join(scenarioPlaceholders, ", "))
+	}
 	return nil
 }
 

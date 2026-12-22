@@ -8,6 +8,9 @@ go.mod
 go.sum
 # The committed starter for the engine configuration (placeholders, no secrets).
 .env.example
+# The committed starter for the tutor prompt (a template the learner copies and tunes); template
+# material, not a modeled source path.
+prompts
 docs
 tests
 # Agent tooling: the plans of the development workflow (.vibe).
