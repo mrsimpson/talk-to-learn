@@ -44,10 +44,11 @@ x-realized-by: bb-tui
 
 ## Overview
 
-The white box of the program. An arrow points from the consumer of an interface to its provider.
-The plain arrows are requires between blocks: the pure core depends on the pure core, and the
-session conducts the three. The ports are provided by the voice and the session, which consume
-them; the engines implement them and point to them.
+The white box of the program. Subgraphs nest the children inside their parent: the TTS and the LLM
+factories hold their adapters, and the composition root imports only the factories. An arrow points
+from the consumer of an interface to its provider. The plain arrows are requires between blocks: the
+pure core depends on the pure core, and the session conducts the three. The ports are provided by the
+voice and the session, which consume them; the engines implement them and point to them.
 
 ```arc42
 :::diagram
@@ -70,15 +71,17 @@ flowchart LR
         bb_mic[Microphone]
         bb_vad_silero[Voice activity]
         bb_stt_whispercpp[Speech-to-text]
-        bb_tts[TTS factory]
-        bb_tts_piper[Text-to-speech]
-        bb_tts_remote[Remote TTS]
+        subgraph bb_tts [TTS factory]
+            bb_tts_piper[Text-to-speech]
+            bb_tts_remote[Remote TTS]
+        end
         bb_timing_whisper[Word timing]
         bb_playback_mac[Playback]
-        bb_llm_tutor[LLM tutor factory]
-        bb_llm_tutor_shared[LLM shared protocol]
-        bb_llm_openai[LLM OpenAI-compatible]
-        bb_llm_anthropic[LLM Anthropic]
+        subgraph bb_llm_tutor [LLM tutor factory]
+            bb_llm_tutor_shared[LLM shared protocol]
+            bb_llm_openai[LLM OpenAI-compatible]
+            bb_llm_anthropic[LLM Anthropic]
+        end
         bb_llm_embedded[LLM embedded]
         bb_store_sqlite[Store]
         bb_tui[Terminal UI]
