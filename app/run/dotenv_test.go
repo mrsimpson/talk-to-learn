@@ -136,6 +136,27 @@ func TestLoadDotEnvSkipsMalformedLines(t *testing.T) {
 	}
 }
 
+// WHY: a key set twice in one file is a contradiction the loader cannot resolve silently — the
+// map's last-wins rule would shadow the first value without a trace (a real bug: an empty
+// template slot shadowed a configured level, and the run practised at the wrong difficulty).
+// The run fails at startup, naming the file and the key, and applies nothing from the file.
+func TestLoadDotEnvErrorsOnDuplicateKeys(t *testing.T) {
+	dir := t.TempDir()
+	unset(t, "TTL_T_DUP", "TTL_T_DUP_OTHER")
+	writeFile(t, dir, ".env", "TTL_T_DUP=first\nTTL_T_DUP_OTHER=also-there\nTTL_T_DUP=second\n")
+
+	_, err := LoadDotEnv(dir)
+	if err == nil || !strings.Contains(err.Error(), ".env") || !strings.Contains(err.Error(), "TTL_T_DUP") {
+		t.Fatalf("LoadDotEnv = %v, want an error naming .env and TTL_T_DUP", err)
+	}
+	if got := os.Getenv("TTL_T_DUP"); got != "" {
+		t.Errorf("TTL_T_DUP = %q, want unset: a duplicated file is not applied at all", got)
+	}
+	if got := os.Getenv("TTL_T_DUP_OTHER"); got != "" {
+		t.Errorf("TTL_T_DUP_OTHER = %q, want unset: the whole file is refused, not just the key", got)
+	}
+}
+
 // WHY: the hook that runs the tests exports GIT_INDEX_FILE and friends; the temp repository
 // must not inherit them or git would act on the real repository.
 func gitIn(t *testing.T, dir string, args ...string) {
