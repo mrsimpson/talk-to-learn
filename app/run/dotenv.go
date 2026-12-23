@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -31,7 +32,14 @@ func LoadDotEnv(dir string) ([]string, error) {
 			return nil, fmt.Errorf("run: read %s: %w", name, err)
 		}
 		present = append(present, name)
-		for key, value := range parseEnvFile(data) {
+		values, dups := parseEnvFile(data)
+		// WHY: a key set twice in one file is a contradiction, not a preference — the last-wins
+		// reading silently discards a value the learner wrote, so the file is refused whole and
+		// the run names the key. Across the two files the precedence stays the resolution.
+		if len(dups) > 0 {
+			return nil, fmt.Errorf("run: %s sets %s more than once; a variable may appear only once", name, strings.Join(dups, ", "))
+		}
+		for key, value := range values {
 			// WHY: presence, not value, decides — a variable exported as empty is still set.
 			if _, set := os.LookupEnv(key); set {
 				continue
@@ -73,9 +81,11 @@ func trackedByGit(dir, name string) bool {
 
 // WHY: the file format is the plain dotenv subset: KEY=VALUE lines, # comment lines, an optional
 // "export " prefix, one layer of matching quotes around the value. A line without "=" or with an
-// empty key is skipped, never fatal — one typo must not take the whole configuration down.
-func parseEnvFile(data []byte) map[string]string {
+// empty key is skipped, never fatal — one typo must not take the whole configuration down. A key
+// set twice is reported, not resolved: the caller refuses the file.
+func parseEnvFile(data []byte) (map[string]string, []string) {
 	out := map[string]string{}
+	var dups []string
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -87,9 +97,15 @@ func parseEnvFile(data []byte) map[string]string {
 		if !found || key == "" {
 			continue
 		}
+		if _, seen := out[key]; seen {
+			if !slices.Contains(dups, key) {
+				dups = append(dups, key)
+			}
+			continue
+		}
 		out[key] = unquote(strings.TrimSpace(value))
 	}
-	return out
+	return out, dups
 }
 
 // WHY: the quotes come off only when the same quote opens and closes the value, so a stray or

@@ -34,9 +34,25 @@ func TestParseEnvFile(t *testing.T) {
 		"EMPTY":      "",
 		"HASH":       "a#b",
 	}
-	got := parseEnvFile([]byte(data))
+	got, dups := parseEnvFile([]byte(data))
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parseEnvFile = %#v, want %#v", got, want)
+	}
+	if len(dups) != 0 {
+		t.Errorf("dups = %v, want none: every key appears once", dups)
+	}
+}
+
+// WHY: a key set twice is reported, not resolved — the loader refuses the file. The first value
+// stays in the map (irrelevant, the caller never applies a duplicated file); the duplicate is
+// named once however often it appears.
+func TestParseEnvFileReportsDuplicates(t *testing.T) {
+	got, dups := parseEnvFile([]byte("A=1\nB=2\nA=3\nA=4\nB=5\n"))
+	if !reflect.DeepEqual(got, map[string]string{"A": "1", "B": "2"}) {
+		t.Errorf("parseEnvFile = %#v, want the first values kept", got)
+	}
+	if !reflect.DeepEqual(dups, []string{"A", "B"}) {
+		t.Errorf("dups = %v, want [A B] — each duplicated key named once, in order", dups)
 	}
 }
 
