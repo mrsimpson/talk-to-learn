@@ -228,6 +228,20 @@ func TestReadEnvLevel(t *testing.T) {
 	}
 }
 
+// WHY: the sentence cap is configuration like the level — the reader carries the raw value, empty
+// when unset so the flag's default (and the stored cap) take over; the wiring parses it, and a
+// non-numeric value fails the run visibly.
+func TestReadEnvMaxWords(t *testing.T) {
+	s, _ := ReadEnv(lookupFrom(map[string]string{"MAX_WORDS": "10"}))
+	if s.MaxWords != "10" {
+		t.Errorf("MaxWords = %q, want %q", s.MaxWords, "10")
+	}
+	d, _ := ReadEnv(lookupFrom(nil))
+	if d.MaxWords != "" {
+		t.Errorf("MaxWords = %q, want empty: unset means the flag default and the stored cap", d.MaxWords)
+	}
+}
+
 func TestReadEnvNewNames(t *testing.T) {
 	s, warnings := ReadEnv(lookupFrom(map[string]string{
 		"LLM_PROVIDER": "openai", "LLM_ENDPOINT": "https://e/v1", "LLM_MODEL": "gpt", "LLM_KEY": "k",
