@@ -186,6 +186,10 @@ type EnvSettings struct {
 	// A1 on the first run. The reader carries the raw value; the run's CEFR gate owns the
 	// validation, and the flag beats the variable like every other knob.
 	Level string
+	// WHY: the maximum words per practice sentence (MAX_WORDS); empty takes the flag's default
+	// and the stored cap. The reader carries the raw value; the wiring parses it and a
+	// non-numeric value fails the run visibly.
+	MaxWords string
 }
 
 // WHY: the old names are deprecated aliases for one release: honoured, but loudly, so a setup
@@ -231,6 +235,7 @@ func ReadEnv(lookup func(string) (string, bool)) (EnvSettings, []string) {
 	s.TargetLanguage = get("TARGET_LANGUAGE")
 	s.VoiceMode = get("VOICE_MODE")
 	s.Level = get("LEVEL")
+	s.MaxWords = get("MAX_WORDS")
 
 	if s.LLMKey == "" {
 		if p, ok := llmProfiles[s.LLMProvider]; ok && p.protocol == protocolOpenAICompatible {

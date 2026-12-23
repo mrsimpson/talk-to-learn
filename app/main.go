@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/run"
@@ -37,7 +38,7 @@ func start() error {
 	llmTimeout := flag.Duration("llm-timeout", defaultLLMTimeout, "deadline for a single LLM request")
 	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact; an empty value sends nothing and defers to the server default — the escape for servers that reject the field)`)
 	levelFlag := flag.String("level", "", "starting CEFR level for the practice (A1-C2; overrides LEVEL; empty takes the stored level, A1 on the first run)")
-	maxWords := flag.Int("max-words", 0, "maximum words per practice sentence the tutor gives (0 takes the six-word default)")
+	maxWordsFlag := flag.Int("max-words", 0, "maximum words per practice sentence the tutor gives (overrides MAX_WORDS; 0 takes the six-word default)")
 	voiceMode := flag.String("voice-mode", "", "how much of the conversation the tutor speaks aloud: silent (text-first), conversation (role and the sentences to say) or hands-off (everything; overrides VOICE_MODE)")
 	dbPath := flag.String("db", "", "SQLite file holding the learned words and difficulty across runs (empty takes the app's data directory)")
 	flag.Parse()
@@ -84,6 +85,17 @@ func start() error {
 	if explicit["level"] {
 		level = *levelFlag
 	}
+	// WHY: the sentence cap follows the same precedence — the flag beats the environment, and an
+	// empty value takes the flag's default and the stored cap. The environment value is parsed
+	// here (the flag is parsed by flag.Parse itself); a non-numeric one ends the run visibly.
+	maxWords := *maxWordsFlag
+	if !explicit["max-words"] && settings.MaxWords != "" {
+		n, err := strconv.Atoi(settings.MaxWords)
+		if err != nil {
+			return fmt.Errorf("MAX_WORDS %q is not a number", settings.MaxWords)
+		}
+		maxWords = n
+	}
 
 	// WHY: the opt-in gate — a remote provider without a key stops the run here, visibly; the
 	// notices name what leaves the machine (endpoint and engine type, never a key). OMLX_KEY is
@@ -111,7 +123,7 @@ func start() error {
 		InitialWidth:     initialWidth,
 		ReasoningEffort:  *llmEffort,
 		Level:            level,
-		MaxSentenceWords: *maxWords,
+		MaxSentenceWords: maxWords,
 		DBPath:           *dbPath,
 		// WHY: the learner-tuned tutor prompt (TUTOR_PROMPT_FILE) — a file, not a flag, because it
 		// is a persistent tuning artefact the learner edits and keeps; empty takes the built-in
