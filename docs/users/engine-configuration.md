@@ -24,6 +24,7 @@ MOTHER_TONGUE     the language you speak — an ISO code (de) or a name (German)
 TARGET_LANGUAGE   the language you learn; with nothing set the pair is English → German
 VOICE_MODE        how much the tutor speaks aloud: silent | conversation | hands-off (default: silent)
 LEVEL             the CEFR level the practice is fixed at (A1-C2); empty resumes the stored level
+MAX_WORDS         the maximum words per practice sentence; empty resumes the stored cap (six by default)
 
 LLM_PROVIDER   omlx | litellm | openai | anthropic | local
 LLM_ENDPOINT   base URL of the server; the provider supplies the default
@@ -95,19 +96,22 @@ configuration like the pair: an unknown value fails the run at startup and lists
 and a speaking mode with no voices fails too — the modes speak, and a run with nothing to voice
 them with is a contradiction. The on-demand `s` key works in every mode.
 
-## The level you practise at
+## The difficulty you practise at
 
-The tutor practises at a CEFR level, A1 to C2. `LEVEL` fixes it:
+The tutor practises at a CEFR level, A1 to C2, and keeps every practice sentence within a word cap.
+Two variables fix them:
 
 ```
 LEVEL=B2
+MAX_WORDS=10
 ```
 
-A level is an explicit choice: while it is set, every run practises at it, and it persists for the
-language you learn — the stored level follows what you configured. Remove `LEVEL` and the run
-resumes the stored level (A1 on the first run). The `-level` flag overrides it for a single run,
-and an unknown code fails the run at startup. The level belongs to the language you learn: a B2
-French profile and an A1 German one coexist.
+Both are explicit choices: while they are set, every run uses them, and they persist for the
+language you learn — the stored values follow what you configured. Remove a variable and the run
+resumes the stored value (A1 and six words on the first run). The `-level` and `-max-words` flags
+override them for a single run. An unknown level code fails the run at startup, and a
+non-numeric `MAX_WORDS` does too. Both belong to the language you learn: a B2 French profile and
+an A1 German one coexist.
 
 ## Where the variables live: `.env` and `.env.local`
 
@@ -116,6 +120,10 @@ You do not have to export variables by hand. The app reads two files, both gitig
 - **`.env`** — your stable setup: provider choices, endpoints, models, keys.
 - **`.env.local`** — machine-specific overrides and experiments. It wins over `.env`. This is where
   `MODELS_DIR` lives (it differs per machine) and where you try a voice for an afternoon.
+
+A key set **twice in one file** fails the run at startup, naming the file and the key — the files
+carry one value each, and a duplicate is a contradiction, never a preference. The same key in both
+files is not a duplicate: `.env.local` wins, as below.
 
 Neither file is written from scratch by you: the app can emit a starter `.env.example` (committed,
 no secrets) that you copy to `.env` and fill in.
