@@ -55,8 +55,8 @@ to the nearest rung of its level.
 rate `m = (s + 3) / (s + f + 4)`*. `n` counts the cued attempts on the rung.
 
 **Moves.** Evaluate at the end of a run once 20* cued attempts have gathered since the last evaluation;
-shorter runs carry over. Up one rung: `m >= 0.85`* in two evaluations in a row and `n >= 40`*. Down one
-rung: `m <= 0.60`* in two in a row and `n >= 40`. After a move, or when the learner sets the level or
+shorter runs carry over. Up one rung: `m >= 0.85`* in two evaluations in a row. Down one rung:
+`m <= 0.60`* in two in a row. After a move, or when the learner sets the level or
 cap by configuration, `s`, `f`, `n` and the streak start again.
 
 **Error categories** (the LLM picks one, only for a wrong verdict): `word-choice`, `missing-word`,
@@ -64,7 +64,8 @@ cap by configuration, `s`, `f`, `n` and the streak start again.
 `likely-transcription`, `other`. They choose the focus; they never move the level.
 
 **Focus.** At most one category goes into the scenario request: the most frequent one among the last 30*
-wrong attempts, if it occurs at least 3* times. The tutor is asked to give the learner a natural reason
+wrong attempts, if it occurs at least 3* times. Only `word-order`, `agreement`, `verb-form`,
+`noun-form` and `function-word` can be the focus: the tutor can give a natural reason to use them. The tutor is asked to give the learner a natural reason
 to use it, without naming it.
 
 ## Cue first

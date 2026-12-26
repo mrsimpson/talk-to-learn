@@ -1,5 +1,5 @@
 {
- "description": "The one error category to practise: the most frequent among the last 30 wrong attempts, if it occurs at least 3 times. Batches are 'count' equal attempts, oldest first.",
+ "description": "The one error category to practise: of the categories a situation can call for (word order, agreement, verb form, noun form, function word), the most frequent among the last 30 wrong attempts, if it occurs at least 3 times. Batches are 'count' equal attempts, oldest first.",
  "cases": [
   {
    "name": "no attempts",
@@ -179,6 +179,162 @@
     }
    ],
    "expected": ""
+  },
+  {
+   "name": "other is never a focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 9,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "other"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "meaning is never a focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 9,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "meaning"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "missing-word is never a focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 9,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "missing-word"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "extra-word is never a focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 9,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "extra-word"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "word-choice is never a focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 9,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "word-choice"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "a category that is never a focus still takes its place in the window",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 28,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "other"
+    }
+   ],
+   "expected": ""
+  },
+  {
+   "name": "word-order can be the focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "word-order"
+    }
+   ],
+   "expected": "word-order"
+  },
+  {
+   "name": "verb-form can be the focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "verb-form"
+    }
+   ],
+   "expected": "verb-form"
+  },
+  {
+   "name": "noun-form can be the focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "noun-form"
+    }
+   ],
+   "expected": "noun-form"
+  },
+  {
+   "name": "function-word can be the focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "function-word"
+    }
+   ],
+   "expected": "function-word"
   }
  ]
 }

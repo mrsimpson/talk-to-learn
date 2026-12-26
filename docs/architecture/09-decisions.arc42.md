@@ -178,7 +178,7 @@ Full record: [decisions/0009-replay-the-practice-difficulty-from-attempts.md](de
 :::decision
 id: dec-practice-difficulty
 title: Practice Difficulty Replayed from Attempts
-status: accepted
+status: proposed
 date: 2026-12-26
 addresses: risk-capability-model
 :::

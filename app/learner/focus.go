@@ -7,10 +7,10 @@ const (
 	focusThreshold = 3
 )
 
+// WHY: only the categories a tutor can give a natural reason to use; a situation cannot be steered
+// towards a missing word or a wrong meaning. The others still take their place in the window.
 var focusable = []Category{
-	CategoryWordChoice, CategoryMissingWord, CategoryExtraWord, CategoryWordOrder,
-	CategoryAgreement, CategoryVerbForm, CategoryNounForm, CategoryFunctionWord,
-	CategoryMeaning, CategoryOther,
+	CategoryWordOrder, CategoryAgreement, CategoryVerbForm, CategoryNounForm, CategoryFunctionWord,
 }
 
 // WHY: the newest wrong attempts are read first, so that on a tie the category met most recently

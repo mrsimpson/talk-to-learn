@@ -10,7 +10,6 @@ const (
 	priorCorrect   = 3.0
 	priorWrong     = 1.0
 	evaluationSize = 20
-	movingSize     = 40
 	upRate         = 0.85
 	downRate       = 0.60
 	movingStreak   = 2
@@ -86,9 +85,6 @@ func (t *tally) endRun() {
 		t.trend = min(t.trend, 0) - 1
 	default:
 		t.trend = 0
-	}
-	if t.cued < movingSize {
-		return
 	}
 	at := slices.Index(ladder, t.rung)
 	switch {

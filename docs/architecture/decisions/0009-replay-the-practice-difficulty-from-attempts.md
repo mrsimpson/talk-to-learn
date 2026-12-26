@@ -4,7 +4,7 @@ Date: 2026-12-26
 
 ## Status
 
-Accepted
+Proposed
 
 Part of chapter 9: [09-decisions.arc42.md](../09-decisions.arc42.md), decision `dec-practice-difficulty`.
 
@@ -65,7 +65,7 @@ with pure functions.
   starts at A1 with six words.
 - **Rate.** Only cued attempts count. Older attempts weigh less.
 - **Moves.** The rate is evaluated at the end of a run, once enough attempts have gathered. One step
-  up or down needs two evaluations in a row, and enough attempts on the step.
+  up or down needs two evaluations in a row.
 - **Configuration wins.** A configured level or cap pins the difficulty. A pinned record in the log,
   or another step than the replayed one, starts the counting again.
 - **Error categories** choose what to practise. They never move the difficulty.
