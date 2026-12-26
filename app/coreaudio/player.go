@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
@@ -33,6 +34,10 @@ func New(cfg Config) *Player {
 	return &Player{cfg: cfg}
 }
 
+// WHY: the cancellation kills the player only; a child it started keeps stderr open, and without
+// this limit the cancelled run would wait for that child instead of returning.
+const killGrace = 500 * time.Millisecond
+
 func (p *Player) Play(ctx context.Context, audio []byte) error {
 	// WHY: the player reads a file — afplay cannot read stdin — so the audio lands in a temp WAV
 	// that dies with the sentence: every path removes it, and a long run leaves no files behind.
@@ -51,6 +56,7 @@ func (p *Player) Play(ctx context.Context, audio []byte) error {
 	}
 
 	command := exec.CommandContext(ctx, p.cfg.Player, path)
+	command.WaitDelay = killGrace
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	if err := command.Run(); err != nil {

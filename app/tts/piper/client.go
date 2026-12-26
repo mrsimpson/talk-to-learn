@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/models"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
@@ -38,6 +39,10 @@ func New(cfg Config) *Client {
 	return &Client{cfg: cfg}
 }
 
+// WHY: the cancellation kills the engine command only; TTS_COMMAND may name a wrapper script whose
+// child keeps the pipes open, and without this limit the cancelled run would wait for that child.
+const killGrace = 500 * time.Millisecond
+
 // WHY: one sentence per call — the speaker pipelines sentence-sized calls, so the engine sees a
 // sentence at a time and playback can start with the first (ADR 0003). The binary is the engine:
 // text on stdin, WAV on stdout; its stderr tail explains a death the way the microphone's does.
@@ -55,6 +60,7 @@ func (c *Client) Synthesize(ctx context.Context, cmd voice.SynthesizeCommand) ([
 	}
 
 	command := exec.CommandContext(ctx, c.cfg.Binary, "-m", modelPath, "-f", "-")
+	command.WaitDelay = killGrace
 	command.Stdin = strings.NewReader(cmd.Text)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
