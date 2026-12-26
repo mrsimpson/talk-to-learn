@@ -12,7 +12,8 @@ The principles that shape the architecture:
   follows what the learner says.
 - **Capabilities and an LLM together.** A model of what the learner can do constrains and checks
   what the LLM says. The LLM supplies content and understanding. Deterministic logic holds the rules
-  that must hold, such as verifying what the learner repeats.
+  that must hold, such as when the learner is asked to repeat and what. The LLM judges a repeat only
+  where a rule cannot.
 - **Replaceable engines.** Speech recognition, the LLM and speech synthesis are engines behind
   ports. They run locally by default and remotely only on explicit opt-in.
 - **Everything spoken is visible.** What the tutor and the learner say is shown on screen.

@@ -155,8 +155,10 @@ path: app/learner
 
 The small pure state machine of the conversation. It takes an input (a transcribed sentence, the
 LLM's structured answer, a command, a timer) and returns a new state and a list of effects. Its
-behavior is a set of modes. It owns the invariants: verification of what the learner says is
-deterministic, and capability data changes only from judged evidence. It does no I/O and has no
+behavior is a set of modes. It owns the invariants: it alone decides which sentence the learner must
+repeat and what follows from a verdict, and capability data changes only from judged evidence. A
+repeat that matches is accepted by rule; for a near miss it asks the LLM for a verdict
+(`dec-llm-judge`). It does no I/O and has no
 concurrency.
 
 Like the learner, the package `app/conversation` is itself the contract: states, inputs and effects
@@ -377,7 +379,9 @@ sentence, and the structured answer the machine acts on. The answer separates th
 instruction layer — the verdict, the mother-tongue feedback and the scenario narration —
 from the practice layer: the sentence to repeat in both languages of the pair, with
 word-part glosses. The conductor reduces the answer to the machine's language-blind
-input; clients consume the layers separately. The request is one-shot today; streaming
+input; clients consume the layers separately. The same port judges a near-miss repeat: a
+request that names a target asks for a verdict on the transcript against it and carries no
+history. The request is one-shot today; streaming
 (ADR 0003), capability constraints (adaptation-loop concept) and redirect intent join
 the contract as those land.
 
@@ -523,7 +527,7 @@ path: app/tts/piper
 The remote speech synthesis adapters, one package with one file per provider (ElevenLabs,
 OpenAI TTS). Each implements the same synthesis port the local engine does, so the voice picks a
 speaker without knowing which provider answers. Remote only, on explicit opt-in with the provider's
-key; a language a provider cannot voice falls back to the local engine, visibly.
+key; a language of the pair without a voice stops the run at the start (`dec-provider-profiles`).
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
@@ -534,6 +538,21 @@ parent: bb-tts
 technology: Go, HTTP
 requires: if-tts
 path: app/tts/remote
+:::
+```
+
+#### Remote Speech APIs
+
+The requests that this block sends to the speech providers. Each provider has its own format; all of
+them take a text and a voice and return audio.
+
+```arc42
+:::interface
+id: if-remote-tts-api
+title: Remote Speech APIs
+provider: bb-tts-remote
+protocol: HTTPS, JSON request, audio response
+path: app/tts/remote/http.go
 :::
 ```
 
@@ -605,7 +624,7 @@ path: app/llmtutor/shared
 
 ### LLM Client for HTTP Endpoints
 
-One generic client for OpenAI-compatible endpoints. It serves a local server such as Ollama or
+One client for all OpenAI-compatible endpoints. It serves a local server such as Ollama or
 LM Studio and, only on explicit opt-in, a remote provider such as OpenAI or a litellm proxy.
 
 ```arc42
@@ -649,6 +668,20 @@ parent: bb-llm-tutor
 technology: Go, HTTP
 requires: if-llm, bb-llm-tutor-shared
 path: app/llmtutor/anthropic
+:::
+```
+
+#### Anthropic Messages API
+
+The wire format that this client speaks to the provider.
+
+```arc42
+:::interface
+id: if-anthropic-api
+title: Anthropic Messages API
+provider: bb-llm-anthropic
+protocol: HTTPS, JSON
+path: app/llmtutor/anthropic/wire.go
 :::
 ```
 

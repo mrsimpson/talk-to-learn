@@ -102,13 +102,13 @@ definition: The LLM's judgement of a learner answer, delivered together with an 
 
 ## Correction Loop
 
-The correction loop is the place where determinism matters most.
+The machine sets the target and leads through the loop; the LLM only judges a near miss.
 
 ```arc42
 :::glossary-term
 id: term-correction-loop
 title: Correction Loop
-definition: The mode in which the learner repeats an expected result until a deterministic comparison succeeds; the LLM never decides when it ends.
+definition: The mode in which the learner repeats an expected result until the repeat matches it by rule or the LLM accepts it as a near miss.
 :::
 ```
 

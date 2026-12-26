@@ -20,14 +20,14 @@ mitigation: Streaming pipeline with timing events per stage (dec-turn-pipeline);
 ## Speech Recognition Hides Learner Errors
 
 Speech recognition models tend to correct what they hear toward valid language. The learner's error
-can then disappear from the transcript, and strict verification would pass a wrong sentence.
+can then disappear from the transcript, and verification would pass a wrong sentence.
 
 ```arc42
 :::risk
 id: risk-stt-masks-errors
 title: Speech Recognition Hides Learner Errors
 severity: high
-mitigation: Spike with deliberately wrong input; use word confidences; never prime the recognizer with the expected result; verification stays deterministic and word-based
+mitigation: Spike with deliberately wrong input; use word confidences; never prime the recognizer with the expected result; a match is decided by rule and only a near miss by the LLM (dec-llm-judge)
 :::
 ```
 
@@ -46,6 +46,20 @@ id: risk-structured-llm
 title: Unreliable Structured LLM Answers
 severity: high
 mitigation: Defined fallback for malformed answers; machine invariants independent of the LLM (dec-conversation-machine); fake LLM in tests; spike for the call structure and its latency
+:::
+```
+
+## Lenient Judgement of a Repeat
+
+The LLM judges a repeat that does not match the target. It can accept a sentence with a real error, and
+the error then counts as learned.
+
+```arc42
+:::risk
+id: risk-lenient-judge
+title: Lenient Judgement of a Repeat
+severity: medium
+mitigation: Only near misses reach the judge (dec-llm-judge); the judge sees target and repeat but cannot change the target; evaluate models with test sets of faulty repeats
 :::
 ```
 
