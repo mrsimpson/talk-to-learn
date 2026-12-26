@@ -1,0 +1,107 @@
+# Learner Progression
+
+Status: brief for the implementation (2026-12-26). Based on two literature reviews and on the code.
+Numbers marked * are judgement, not research. They live in one place in the code, so they can change.
+
+## Problem
+
+The level never moves: it is configuration. Error patterns are never written. The learner record holds
+only words from repeated corrections.
+
+A plain success rate would not fix this. The program shows the next practice sentence in full, so a
+"correct" attempt is often reading aloud. An utterance in the mother tongue also gets the verdict
+"correct" although nothing was practised. Counting either would promote almost everybody.
+
+## What the research supports
+
+| Finding | Confidence | Consequence |
+|---|---|---|
+| Interaction and output help, input alone is not enough ([Shintani et al.](https://espace.curtin.edu.au/handle/20.500.11937/54469)) | moderate to strong | Keep the conversation, no lessons |
+| Prompting the learner to find the form beats handing it over ([Lyster and Saito](https://www.cambridge.org/core/product/4999EE1C8379B2BF026B148EAF373CA1)) | moderate | Cue first, show second |
+| Later use in a new sentence predicts development, immediate repetition does not ([study](https://eprints.lancs.ac.uk/id/eprint/59835)) | moderate, correlational | A repeat never counts toward the level |
+| An echo of what the tutor just said is not evidence of a structure ([Pallotti and Peloso](https://benthamopen.com/DOWNLOAD-PDF/TOALJ-1-77)) | moderate | Separate supported from independent attempts |
+| Spacing helps ([meta-analysis](https://eld.bl.uk/catalog/100152978253_0x000001)) | strong | Bring a weak spot back later, not at once |
+| A decayed success rate mostly agrees with complex mastery models; "N in a row" is poor under noise ([Pelanek](https://www.fi.muni.cz/~xpelanek/publications/mastery-modeling.pdf)) | high | Simple model, no fitted parameters |
+| The "85 % rule" is derived for binary classifiers, not for language ([preprint](https://www.biorxiv.org/content/10.1101/255182v1.full.pdf)) | high | Do not cite it as a reason |
+| LLM level ratings are unreliable without examples ([Finnish study](https://aclanthology.org/2025.aaas-1.2.pdf)) | high | The LLM never rates the level |
+
+Several sources were read as abstracts only. Verify a source before you cite it in a decision record.
+
+## Principles
+
+1. **The learner notices a conversation, not a test.** No scores or exercises in the dialogue.
+2. **The level is practice difficulty**, not a certified CEFR level. Say so in the interface.
+3. **Pure and replayable.** Same log, same result. No clock, no I/O in `app/learner`.
+4. **The configuration wins.** `LEVEL` or `MAX_WORDS` set means pinned: attempts are recorded, nothing
+   moves. Without them the difficulty moves by itself.
+5. **It never moves during a run.** Difficulty is computed when the profile loads.
+6. **In doubt, do not count.** Missing or unknown data is unscored.
+
+## Model
+
+**Attempt.** One record per first attempt at a practice sentence: run, outcome (correct or wrong),
+support (shown or cued), error category if wrong, and the rung at that time.
+
+Not scored: a repeat in the correction loop, an interaction in the mother tongue, an empty transcript,
+a malformed or failed answer, the category `likely-transcription`. An utterance that is not an attempt
+at the presented sentence but is the learner's own practice sentence counts as cued.
+
+**Ladder.** 18 rungs: six levels, three word caps each*.
+A1 4/5/6, A2 7/8/9, B1 10/11/12, B2 13/15/17, C1 18/20/22, C2 24/26/28.
+Without a stored level a learner starts at A1/6, as today. A stored pair that is not on the ladder maps
+to the nearest rung of its level.
+
+**Rate.** Only cued attempts count. Per attempt: `s = 0.97 s + y`, `f = 0.97 f + (1 - y)`,
+rate `m = (s + 3) / (s + f + 4)`*. `n` counts the cued attempts on the rung.
+
+**Moves.** Evaluate at the end of a run once 20* cued attempts have gathered since the last evaluation;
+shorter runs carry over. Up one rung: `m >= 0.85`* in two evaluations in a row and `n >= 40`*. Down one
+rung: `m <= 0.60`* in two in a row and `n >= 40`. After a move, or when the learner sets the level or
+cap by configuration, `s`, `f`, `n` and the streak start again.
+
+**Error categories** (the LLM picks one, only for a wrong verdict): `word-choice`, `missing-word`,
+`extra-word`, `word-order`, `agreement`, `verb-form`, `noun-form`, `function-word`, `meaning`,
+`likely-transcription`, `other`. They choose the focus; they never move the level.
+
+**Focus.** At most one category goes into the scenario request: the most frequent one among the last 30*
+wrong attempts, if it occurs at least 3* times. The tutor is asked to give the learner a natural reason
+to use it, without naming it.
+
+## Cue first
+
+The next practice sentence is **cued** when at least 80 %* of its words are known: the learner sees the
+mother-tongue side and says the sentence in the target language. Otherwise it is **shown**, as today.
+Every correct first attempt adds its words to the known ones, shown or cued, so new material becomes
+cued material.
+
+- The key that voices the sentence also reveals it, and the attempt then counts as shown.
+- A cued sentence is neither spoken nor shown in the target language before the attempt or the reveal.
+  This holds in every voice mode and in the event stream: an event must not carry the hidden text.
+- Another correct wording is correct. The LLM judges meaning and grammar, not equality with the cue.
+- After the attempt the target sentence becomes visible.
+- A sentence to repeat in the correction loop is always shown.
+
+## Slices
+
+Each slice is usable and green on its own.
+
+1. **Model.** Attempt, ladder, rate, moves and focus as pure functions in `app/learner`, with JSON
+   vectors: cold start, up, down, hold, carry-over of short runs, reset, shown attempts ignored,
+   unscored attempts ignored, pinned.
+2. **Record.** The answer of the LLM says whether the utterance was an attempt or an interaction, and
+   names the error category. Interactions stop being recorded as demonstrated words (record 7, OPEN).
+   The session records attempts, SQLite stores them (new migration, user and target language on every
+   row), and the difficulty comes from the log. Until slice 3 all attempts at a presented sentence are
+   shown, so nothing moves yet.
+3. **Cue first.** As above.
+4. **Focus and visibility.** The focus reaches the prompt. The panel explains the state in one line, for
+   example "31 of your last 40 free attempts were right; staying at A2, 7 words".
+
+Not in scope: spaced review of single words in the prompt (the learner took the vocabulary out of the
+prompt on purpose), a limit on the correction loop, and any change to the ä/e rule.
+
+## Open
+
+- The error rate of the LLM judge is unknown. In a toy simulation, 20 % wrong verdicts kept a learner
+  from moving up. The model then stays where it is; no smoothing repairs that.
+- Word caps suit languages with separated words only.
