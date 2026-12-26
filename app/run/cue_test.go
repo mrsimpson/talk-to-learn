@@ -2,7 +2,8 @@ package run
 
 // WHY: a cued sentence is only worth something while it stays hidden, and the voice mode decides
 // what else leaves the program, so the two are pinned together: the whole event stream and
-// everything handed to the voice, in every mode.
+// everything handed to the voice, in every mode. The words the learner has not met are the one
+// part of the sentence a cue may name.
 
 import (
 	"context"
@@ -17,7 +18,10 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
-const hiddenWord = "Tee"
+const (
+	hiddenSentence = "Ich möchte bitte einen Tee"
+	newWord        = "Tee"
+)
 
 type cueRecorder struct {
 	events []session.Event
@@ -38,6 +42,16 @@ func (r *cueRecorder) stream(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// WHY: the stream without the field that may name the new words.
+func (r *cueRecorder) streamButNewWords(t *testing.T) string {
+	t.Helper()
+	events := append([]session.Event(nil), r.events...)
+	for i := range events {
+		events[i].New = nil
+	}
+	return (&cueRecorder{events: events}).stream(t)
 }
 
 // WHY: looks at what has left the program just before the reveal is asked for.
@@ -93,7 +107,7 @@ func TestACuedSentenceStaysHiddenInEveryVoiceMode(t *testing.T) {
 	for _, mode := range voiceModes {
 		t.Run(string(mode), func(t *testing.T) {
 			rec := &cueRecorder{}
-			var before string
+			var before, beforeButNew string
 			var spokenBefore []voice.SpeakCommand
 			sess := session.New(session.Deps{
 				User: "learner-1",
@@ -105,7 +119,7 @@ func TestACuedSentenceStaysHiddenInEveryVoiceMode(t *testing.T) {
 						{Kind: session.InputCommand, Command: session.CommandSpeakLast},
 					},
 					beforeReveal: func() {
-						before = rec.stream(t)
+						before, beforeButNew = rec.stream(t), rec.streamButNewWords(t)
 						spokenBefore = append(spokenBefore, rec.spoken...)
 					},
 				},
@@ -127,12 +141,15 @@ func TestACuedSentenceStaysHiddenInEveryVoiceMode(t *testing.T) {
 			if !strings.Contains(before, cue) {
 				t.Fatalf("events = %s, want the cue", before)
 			}
-			if strings.Contains(before, hiddenWord) {
-				t.Errorf("events = %s, want no trace of the hidden sentence", before)
+			if !strings.Contains(before, `"new":["Tee"]`) {
+				t.Errorf("events = %s, want the cue to name the new word", before)
+			}
+			if strings.Contains(beforeButNew, newWord) || strings.Contains(before, hiddenSentence) {
+				t.Errorf("events = %s, want nothing of the hidden sentence but its new words", before)
 			}
 			cued := 0
 			for _, c := range spokenBefore {
-				if strings.Contains(c.Text, hiddenWord) {
+				if strings.Contains(c.Text, newWord) {
 					t.Errorf("spoken = %+v, want the hidden sentence unvoiced", c)
 				}
 				if c.Text == cue {
@@ -150,7 +167,7 @@ func TestACuedSentenceStaysHiddenInEveryVoiceMode(t *testing.T) {
 			if cued != want {
 				t.Errorf("cue spoken %d times, want %d", cued, want)
 			}
-			if !strings.Contains(rec.stream(t), hiddenWord) {
+			if !strings.Contains(rec.stream(t), hiddenSentence) {
 				t.Errorf("events = %s, want the sentence after the reveal", rec.stream(t))
 			}
 		})

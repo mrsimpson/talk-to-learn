@@ -122,6 +122,9 @@ to you. You see its meaning in your mother tongue, marked with `?`, and say it i
 learning. Any correct wording with the same meaning is accepted. After your answer you see the sentence
 the tutor had in mind.
 
+A word of that sentence you have not used yet is given to you under the meaning, as `new: Tee`. The
+tutor does not read it aloud, and your answer counts as usual.
+
 - `s` shows the sentence early, and voices it if you have voices. Your answer then does not count
   toward the difficulty.
 - `l` repeats the meaning. A speaking voice mode reads the meaning aloud, not the sentence.

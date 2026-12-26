@@ -30,7 +30,7 @@ func transcriptLines(e session.Event, width int, target string) []string {
 	case session.KindTutorText:
 		switch {
 		case e.Cue:
-			return cueLines(e.Text, textW, target)
+			return cueLines(e.Text, e.New, textW, target)
 		case e.Revealed:
 			return chatLines(stTutorBar.Render("▎"), stQuiet, "the sentence was: "+e.Text, textW)
 		}
@@ -68,11 +68,14 @@ func transcriptLines(e session.Event, width int, target string) []string {
 
 // WHY: a cue is not a sentence to read out, so it must not look like one: its own mark and
 // colour, and a line saying what to do with it and which key gives the sentence.
-func cueLines(cue string, textW int, target string) []string {
+func cueLines(cue string, words []string, textW int, target string) []string {
 	if target == "" {
 		target = "the language you are learning"
 	}
 	lines := chatLines(stWarn.Render("?"), stCue, cue, textW)
+	if len(words) > 0 {
+		lines = append(lines, chatLines(" ", stCue, "new: "+strings.Join(words, ", "), textW)...)
+	}
 	return append(lines, glossLines("say it in "+target+" · s shows the sentence", textW)...)
 }
 

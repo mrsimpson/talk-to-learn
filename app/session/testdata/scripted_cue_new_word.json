@@ -1,0 +1,201 @@
+{
+ "description": "A sentence with one unknown word in five is asked from memory: the cue names that word, a replay names it again, only the cue is voiced, and the attempt is still cued.",
+ "user": "learner-1",
+ "known": [
+  "Hause",
+  "Ich",
+  "gehe",
+  "nach"
+ ],
+ "script": {
+  "inputs": [
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "hello"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "command",
+     "command": "listen-again"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "Ich laufe heim"
+    }
+   }
+  ],
+  "speak_ms": 0,
+  "llm": [
+   {
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe heute nach Hause.",
+     "target_mt": "I am going home today.",
+     "utterance": "interaction"
+    }
+   },
+   {
+    "answer": {
+     "verdict": "correct",
+     "utterance": "attempt",
+     "feedback": "Good."
+    }
+   }
+  ]
+ },
+ "expected": {
+  "events": [
+   {
+    "kind": "transcript",
+    "text": "hello"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "known_words": 4,
+    "words": [
+     "Hause",
+     "Ich",
+     "gehe",
+     "nach"
+    ]
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "I am going home today.",
+    "cue": true,
+    "new": [
+     "heute"
+    ]
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "I am going home today.",
+    "cue": true,
+    "new": [
+     "heute"
+    ]
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "transcript",
+    "text": "Ich laufe heim"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Ich gehe heute nach Hause.",
+    "revealed": true
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Good."
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "known_words": 6,
+    "words": [
+     "Hause",
+     "Ich",
+     "gehe",
+     "heim",
+     "laufe",
+     "nach"
+    ]
+   }
+  ],
+  "port_calls": [
+   "input.next",
+   "store.load-profile",
+   "store.load-attempts",
+   "llm.complete",
+   "voice.speak",
+   "input.next",
+   "voice.speak",
+   "input.next",
+   "llm.complete",
+   "voice.speak",
+   "store.save-attempt",
+   "store.save-evidence",
+   "input.next"
+  ],
+  "spoken": [
+   "I am going home today.",
+   "I am going home today.",
+   "Good."
+  ],
+  "llm_requests": [
+   "hello",
+   "Ich laufe heim"
+  ],
+  "store_calls": 4,
+  "final_mode": "listening",
+  "attempts": [
+   {
+    "run": "",
+    "outcome": "correct",
+    "support": "cued",
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    }
+   }
+  ],
+  "recalled": [
+   "",
+   "Ich gehe heute nach Hause."
+  ]
+ }
+}

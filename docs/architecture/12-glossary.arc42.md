@@ -108,7 +108,7 @@ A practice sentence the learner is asked for by its meaning alone, without seein
 :::glossary-term
 id: term-cued-sentence
 title: Cued Sentence
-definition: A practice sentence the learner sees only in the mother tongue and says in the target language; its text stays hidden until the learner has tried or asked for it.
+definition: A practice sentence the learner sees only in the mother tongue and says in the target language; apart from words not met before, its text stays hidden until the learner has tried or asked for it.
 :::
 ```
 

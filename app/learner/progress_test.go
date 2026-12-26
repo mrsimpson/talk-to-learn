@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 )
@@ -175,6 +176,7 @@ func TestRecallable(t *testing.T) {
 			Name       string   `json:"name"`
 			Sentence   string   `json:"sentence"`
 			Known      []string `json:"known"`
+			New        []string `json:"new"`
 			Recallable bool     `json:"recallable"`
 		} `json:"cases"`
 	}
@@ -187,6 +189,9 @@ func TestRecallable(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			if got := Recallable(c.Sentence, c.Known); got != c.Recallable {
 				t.Errorf("Recallable(%q, %v) = %v, want %v", c.Sentence, c.Known, got, c.Recallable)
+			}
+			if got := Unknown(c.Sentence, c.Known); !slices.Equal(got, c.New) {
+				t.Errorf("Unknown(%q, %v) = %q, want %q", c.Sentence, c.Known, got, c.New)
 			}
 		})
 	}

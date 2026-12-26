@@ -24,7 +24,7 @@ import (
 
 // WHY: decoding with unknown fields disallowed pins the wire vocabulary — an event or vector
 // field outside kind, text, mode, stage, duration_ms, reason, practice, translation, level,
-// max_sentence_words, known_words, words, cue, revealed fails the test.
+// max_sentence_words, known_words, words, cue, revealed, new fails the test.
 type wireEvent struct {
 	Kind             string   `json:"kind"`
 	Text             string   `json:"text,omitempty"`
@@ -40,6 +40,7 @@ type wireEvent struct {
 	Words            []string `json:"words,omitempty"`
 	Cue              bool     `json:"cue,omitempty"`
 	Revealed         bool     `json:"revealed,omitempty"`
+	New              []string `json:"new,omitempty"`
 }
 
 type scriptedInput struct {
@@ -507,6 +508,7 @@ func TestScriptedSessionRecordsAttempts(t *testing.T) {
 		"scripted_cue_attempt.json",
 		"scripted_cue_wrong_attempt.json",
 		"scripted_cue_hint_and_reveal.json",
+		"scripted_cue_new_word.json",
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := loadVector(t, name)

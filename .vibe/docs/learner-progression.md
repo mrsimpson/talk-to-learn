@@ -89,10 +89,16 @@ is also shown when the guidance or the cue already contains it.
 target: another wording may be correct. Words are compared without regard to case, and a word known in
 another case is not added again. Stored words stay as they are.
 
+**New words.** At 80 % a sentence may hold a word the learner has never met, which nobody can recall.
+The cue names the words not known yet, in the target language, as they stand in the sentence and each
+once ("new: Tee"). They come from the same function that decides recall, so "known" has one definition.
+No voice says them, and the attempt still counts as cued. A sentence of only new words is shown anyway.
+
 **Hidden means hidden.**
 
 - A cued sentence is neither spoken nor shown in the target language before the attempt or the reveal.
-  No event carries its text: not the tutor-text event, not a replay, no other field. This holds in
+  No event carries the sentence: not the tutor-text event, not a replay, no other field. The new words
+  of a cue are the only exception, in a field of their own that is left out when empty. This holds in
   every voice mode.
 - A speaking voice mode speaks the mother-tongue cue, tagged with the mother tongue. Listen-again
   repeats the cue and reveals nothing.

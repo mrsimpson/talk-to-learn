@@ -49,11 +49,15 @@ type Event struct {
 	// carried no translation.
 	Translation string `json:"translation,omitempty"`
 	// WHY: set on a tutor-text event whose text is the mother-tongue side of a sentence the
-	// learner has to say from memory; the sentence itself is in no event until it is revealed.
+	// learner has to say from memory; the sentence itself is in no event until it is revealed,
+	// apart from its new words.
 	Cue bool `json:"cue,omitempty"`
 	// WHY: set on the event that shows a hidden sentence after the learner tried it — it is not a
 	// sentence to say.
 	Revealed bool `json:"revealed,omitempty"`
+	// WHY: set on a cue event: the words of the hidden sentence the learner has not met, the one
+	// part of it that is shown. No voice says them.
+	New []string `json:"new,omitempty"`
 	// WHY: the difficulty event's own fields — the current target the adaptation loop checks
 	// replies against. Meaningful only on a difficulty event; a reader switches on the kind first.
 	Level            string `json:"level,omitempty"`

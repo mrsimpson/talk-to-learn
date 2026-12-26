@@ -77,6 +77,8 @@ type Session struct {
 	// WHY: the mother-tongue side of the last sentence asked from memory, shown beside it once it
 	// is revealed.
 	cue string
+	// WHY: the words of the open sentence the learner has not met, named with its cue.
+	newWords []string
 	// WHY: the capability model's state — the stored profile the evidence effect applies to, and
 	// the constraints derived from it. Loaded on the first scenario request: the adaptation loop
 	// checks every reply against the constraints, the LLM request carries their projection, and a
@@ -389,21 +391,22 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 			Cue:       answer.Translation.Full.MotherTongue,
 		},
 	}
-	in.Answer.Recall = s.recallable(in)
+	s.judgeRecall(&in)
 	return s.step(ctx, in)
 }
 
 // WHY: judged with the words this very answer demonstrates already counted, so what the learner
-// just said correctly is known for the next sentence.
-func (s *Session) recallable(in conversation.Input) bool {
+// just said correctly is known for the next sentence. The words still unknown are kept for the cue.
+func (s *Session) judgeRecall(in *conversation.Input) {
 	if in.Answer.Target == "" {
-		return false
+		return
 	}
 	profile := s.profile
-	if said := conversation.Demonstrated(s.state, in); said != "" {
+	if said := conversation.Demonstrated(s.state, *in); said != "" {
 		profile = learner.Apply(profile, evidenceFromSentence(said))
 	}
-	return learner.Recallable(in.Answer.Target, profile.KnownVocabulary)
+	in.Answer.Recall = learner.Recallable(in.Answer.Target, profile.KnownVocabulary)
+	s.newWords = learner.Unknown(in.Answer.Target, profile.KnownVocabulary)
 }
 
 // WHY: the adaptation loop's bounded regeneration — a scenario reply whose practice sentence
@@ -436,7 +439,11 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 func (s *Session) speak(ctx context.Context, text string, content conversation.SpeakContent, translation string) error {
 	practice := content == conversation.SpeakPractice
 	cue := content == conversation.SpeakCue
-	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation, Cue: cue})
+	event := Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation, Cue: cue}
+	if cue {
+		event.New = s.newWords
+	}
+	s.publish(event)
 	start := s.deps.Clock.Now()
 	// WHY: the practice layer is the language signal — the practice sentence is the target
 	// language, everything the tutor says around it is the mother tongue.

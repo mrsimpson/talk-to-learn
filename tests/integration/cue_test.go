@@ -73,8 +73,9 @@ func TestRunHidesACuedSentenceUntilItIsAskedForOrTried(t *testing.T) {
 			awaitText(t, frames, "say it in German")
 			awaitText(t, frames, "I would like a tea, please.")
 
-			if got := ansi.Strip(frames.String()); strings.Contains(got, "Tee") {
-				t.Errorf("frames = %q, want the cued sentence in none of them", got)
+			awaitText(t, frames, "new: Tee")
+			if got := ansi.Strip(frames.String()); strings.Contains(strings.ReplaceAll(got, "new: Tee", ""), "Tee") {
+				t.Errorf("frames = %q, want nothing of the cued sentence but its new word", got)
 			}
 
 			typeKeys(keysW, keys)

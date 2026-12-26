@@ -44,7 +44,9 @@ A sentence made mostly of known words is asked for by its meaning, so that the l
 1. The structured answer brings the next sentence. The session asks the learner model whether it can be
    recalled from the known vocabulary, and passes that to the conversation with the answer.
 2. If it can, the conversation asks for the mother-tongue side to be spoken instead of the sentence.
-   The event stream and the voice get the meaning only. The history of the LLM keeps the sentence.
+   The event stream and the voice get the meaning only. The one part of the sentence shown with it is
+   the words the learner has not met, which the learner model names and no voice says. The history of
+   the LLM keeps the sentence.
 3. The learner may ask for the sentence. The conversation then reveals it, the session shows and voices
    it, and the next attempt counts as shown.
 4. When the learner's sentence arrives, the session tells the LLM port that only the meaning was seen,
