@@ -54,7 +54,9 @@ Build a conversational, voice-first language learning application ("talk-to-lear
 
 - 2026-12-26: Learner progression (brief: `.vibe/docs/learner-progression.md`, decision record 9).
   Slices: 1 model, 2 record, 3 cue first, 4 focus and visibility. Slice 1 is built: attempts, ladder,
-  replay and focus as pure functions in `app/learner`, not yet wired into the session or the store.
+  replay and focus as pure functions in `app/learner`. Slice 2 is built: the answer says attempt or
+  interaction and the error category, the conversation records attempts, SQLite keeps them (migration
+  003) and the difficulty of a run comes from the log unless `LEVEL` or `MAX_WORDS` pin it.
 
 ## Notes
 - Project directory was empty at start (only .vibe).

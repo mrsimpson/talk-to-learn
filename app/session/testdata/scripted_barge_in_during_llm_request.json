@@ -41,10 +41,10 @@
       {"kind": "timing", "stage": "speak", "duration_ms": 500},
       {"kind": "difficulty", "level": "A1", "max_sentence_words": 6, "known_words": 5, "words": ["Brot", "Ich", "ein", "kaufen", "möchte"]}
     ],
-    "port_calls": ["input.next", "store.load-profile", "llm.complete", "voice.speak", "voice.speak", "input.next", "llm.complete", "voice.speak", "store.save-evidence", "input.next"],
+    "port_calls": ["input.next", "store.load-profile", "store.load-attempts", "llm.complete", "voice.speak", "voice.speak", "input.next", "llm.complete", "voice.speak", "store.save-evidence", "input.next"],
     "spoken": ["Fast richtig.", "Ich möchte ein Brot kaufen.", "Sehr gut! Genau richtig."],
     "llm_requests": ["Ich möchte ein Brot kauren", "Ich möchte ein Brot kaufen"],
-    "store_calls": 2,
+    "store_calls": 3,
     "final_mode": "listening"
   }
 }

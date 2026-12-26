@@ -1,0 +1,231 @@
+{
+ "description": "The pair of level and word cap to practise at, from the stored pair, the configured one (empty or zero means not configured) and the log. A configured value pins the difficulty; the value not configured stays what the learner had.",
+ "cases": [
+  {
+   "name": "a new learner starts at A1 with six words",
+   "stored": {
+    "level": "",
+    "max_sentence_words": 0
+   },
+   "configured": {
+    "level": "",
+    "max_sentence_words": 0
+   },
+   "log": [],
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "pinned": false
+  },
+  {
+   "name": "a stored pair off the ladder moves to the nearest step",
+   "stored": {
+    "level": "B1",
+    "max_sentence_words": 6
+   },
+   "configured": {
+    "level": "",
+    "max_sentence_words": 0
+   },
+   "log": [],
+   "rung": {
+    "level": "B1",
+    "max_sentence_words": 10
+   },
+   "pinned": false
+  },
+  {
+   "name": "the log wins over the stored pair",
+   "stored": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "configured": {
+    "level": "",
+    "max_sentence_words": 0
+   },
+   "log": [
+    {
+     "run": "1",
+     "outcome": "correct",
+     "support": "cued",
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 8
+     }
+    }
+   ],
+   "rung": {
+    "level": "A2",
+    "max_sentence_words": 8
+   },
+   "pinned": false
+  },
+  {
+   "name": "a configured pair is practised as it is",
+   "stored": {
+    "level": "",
+    "max_sentence_words": 0
+   },
+   "configured": {
+    "level": "B1",
+    "max_sentence_words": 9
+   },
+   "log": [],
+   "rung": {
+    "level": "B1",
+    "max_sentence_words": 9
+   },
+   "pinned": true
+  },
+  {
+   "name": "a configured level keeps the stored cap",
+   "stored": {
+    "level": "B1",
+    "max_sentence_words": 8
+   },
+   "configured": {
+    "level": "B1",
+    "max_sentence_words": 0
+   },
+   "log": [],
+   "rung": {
+    "level": "B1",
+    "max_sentence_words": 8
+   },
+   "pinned": true
+  },
+  {
+   "name": "a configured level without a stored cap takes six words",
+   "stored": {
+    "level": "B1",
+    "max_sentence_words": 0
+   },
+   "configured": {
+    "level": "B1",
+    "max_sentence_words": 0
+   },
+   "log": [],
+   "rung": {
+    "level": "B1",
+    "max_sentence_words": 6
+   },
+   "pinned": true
+  },
+  {
+   "name": "a configured cap keeps the level reached",
+   "stored": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "configured": {
+    "level": "",
+    "max_sentence_words": 10
+   },
+   "log": [
+    {
+     "run": "1",
+     "outcome": "correct",
+     "support": "cued",
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 8
+     }
+    }
+   ],
+   "rung": {
+    "level": "A2",
+    "max_sentence_words": 10
+   },
+   "pinned": true
+  },
+  {
+   "name": "a configured level keeps the cap of the last configured run",
+   "stored": {
+    "level": "C1",
+    "max_sentence_words": 0
+   },
+   "configured": {
+    "level": "C1",
+    "max_sentence_words": 0
+   },
+   "log": [
+    {
+     "run": "1",
+     "rung": {
+      "level": "C1",
+      "max_sentence_words": 7
+     },
+     "pinned": true
+    }
+   ],
+   "rung": {
+    "level": "C1",
+    "max_sentence_words": 7
+   },
+   "pinned": true
+  },
+  {
+   "name": "after the configuration is removed the pinned pair lands on the ladder",
+   "stored": {
+    "level": "B1",
+    "max_sentence_words": 6
+   },
+   "configured": {
+    "level": "",
+    "max_sentence_words": 0
+   },
+   "log": [
+    {
+     "run": "1",
+     "rung": {
+      "level": "B1",
+      "max_sentence_words": 6
+     },
+     "pinned": true
+    }
+   ],
+   "rung": {
+    "level": "B1",
+    "max_sentence_words": 10
+   },
+   "pinned": false
+  },
+  {
+   "name": "a configured run beats an older log after its removal",
+   "stored": {
+    "level": "C1",
+    "max_sentence_words": 20
+   },
+   "configured": {
+    "level": "",
+    "max_sentence_words": 0
+   },
+   "log": [
+    {
+     "run": "1",
+     "outcome": "correct",
+     "support": "cued",
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 8
+     }
+    },
+    {
+     "run": "2",
+     "rung": {
+      "level": "C1",
+      "max_sentence_words": 20
+     },
+     "pinned": true
+    }
+   ],
+   "rung": {
+    "level": "C1",
+    "max_sentence_words": 20
+   },
+   "pinned": false
+  }
+ ]
+}

@@ -3,6 +3,8 @@ package conversation
 import (
 	"strings"
 	"unicode"
+
+	"github.com/mrsimpson/talk-to-learn/app/learner"
 )
 
 type Mode string
@@ -17,6 +19,12 @@ const (
 type State struct {
 	Mode     Mode   `json:"mode"`
 	Expected string `json:"expected,omitempty"`
+	// WHY: a practice sentence was presented and not yet answered, so what the learner says next
+	// may be read from the screen.
+	Open bool `json:"open,omitempty"`
+	// WHY: the turn in flight is no attempt — silence, or the exact repeat of a correction, whose
+	// verdict judges the repeat.
+	Unscorable bool `json:"unscorable,omitempty"`
 }
 
 func New() State {
@@ -45,6 +53,13 @@ const (
 	CommandRepeatTarget Command = "repeat-target"
 )
 
+type Utterance string
+
+const (
+	UtteranceAttempt     Utterance = "attempt"
+	UtteranceInteraction Utterance = "interaction"
+)
+
 // WHY: the conversation's own view of one LLM answer, flattened by the conductor from the
 // wire's nested bilingual payload. The machine stays language-blind: it never sees a language
 // code, a translation map, or the guidance's two layers beyond the flat strings it speaks.
@@ -56,6 +71,9 @@ type Answer struct {
 	Target   string  `json:"target"`
 	Feedback string  `json:"feedback"`
 	Scenario string  `json:"scenario"`
+	// WHY: empty when the answer does not say; then nothing is scored.
+	Utterance Utterance        `json:"utterance,omitempty"`
+	Category  learner.Category `json:"category,omitempty"`
 }
 
 type Input struct {
@@ -76,6 +94,9 @@ const (
 	// language-blind and carries no capability types: the effect holds the demonstrated
 	// sentence as plain text (Text), and the conductor turns it into evidence.
 	EffectRecordEvidence EffectKind = "record-evidence"
+	// WHY: a first try at a practice sentence was judged. The machine decides what counts as one
+	// and whether the sentence was in view; the conductor adds the run and the difficulty.
+	EffectRecordAttempt EffectKind = "record-attempt"
 )
 
 // WHY: the layer of a spoken text — the machine's own vocabulary for what it speaks: the
@@ -97,7 +118,10 @@ type Effect struct {
 	Text       string     `json:"text,omitempty"`
 	// WHY: the layer of the spoken text (SpeakFeedback, SpeakScenario, SpeakPractice) — the
 	// guide is the machine's own Answer layers; a speak effect always carries exactly one.
-	Content SpeakContent `json:"content,omitempty"`
+	Content  SpeakContent     `json:"content,omitempty"`
+	Outcome  learner.Outcome  `json:"outcome,omitempty"`
+	Support  learner.Support  `json:"support,omitempty"`
+	Category learner.Category `json:"category,omitempty"`
 }
 
 // WHY: Step is pure — same state and input, same result, the input state is never modified —
@@ -112,7 +136,7 @@ func Step(s State, in Input) (State, []Effect) {
 			// WHY: the exact repeat demonstrates the target, so the adaptation loop records it as
 			// evidence. The repeat still flows back as a fresh turn (request-llm); the evidence
 			// effect is additive, and the conductor turns the demonstrated sentence into words.
-			return State{Mode: ModeAwaitingLLM}, []Effect{
+			return State{Mode: ModeAwaitingLLM, Unscorable: true}, []Effect{
 				{Kind: EffectRequestLLM, Transcript: in.Text},
 				{Kind: EffectRecordEvidence, Text: s.Expected},
 			}
@@ -139,6 +163,11 @@ func Step(s State, in Input) (State, []Effect) {
 			// The accepted repeat demonstrates the target, so the evidence effect carries it; the
 			// shared endRequestCycle stays malformed-only, because a fallback never records evidence.
 			effects := guidanceEffects(in.Answer)
+			// WHY: a question in the mother tongue is accepted so the learner is not trapped, but
+			// the sentence was not said: it records no words and stays open.
+			if in.Answer.Utterance == UtteranceInteraction {
+				return State{Mode: ModeListening, Open: true}, effects
+			}
 			effects = append(effects, Effect{Kind: EffectRecordEvidence, Text: s.Expected})
 			return New(), effects
 		case VerdictWrong:
@@ -149,11 +178,12 @@ func Step(s State, in Input) (State, []Effect) {
 		default:
 			// WHY: a malformed verdict falls back per ADR 0006 — the request cycle ends; the
 			// machine never re-enters correcting on garbage.
-			return fallback(in.Answer)
+			// WHY: the learner never got the sentence accepted, so it stays open.
+			return fallback(in.Answer, true)
 		}
 	}
 	if s.Mode == ModeListening && in.Kind == KindTranscript {
-		return State{Mode: ModeAwaitingLLM}, []Effect{
+		return State{Mode: ModeAwaitingLLM, Open: s.Open, Unscorable: normalize(in.Text) == ""}, []Effect{
 			{Kind: EffectRequestLLM, Transcript: in.Text},
 		}
 	}
@@ -168,19 +198,24 @@ func Step(s State, in Input) (State, []Effect) {
 				// to the speech adapter, not to the machine.
 				effects := guidanceEffects(in.Answer)
 				effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Target, Content: SpeakPractice})
+				effects = append(effects, attemptEffects(s, in.Answer)...)
 				return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, effects
 			}
 			// WHY: a wrong verdict without a usable target is malformed — unguarded, the
 			// correction loop would end on silence or on "?!".
-			return fallback(in.Answer)
+			return fallback(in.Answer, s.Open)
 		case VerdictCorrect:
 			// WHY: on a correct verdict the target is the NEXT sentence to say — the scenario
 			// continuation, not a correction — so it is spoken (marked practice) but the machine
 			// stays in listening with no expected: the learner's attempt is a fresh turn, judged
 			// on its own. An empty target (a pure interaction) simply leaves nothing to say.
-			return endRequestCycleWithTarget(in.Answer)
+			state, effects := endRequestCycleWithTarget(in.Answer)
+			// WHY: only an attempt answers the open sentence; a question leaves it waiting.
+			answered := in.Answer.Utterance == UtteranceAttempt && !s.Unscorable
+			state.Open = in.Answer.Target != "" || (s.Open && !answered)
+			return state, append(effects, attemptEffects(s, in.Answer)...)
 		default:
-			return fallback(in.Answer)
+			return fallback(in.Answer, s.Open)
 		}
 	}
 	// WHY: the catch-all never corrupts the state: an LLM answer arriving in correcting changes
@@ -192,8 +227,26 @@ func Step(s State, in Input) (State, []Effect) {
 // WHY: the malformed fallback (ADR 0006) — the request cycle ends, the target is ignored, there
 // is no verdict and no capability update — so the correcting mode can assume the expected
 // sentence has repeatable words.
-func fallback(a Answer) (State, []Effect) {
-	return endRequestCycle(a)
+func fallback(a Answer, open bool) (State, []Effect) {
+	state, effects := endRequestCycle(a)
+	state.Open = open
+	return state, effects
+}
+
+// WHY: in doubt, do not count — an answer that does not call the utterance an attempt records
+// none, and neither does a turn already marked as no attempt.
+func attemptEffects(s State, a Answer) []Effect {
+	if s.Unscorable || a.Utterance != UtteranceAttempt {
+		return nil
+	}
+	e := Effect{Kind: EffectRecordAttempt, Outcome: learner.OutcomeCorrect, Support: learner.SupportCued}
+	if s.Open {
+		e.Support = learner.SupportShown
+	}
+	if a.Verdict == VerdictWrong {
+		e.Outcome, e.Category = learner.OutcomeWrong, a.Category
+	}
+	return []Effect{e}
 }
 
 // WHY: there is no replying mode — speaking is an effect the session executes. The request cycle

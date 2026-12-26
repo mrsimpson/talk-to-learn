@@ -37,6 +37,9 @@ type Deps struct {
 	// WHY: the language codes the conductor tags the spoken texts with — empty takes the
 	// engine's default (the fakes and the zero-config runs).
 	Languages Languages
+	// WHY: the level and cap the configuration fixes; a zero field is not configured. Either one
+	// pins the difficulty for the run.
+	Configured learner.Rung
 }
 
 // WHY: the language pair the conductor speaks in — the practice sentence is the target language,
@@ -80,6 +83,11 @@ type Session struct {
 	profile       learner.Profile
 	constraints   learner.Constraints
 	profileLoaded bool
+	// WHY: what every attempt of this run carries — chosen when the profile loads and never moved
+	// within the run.
+	run    string
+	rung   learner.Rung
+	pinned bool
 }
 
 func New(deps Deps) *Session {
@@ -190,6 +198,11 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			// vocabulary, in-session and through the store. The machine carried the sentence as
 			// plain text; interpreting it is the conductor's job.
 			err = s.recordEvidence(ctx, e.Text)
+		case conversation.EffectRecordAttempt:
+			err = s.deps.Store.SaveAttempt(ctx, s.deps.User, learner.Attempt{
+				Run: s.run, Outcome: e.Outcome, Support: e.Support, Category: e.Category,
+				Rung: s.rung, Pinned: s.pinned,
+			})
 		}
 		if err != nil {
 			return err
@@ -232,6 +245,20 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load profile: %w", err)
 	}
+	log, err := s.deps.Store.LoadAttempts(ctx, s.deps.User)
+	if err != nil {
+		return fmt.Errorf("load attempts: %w", err)
+	}
+	s.rung, s.pinned = learner.Practise(learner.Rung{Level: profile.Level, MaxSentenceWords: profile.MaxSentenceWords}, s.deps.Configured, log)
+	s.run = s.deps.Clock.Now().UTC().Format(time.RFC3339Nano)
+	// WHY: written although nothing was attempted yet — once the configuration is removed, the
+	// log must show that it came after everything counted before.
+	if s.pinned {
+		if err := s.deps.Store.SaveAttempt(ctx, s.deps.User, learner.Attempt{Run: s.run, Rung: s.rung, Pinned: true}); err != nil {
+			return fmt.Errorf("save the configured difficulty: %w", err)
+		}
+	}
+	profile.Level, profile.MaxSentenceWords = s.rung.Level, s.rung.MaxSentenceWords
 	s.profile = profile
 	s.constraints = learner.Derive(profile)
 	s.profileLoaded = true
@@ -325,10 +352,12 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 		// translation, and the guidance the machine speaks is the mother-tongue side of
 		// feedback and scenario. The machine never sees a language code or a translation map.
 		Answer: conversation.Answer{
-			Verdict:  conversation.Verdict(answer.Verdict),
-			Target:   answer.Translation.Full.Target,
-			Feedback: answer.Guidance.Feedback.MotherTongue,
-			Scenario: answer.Guidance.Scenario.MotherTongue,
+			Verdict:   conversation.Verdict(answer.Verdict),
+			Utterance: conversation.Utterance(answer.Utterance),
+			Category:  learner.Category(answer.ErrorCategory),
+			Target:    answer.Translation.Full.Target,
+			Feedback:  answer.Guidance.Feedback.MotherTongue,
+			Scenario:  answer.Guidance.Scenario.MotherTongue,
 		},
 	})
 }

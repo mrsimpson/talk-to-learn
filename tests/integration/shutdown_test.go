@@ -291,3 +291,34 @@ func TestRunShowsTheConfiguredDifficulty(t *testing.T) {
 		t.Errorf("run.Run = %v, want nil or the context error: the knob run exits cleanly", err)
 	}
 }
+
+// WHY: a configured level is practised with the cap the learner had, and once it is removed the
+// pair lands on the ladder — two runs on one database, so the wiring and the store carry it.
+func TestRunKeepsTheConfiguredPairThenReturnsToTheLadder(t *testing.T) {
+	llm := &fakeLLM{}
+	srv := httptest.NewServer(llm.handler())
+	defer srv.Close()
+	cfg := runConfig(t, srv.URL)
+
+	for _, c := range []struct{ level, shown string }{
+		{"B1", "B1 · 6 words"},
+		{"", "B1 · 10 words"},
+	} {
+		keysR, keysW := io.Pipe()
+		frames := &syncBuffer{}
+		cfg.Level = c.level
+		done := startRun(cfg,
+			tea.WithInput(keysR),
+			tea.WithOutput(frames),
+			tea.WithWindowSize(shutdownWidth, shutdownHeight),
+			tea.WithoutSignalHandler(),
+		)
+		typeKeys(keysW, "hi\r")
+		awaitText(t, frames, c.shown)
+		typeKeys(keysW, "q\r")
+		if err := awaitRun(t, done, runReturnLimit); err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("run.Run = %v, want nil or the context error", err)
+		}
+		_ = keysW.Close()
+	}
+}

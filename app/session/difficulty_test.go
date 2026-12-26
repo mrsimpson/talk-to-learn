@@ -35,6 +35,14 @@ func (s *profileStore) SaveEvidence(ctx context.Context, user string, evidence [
 	return nil
 }
 
+func (s *profileStore) LoadAttempts(ctx context.Context, user string) ([]learner.Attempt, error) {
+	return nil, nil
+}
+
+func (s *profileStore) SaveAttempt(ctx context.Context, user string, a learner.Attempt) error {
+	return nil
+}
+
 func TestSessionLoadsTheProfileAndCarriesTheDerivedDifficulty(t *testing.T) {
 	log := &callLog{}
 	clock := newFakeClock()

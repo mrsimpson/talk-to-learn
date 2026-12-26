@@ -38,6 +38,14 @@ func (s *recordingStore) SaveEvidence(ctx context.Context, user string, evidence
 	return nil
 }
 
+func (s *recordingStore) LoadAttempts(ctx context.Context, user string) ([]learner.Attempt, error) {
+	return nil, nil
+}
+
+func (s *recordingStore) SaveAttempt(ctx context.Context, user string, a learner.Attempt) error {
+	return nil
+}
+
 func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 	log := &callLog{}
 	clock := newFakeClock()

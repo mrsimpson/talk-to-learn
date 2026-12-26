@@ -121,12 +121,12 @@ The pure model of what the learner can do: proficiency per skill, recurring erro
 vocabulary. It turns judged evidence into updated capabilities and derives the constraints and the
 difficulty target for the LLM. It also owns the rule that moves the practice difficulty
 (`dec-practice-difficulty`): it replays a log of attempts on a ladder of levels and sentence caps,
-and names the error category to practise. It does no I/O and reads no clock. No other block records
-attempts yet, so the difficulty in use still comes from the stored profile.
+and names the error category to practise. A configured difficulty takes precedence over the replay.
+It does no I/O and reads no clock.
 
 The package `app/learner` is itself the contract: its exported data types (`Profile`, `Evidence`,
 `Constraints`, `Attempt`, `Rung`, `Progress`) and functions (`NewProfile`, `Apply`, `Derive`,
-`Replay`, `Focus`, `Ladder`, `NearestRung`) are the interface other blocks use.
+`Replay`, `Practise`, `Focus`, `Ladder`, `NearestRung`) are the interface other blocks use.
 The block is pure and has one implementation forever, so the interface has no contract package
 beside the block; its path is the path of the block.
 
@@ -160,7 +160,8 @@ path: app/learner
 The small pure state machine of the conversation. It takes an input (a transcribed sentence, the
 LLM's structured answer, a command, a timer) and returns a new state and a list of effects. Its
 behavior is a set of modes. It owns the invariants: it alone decides which sentence the learner must
-repeat and what follows from a verdict, and capability data changes only from judged evidence. A
+repeat and what follows from a verdict, and capability data changes only from judged evidence. It
+also decides what counts as an attempt at a practice sentence and whether the sentence was in view. A
 repeat that matches is accepted by rule; for a near miss it asks the LLM for a verdict
 (`dec-llm-judge`). It does no I/O and has no
 concurrency.
@@ -323,7 +324,8 @@ path: app/voice/playback.go
 
 The conductor. It runs the effects that the conversation asks for through the voice, the LLM and the
 store, maps results back to inputs of the conversation, and publishes the event stream to the user
-interface. It executes the streaming of the reply and the adaptation loop. All timing is measured
+interface. When it loads the profile, it chooses the difficulty of the run from the stored profile,
+the configuration and the attempt log, and keeps it for the whole run. It executes the streaming of the reply and the adaptation loop. All timing is measured
 here and in the voice.
 
 It requires the conversation and the learner through their interfaces, which are the packages
@@ -382,7 +384,8 @@ A chat request carrying the conductor's log of prior exchanges and the current l
 sentence, and the structured answer the machine acts on. The answer separates the
 instruction layer — the verdict, the mother-tongue feedback and the scenario narration —
 from the practice layer: the sentence to repeat in both languages of the pair, with
-word-part glosses. The conductor reduces the answer to the machine's language-blind
+word-part glosses. It also says whether the learner tried a sentence or asked something, and the
+kind of the main error; an answer without them is not scored. The conductor reduces the answer to the machine's language-blind
 input; clients consume the layers separately. The same port judges a near-miss repeat: a
 request that names a target asks for a verdict on the transcript against it and carries no
 history. The request is one-shot today; streaming
@@ -401,8 +404,8 @@ path: app/session/llm.go
 
 ### Store Port
 
-The repository: every operation takes the user. It stores the learner profile, evidence and
-session records.
+The repository: every operation takes the user. It stores the learner profile, evidence, the log of
+attempts and session records.
 
 ```arc42
 :::interface

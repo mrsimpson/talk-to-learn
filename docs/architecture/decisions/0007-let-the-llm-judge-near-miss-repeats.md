@@ -75,7 +75,7 @@ Negative:
 - An accepted near miss is weaker evidence than a match, but both are recorded alike today: each
   marks every word of the target as known. OPEN: whether to weigh them differently.
 - An utterance in the mother tongue is treated as an interaction and accepted, so the learner is not
-  trapped. It is recorded as a demonstrated target, although the learner did not say the sentence.
-  OPEN: such an utterance needs an outcome of its own.
+  trapped. The answer names it as an interaction, so no words are recorded and the sentence stays
+  open.
 
 Revisit this decision if sessions show that wrong repeats pass too often.

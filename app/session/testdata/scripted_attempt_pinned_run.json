@@ -1,0 +1,96 @@
+{
+ "description": "A configured run practises the configured pair as written, writes one pinned record without an outcome when the profile loads, and marks its attempts pinned.",
+ "user": "learner-1",
+ "configured": {
+  "level": "B1",
+  "max_sentence_words": 0
+ },
+ "stored": {
+  "level": "B1",
+  "max_sentence_words": 0
+ },
+ "script": {
+  "inputs": [
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "Ich koche jetzt."
+    }
+   }
+  ],
+  "speak_ms": 0,
+  "llm": [
+   {
+    "answer": {
+     "verdict": "correct",
+     "utterance": "attempt"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "events": [
+   {
+    "kind": "transcript",
+    "text": "Ich koche jetzt."
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "difficulty",
+    "level": "B1",
+    "max_sentence_words": 6
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   }
+  ],
+  "port_calls": [
+   "input.next",
+   "store.load-profile",
+   "store.load-attempts",
+   "store.save-attempt",
+   "llm.complete",
+   "store.save-attempt",
+   "input.next"
+  ],
+  "spoken": [],
+  "llm_requests": [
+   "Ich koche jetzt."
+  ],
+  "store_calls": 4,
+  "final_mode": "listening",
+  "attempts": [
+   {
+    "run": "",
+    "rung": {
+     "level": "B1",
+     "max_sentence_words": 6
+    },
+    "pinned": true
+   },
+   {
+    "run": "",
+    "outcome": "correct",
+    "support": "cued",
+    "rung": {
+     "level": "B1",
+     "max_sentence_words": 6
+    },
+    "pinned": true
+   }
+  ]
+ }
+}

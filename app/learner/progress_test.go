@@ -142,3 +142,29 @@ func TestFocusCategory(t *testing.T) {
 		})
 	}
 }
+
+func TestPractisedRung(t *testing.T) {
+	var v struct {
+		Cases []struct {
+			Name       string    `json:"name"`
+			Stored     Rung      `json:"stored"`
+			Configured Rung      `json:"configured"`
+			Log        []Attempt `json:"log"`
+			Rung       Rung      `json:"rung"`
+			Pinned     bool      `json:"pinned"`
+		} `json:"cases"`
+	}
+	readVector(t, "testdata/practised_rung.json", &v)
+	if len(v.Cases) == 0 {
+		t.Fatal("test vector has no cases")
+	}
+
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			rung, pinned := Practise(c.Stored, c.Configured, c.Log)
+			if rung != c.Rung || pinned != c.Pinned {
+				t.Errorf("Practise = %+v pinned %v, want %+v pinned %v", rung, pinned, c.Rung, c.Pinned)
+			}
+		})
+	}
+}

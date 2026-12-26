@@ -187,3 +187,35 @@ func migrate(db *sql.DB) error {
 	}
 	return nil
 }
+
+func (s *Store) SaveAttempt(ctx context.Context, user string, a learner.Attempt) error {
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO attempts (user_id, target_language, run, outcome, support, category, level, max_sentence_words, pinned)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		user, s.lang, a.Run, a.Outcome, a.Support, a.Category, a.Rung.Level, a.Rung.MaxSentenceWords, a.Pinned); err != nil {
+		return fmt.Errorf("sqlite: record the attempt of %s: %w", user, err)
+	}
+	return nil
+}
+
+func (s *Store) LoadAttempts(ctx context.Context, user string) ([]learner.Attempt, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT run, outcome, support, category, level, max_sentence_words, pinned
+		 FROM attempts WHERE user_id = ? AND target_language = ? ORDER BY rowid`, user, s.lang)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: load the attempts of %s: %w", user, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var attempts []learner.Attempt
+	for rows.Next() {
+		var a learner.Attempt
+		if err := rows.Scan(&a.Run, &a.Outcome, &a.Support, &a.Category, &a.Rung.Level, &a.Rung.MaxSentenceWords, &a.Pinned); err != nil {
+			return nil, fmt.Errorf("sqlite: scan the attempts of %s: %w", user, err)
+		}
+		attempts = append(attempts, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: iterate the attempts of %s: %w", user, err)
+	}
+	return attempts, nil
+}

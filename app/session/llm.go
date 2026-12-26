@@ -82,6 +82,10 @@ type LLMAnswer struct {
 	Verdict     string
 	Guidance    Guidance
 	Translation Translation
+	// WHY: whether the learner tried a practice sentence or asked something, and the kind of the
+	// main error. Both empty when the answer does not say, which means "not scored".
+	Utterance     string
+	ErrorCategory string
 }
 
 type LLM interface {

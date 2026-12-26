@@ -269,6 +269,14 @@ func (noOpStore) SaveEvidence(ctx context.Context, user string, evidence []learn
 	return nil
 }
 
+func (noOpStore) LoadAttempts(ctx context.Context, user string) ([]learner.Attempt, error) {
+	return nil, nil
+}
+
+func (noOpStore) SaveAttempt(ctx context.Context, user string, a learner.Attempt) error {
+	return nil
+}
+
 // WHY: the smoke test asserts no durations, so the real clock is the simplest honest choice.
 type realClock struct{}
 

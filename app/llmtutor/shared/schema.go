@@ -31,18 +31,33 @@ func bilingualSchema(motherCode, targetCode string) *SchemaNode {
 	}
 }
 
+// WHY: an enum without an empty string, which some schema compilers refuse; a correct verdict has
+// no category and says so.
+const noCategory = "none"
+
+// WHY: the categories the learner model counts; this block may not import it, so the list is
+// repeated here as wire vocabulary.
+var errorCategories = []string{
+	noCategory, "word-choice", "missing-word", "extra-word", "word-order", "agreement", "verb-form",
+	"noun-form", "function-word", "meaning", "likely-transcription", "other",
+}
+
 // WHY: the answer schema the machine consumes. verdict is the only two values the machine knows;
 // guidance is the mother-tongue instruction layer (feedback + scenario); translation is the
 // practice layer (the bilingual full sentence plus its word glosses). Strict, every key required,
 // no extra keys anywhere: the grammar enforces exactly this shape, so extraction never has to
 // guess. One schema serves the scenario turn and the judge alike — the judge answers with empty
-// guidance and translation, which the machine ignores on a wrong verdict.
+// guidance and translation, which the machine ignores on a wrong verdict. "utterance" says whether
+// the learner tried a sentence or asked something; "verdict_category" sorts after "verdict", so a
+// server that writes keys in order has judged before it classifies.
 func VerdictSchema(motherCode, targetCode string) *SchemaNode {
 	bilingual := bilingualSchema(motherCode, targetCode)
 	return &SchemaNode{
 		Type: "object",
 		Properties: map[string]*SchemaNode{
-			"verdict": {Type: "string", Enum: []string{"correct", "wrong"}},
+			"utterance":        {Type: "string", Enum: []string{"attempt", "interaction"}},
+			"verdict":          {Type: "string", Enum: []string{"correct", "wrong"}},
+			"verdict_category": {Type: "string", Enum: errorCategories},
 			"guidance": {
 				Type: "object",
 				Properties: map[string]*SchemaNode{
@@ -65,7 +80,7 @@ func VerdictSchema(motherCode, targetCode string) *SchemaNode {
 				Additional: falsePtr(),
 			},
 		},
-		Required:   []string{"verdict", "guidance", "translation"},
+		Required:   []string{"utterance", "verdict", "verdict_category", "guidance", "translation"},
 		Additional: falsePtr(),
 	}
 }

@@ -140,7 +140,9 @@ func judgePromptFor(cfg Pair) string {
 		"acceptable. " +
 		`Mark the verdict "wrong" only for a real grammar, article, word-choice or meaning error. ` +
 		"The learner's mother tongue is " + cfg.MotherTongue + ": if the utterance is not a repeat attempt — a question or comment in " + cfg.MotherTongue + " about the language, the practice, or a request for another situation — it is an interaction, not an error, so mark the verdict \"correct\" and answer it in the feedback, redirecting the practice if the learner asks. " +
-		"Your answer is one JSON object with three keys. " +
+		"Your answer is one JSON object with five keys. " +
+		`"utterance" is "interaction" for such a question or comment and "attempt" for a repeat. ` +
+		`"verdict_category" is "none". ` +
 		`"verdict" is "correct" or "wrong". ` +
 		`"guidance"."feedback" is your reaction: a short message that continues the practice or answers the learner when the verdict is correct, written for the ` + cfg.MotherTongue + ` learner — its ` + mt + ` key is what the tutor speaks and its ` + tl + ` key is the same content for the interface. The other guidance fields and all of "translation" stay empty: the machine re-speaks the target itself when the verdict is wrong. ` +
 		"Respond with exactly one compact single-line JSON object and nothing else — no prose, no code fences. " +

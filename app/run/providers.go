@@ -182,12 +182,12 @@ type EnvSettings struct {
 	// conversation, hands-off); empty takes the wiring's default — silent, the text-first
 	// conversation. The reader carries the raw value; the resolver owns the validation.
 	VoiceMode string
-	// WHY: the CEFR level the practice is fixed at (LEVEL); empty takes the stored level —
-	// A1 on the first run. The reader carries the raw value; the run's CEFR gate owns the
+	// WHY: the CEFR level the practice is fixed at (LEVEL); empty leaves it to the learner
+	// model — A1 on the first run. The reader carries the raw value; the run's CEFR gate owns the
 	// validation, and the flag beats the variable like every other knob.
 	Level string
-	// WHY: the maximum words per practice sentence (MAX_WORDS); empty takes the flag's default
-	// and the stored cap. The reader carries the raw value; the wiring parses it and a
+	// WHY: the maximum words per practice sentence (MAX_WORDS); empty leaves it to the learner
+	// model. The reader carries the raw value; the wiring parses it and a
 	// non-numeric value fails the run visibly.
 	MaxWords string
 }

@@ -15,6 +15,8 @@ type rawAnswer struct {
 	Verdict     *string        `json:"verdict"`
 	Guidance    rawGuidance    `json:"guidance"`
 	Translation rawTranslation `json:"translation"`
+	Utterance   string         `json:"utterance"`
+	Category    string         `json:"verdict_category"`
 }
 
 type rawGuidance struct {
@@ -89,8 +91,14 @@ func resolveAnswer(pair Pair, raw rawAnswer) session.LLMAnswer {
 	for _, part := range raw.Translation.Parts {
 		parts = append(parts, resolveBilingual(pair, part))
 	}
+	category := raw.Category
+	if category == noCategory {
+		category = ""
+	}
 	return session.LLMAnswer{
-		Verdict: *raw.Verdict,
+		Verdict:       *raw.Verdict,
+		Utterance:     raw.Utterance,
+		ErrorCategory: category,
 		Guidance: session.Guidance{
 			Feedback: resolveBilingual(pair, raw.Guidance.Feedback),
 			Scenario: resolveBilingual(pair, raw.Guidance.Scenario),

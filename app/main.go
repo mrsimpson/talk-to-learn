@@ -37,8 +37,8 @@ func start() error {
 	llmModel := flag.String("llm-model", "", "model name the LLM server serves (overrides LLM_MODEL)")
 	llmTimeout := flag.Duration("llm-timeout", defaultLLMTimeout, "deadline for a single LLM request")
 	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact; an empty value sends nothing and defers to the server default — the escape for servers that reject the field)`)
-	levelFlag := flag.String("level", "", "starting CEFR level for the practice (A1-C2; overrides LEVEL; empty takes the stored level, A1 on the first run)")
-	maxWordsFlag := flag.Int("max-words", 0, "maximum words per practice sentence the tutor gives (overrides MAX_WORDS; 0 takes the six-word default)")
+	levelFlag := flag.String("level", "", "starting CEFR level for the practice (A1-C2; overrides LEVEL; fixes the difficulty, empty lets it follow your answers)")
+	maxWordsFlag := flag.Int("max-words", 0, "maximum words per practice sentence the tutor gives (overrides MAX_WORDS; fixes the difficulty, 0 lets it follow your answers)")
 	voiceMode := flag.String("voice-mode", "", "how much of the conversation the tutor speaks aloud: silent (text-first), conversation (role and the sentences to say) or hands-off (everything; overrides VOICE_MODE)")
 	dbPath := flag.String("db", "", "SQLite file holding the learned words and difficulty across runs (empty takes the app's data directory)")
 	flag.Parse()
@@ -79,14 +79,14 @@ func start() error {
 		mode = *voiceMode
 	}
 	// WHY: the level is configuration like the mode — the flag beats the environment, and an
-	// empty value takes the stored level (A1 on the first run); the run's CEFR gate validates
-	// whatever the merge produces, so a typo in .env fails the run visibly.
+	// empty value leaves the level to the learner model; the run's CEFR gate validates whatever
+	// the merge produces, so a typo in .env fails the run visibly.
 	level := settings.Level
 	if explicit["level"] {
 		level = *levelFlag
 	}
 	// WHY: the sentence cap follows the same precedence — the flag beats the environment, and an
-	// empty value takes the flag's default and the stored cap. The environment value is parsed
+	// empty value leaves the cap to the learner model. The environment value is parsed
 	// here (the flag is parsed by flag.Parse itself); a non-numeric one ends the run visibly.
 	maxWords := *maxWordsFlag
 	if !explicit["max-words"] && settings.MaxWords != "" {

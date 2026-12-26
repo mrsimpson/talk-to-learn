@@ -3,6 +3,7 @@ package sqlite_test
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -301,3 +302,99 @@ func TestStoreMigrationScopesLegacyRowsToGerman(t *testing.T) {
 // WHY: the compile-time pin — the SQLite store satisfies the session's Store port, so the wiring
 // cannot drift from the contract the conductor depends on.
 var _ session.Store = (*sqlite.Store)(nil)
+
+// WHY: part of the store contract — the difficulty is a replay of the attempt log, so the log
+// comes back complete, oldest first, and only for its user and language.
+func TestStoreKeepsTheAttemptLog(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "attempts.db")
+	ctx := context.Background()
+	open := func(lang string) *sqlite.Store {
+		s, err := sqlite.New(dbPath, learner.NewProfile(), lang)
+		if err != nil {
+			t.Fatalf("sqlite.New(%q): %v", lang, err)
+		}
+		return s
+	}
+	rung := learner.Rung{Level: "A2", MaxSentenceWords: 8}
+	want := []learner.Attempt{
+		{Run: "1", Rung: rung, Pinned: true},
+		{Run: "1", Outcome: learner.OutcomeWrong, Support: learner.SupportCued, Category: learner.CategoryVerbForm, Rung: rung},
+		{Run: "2", Outcome: learner.OutcomeCorrect, Support: learner.SupportShown, Rung: rung},
+	}
+
+	first := open("de")
+	for _, a := range want {
+		if err := first.SaveAttempt(ctx, "learner-1", a); err != nil {
+			t.Fatalf("SaveAttempt: %v", err)
+		}
+	}
+	_ = first.Close()
+
+	de := open("de")
+	defer func() { _ = de.Close() }()
+	got, err := de.LoadAttempts(ctx, "learner-1")
+	if err != nil {
+		t.Fatalf("LoadAttempts: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("attempts after a restart = %+v, want %+v", got, want)
+	}
+	if other, err := de.LoadAttempts(ctx, "learner-2"); err != nil || len(other) != 0 {
+		t.Errorf("another user's attempts = %+v, %v, want none", other, err)
+	}
+	es := open("es")
+	defer func() { _ = es.Close() }()
+	if other, err := es.LoadAttempts(ctx, "learner-1"); err != nil || len(other) != 0 {
+		t.Errorf("another language's attempts = %+v, %v, want none", other, err)
+	}
+}
+
+// WHY: a database of the schema before the attempt log keeps its difficulty and vocabulary and
+// starts with an empty log.
+func TestStoreMigrationAddsTheAttemptLog(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "before-attempts.db")
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open the old db: %v", err)
+	}
+	stmts := []string{`CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now')))`}
+	for _, name := range []string{"001_init.sql", "002_scope_by_language.sql"} {
+		script, err := os.ReadFile(filepath.Join("migrations", name))
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		stmts = append(stmts, string(script), `INSERT INTO schema_migrations (version) VALUES ('`+name+`')`)
+	}
+	stmts = append(stmts,
+		`INSERT INTO profiles (user_id, target_language, level, max_sentence_words) VALUES ('learner-1', 'de', 'B1', 9)`,
+		`INSERT INTO evidence (user_id, target_language, word, correct) VALUES ('learner-1', 'de', 'Brot', 1)`)
+	for _, stmt := range stmts {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("build the old db (%q): %v", stmt, err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close the old db: %v", err)
+	}
+
+	s, err := sqlite.New(dbPath, learner.NewProfile(), "de")
+	if err != nil {
+		t.Fatalf("sqlite.New on the old db: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	p, err := s.LoadProfile(ctx, "learner-1")
+	if err != nil {
+		t.Fatalf("LoadProfile: %v", err)
+	}
+	if !reflect.DeepEqual(p.KnownVocabulary, []string{"Brot"}) || p.Level != "B1" || p.MaxSentenceWords != 9 {
+		t.Errorf("profile = %+v, want the old B1 / 9 words / [Brot]", p)
+	}
+	log, err := s.LoadAttempts(ctx, "learner-1")
+	if err != nil || len(log) != 0 {
+		t.Fatalf("attempts of an old db = %+v, %v, want an empty log", log, err)
+	}
+	if err := s.SaveAttempt(ctx, "learner-1", learner.Attempt{Run: "1", Rung: learner.Rung{Level: "B1", MaxSentenceWords: 9}}); err != nil {
+		t.Errorf("SaveAttempt on an old db: %v", err)
+	}
+}

@@ -59,8 +59,10 @@ func TestCorrectVerdictEndsTheRequestCycleWithTheReply(t *testing.T) {
 			if c.Expected.State == c.Start {
 				t.Fatalf("vector expected state = %+v is the stuck default, want %+v", c.Expected.State, New())
 			}
-			if c.Expected.State != New() {
-				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, New())
+			// WHY: a next sentence is left open for the learner to answer.
+			want := State{Mode: ModeListening, Open: c.Input.Answer.Target != ""}
+			if c.Expected.State != want {
+				t.Fatalf("vector expected state = %+v, want %+v", c.Expected.State, want)
 			}
 			// WHY: a correct verdict speaks the guidance and then the next sentence — the
 			// target when present, marked practice — and stays in listening.

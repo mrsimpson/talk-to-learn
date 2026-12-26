@@ -49,7 +49,12 @@ type scriptedInput struct {
 type scriptedVector struct {
 	Description string `json:"description"`
 	User        string `json:"user"`
-	Script      struct {
+	// WHY: what the store already holds and what the run configures; both empty is a new
+	// learner with no configuration.
+	Stored     learner.Rung      `json:"stored"`
+	Configured learner.Rung      `json:"configured"`
+	Log        []learner.Attempt `json:"log"`
+	Script     struct {
 		Inputs []struct {
 			AdvanceMS int64         `json:"advance_ms"`
 			Input     scriptedInput `json:"input"`
@@ -65,9 +70,11 @@ type scriptedVector struct {
 				// WHY: the mother-tongue side of the full translation — the gloss the interface
 				// shows beside the practice sentence. A step without it pins the no-translation
 				// path (the gloss travels with the practice line only when the answer carries it).
-				TargetMT string `json:"target_mt"`
-				Feedback string `json:"feedback"`
-				Scenario string `json:"scenario"`
+				TargetMT  string `json:"target_mt"`
+				Feedback  string `json:"feedback"`
+				Scenario  string `json:"scenario"`
+				Utterance string `json:"utterance"`
+				Category  string `json:"category"`
 			} `json:"answer"`
 		} `json:"llm"`
 	} `json:"script"`
@@ -79,6 +86,8 @@ type scriptedVector struct {
 		StoreCalls    int         `json:"store_calls"`
 		FinalMode     string      `json:"final_mode"`
 		FinalExpected string      `json:"final_expected"`
+		// WHY: the records saved, without their run — one run shares one, checked apart.
+		Attempts []learner.Attempt `json:"attempts"`
 	} `json:"expected"`
 }
 
@@ -245,11 +254,29 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 
 // WHY: the conductor loads the profile once per Run (M4 conductor wiring); saving evidence stays
 // deferred debt until the adaptation loop's evidence effect lands.
-type fakeStore struct{ log *callLog }
+type fakeStore struct {
+	log     *callLog
+	stored  learner.Rung
+	history []learner.Attempt
+	saved   []learner.Attempt
+}
 
 func (s *fakeStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
 	s.log.add("store.load-profile")
-	return learner.NewProfile(), nil
+	p := learner.NewProfile()
+	p.Level, p.MaxSentenceWords = s.stored.Level, s.stored.MaxSentenceWords
+	return p, nil
+}
+
+func (s *fakeStore) LoadAttempts(ctx context.Context, user string) ([]learner.Attempt, error) {
+	s.log.add("store.load-attempts")
+	return s.history, nil
+}
+
+func (s *fakeStore) SaveAttempt(ctx context.Context, user string, a learner.Attempt) error {
+	s.log.add("store.save-attempt")
+	s.saved = append(s.saved, a)
+	return nil
 }
 
 func (s *fakeStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
@@ -268,6 +295,7 @@ type outcome struct {
 	llm    *fakeLLM
 	state  conversation.State
 	runErr error
+	saved  []learner.Attempt
 }
 
 // WHY: the watchdog only turns a hang into a test failure — Run itself is synchronous and
@@ -298,7 +326,9 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 			// the mother-tongue side of feedback and scenario. The bilingual target side is the
 			// adapter's concern, pinned in the openai package, not here.
 			step.answer = session.LLMAnswer{
-				Verdict: s.Answer.Verdict,
+				Verdict:       s.Answer.Verdict,
+				Utterance:     s.Answer.Utterance,
+				ErrorCategory: s.Answer.Category,
 				Guidance: session.Guidance{
 					Feedback: session.BilingualText{MotherTongue: s.Answer.Feedback},
 					Scenario: session.BilingualText{MotherTongue: s.Answer.Scenario},
@@ -314,14 +344,17 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 	}
 	listener := &recordingListener{}
 
+	store := &fakeStore{log: log, stored: v.Stored, history: v.Log}
+
 	s := session.New(session.Deps{
-		User:     v.User,
-		Inputs:   src,
-		Voice:    fv,
-		LLM:      fl,
-		Store:    &fakeStore{log: log},
-		Clock:    clock,
-		Listener: listener,
+		Configured: v.Configured,
+		User:       v.User,
+		Inputs:     src,
+		Voice:      fv,
+		LLM:        fl,
+		Store:      store,
+		Clock:      clock,
+		Listener:   listener,
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -335,6 +368,7 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 		llm:    fl,
 		state:  s.State(),
 		runErr: runErr,
+		saved:  store.saved,
 	}
 }
 
@@ -413,6 +447,17 @@ func assertOutcome(t *testing.T, v scriptedVector, got outcome) {
 	if storeCalls != v.Expected.StoreCalls {
 		t.Errorf("store calls = %d, want %d: the conductor loads the profile once per Run", storeCalls, v.Expected.StoreCalls)
 	}
+	var saved []learner.Attempt
+	for _, a := range got.saved {
+		if a.Run == "" || a.Run != got.saved[0].Run {
+			t.Errorf("attempt run = %q, want one non-empty run for the whole session", a.Run)
+		}
+		a.Run = ""
+		saved = append(saved, a)
+	}
+	if !reflect.DeepEqual(saved, v.Expected.Attempts) {
+		t.Errorf("saved attempts:\n got  %+v\n want %+v", saved, v.Expected.Attempts)
+	}
 	for _, e := range got.events {
 		if e.Kind == "timing" && (e.Stage == "" || e.DurationMS < 0) {
 			t.Errorf("malformed timing event %+v", e)
@@ -437,6 +482,21 @@ func TestScriptedSessionJudgeNearMiss(t *testing.T) {
 	v := loadVector(t, "scripted_judge_nearmiss.json")
 	got := runScripted(t, v)
 	assertOutcome(t, v, got)
+}
+
+func TestScriptedSessionRecordsAttempts(t *testing.T) {
+	for _, name := range []string{
+		"scripted_attempt_exact_repeat.json",
+		"scripted_attempt_accepted_near_miss.json",
+		"scripted_attempt_rejected_near_miss.json",
+		"scripted_attempt_pinned_run.json",
+		"scripted_attempt_difficulty_from_log.json",
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := loadVector(t, name)
+			assertOutcome(t, v, runScripted(t, v))
+		})
+	}
 }
 
 func TestScriptedSessionRunsOneTurnEndToEnd(t *testing.T) {

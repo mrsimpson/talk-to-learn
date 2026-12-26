@@ -1,0 +1,520 @@
+{
+ "description": "Which answers count as an attempt at a practice sentence, and whether it was shown or cued. 'open' says a presented sentence is unanswered: the next attempt then counts as shown. 'unscorable' says the turn in flight is no attempt: silence, or the exact repeat of a correction.",
+ "cases": [
+  {
+   "name": "an own sentence with nothing presented is a cued attempt",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich möchte ein Brot kaufen",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich möchte ein Brot kaufen",
+      "content": "practice"
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "cued"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an answer to a presented sentence is a shown attempt",
+   "start": {
+    "mode": "awaiting-llm",
+    "open": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich bezahle das Brot",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich bezahle das Brot",
+      "content": "practice"
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "shown"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an attempt closes the sentence when none follows",
+   "start": {
+    "mode": "awaiting-llm",
+    "open": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening"
+    },
+    "effects": [
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "shown"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a wrong attempt carries its category",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "wrong",
+     "target": "Ich möchte ein Brot kaufen",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt",
+     "category": "agreement"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "correcting",
+     "expected": "Ich möchte ein Brot kaufen"
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich möchte ein Brot kaufen",
+      "content": "practice"
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "wrong",
+      "support": "cued",
+      "category": "agreement"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a correct attempt carries no category",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt",
+     "category": "agreement"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening"
+    },
+    "effects": [
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "cued"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an interaction is no attempt and leaves the sentence open",
+   "start": {
+    "mode": "awaiting-llm",
+    "open": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "an interaction opens nothing by itself",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening"
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "an answer that does not say what the utterance was records nothing",
+   "start": {
+    "mode": "awaiting-llm",
+    "open": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": ""
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "a malformed answer records nothing and keeps the sentence open",
+   "start": {
+    "mode": "awaiting-llm",
+    "open": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "maybe",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "a wrong verdict without a target records nothing",
+   "start": {
+    "mode": "awaiting-llm",
+    "open": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "wrong",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "a transcript keeps the open sentence",
+   "start": {
+    "mode": "listening",
+    "open": true
+   },
+   "input": {
+    "kind": "transcript",
+    "text": "Ich möchte ein Brot kaufen"
+   },
+   "expected": {
+    "state": {
+     "mode": "awaiting-llm",
+     "open": true
+    },
+    "effects": [
+     {
+      "kind": "request-llm",
+      "transcript": "Ich möchte ein Brot kaufen"
+     }
+    ]
+   }
+  },
+  {
+   "name": "silence is marked as no attempt",
+   "start": {
+    "mode": "listening",
+    "open": true
+   },
+   "input": {
+    "kind": "transcript",
+    "text": "  . "
+   },
+   "expected": {
+    "state": {
+     "mode": "awaiting-llm",
+     "open": true,
+     "unscorable": true
+    },
+    "effects": [
+     {
+      "kind": "request-llm",
+      "transcript": "  . "
+     }
+    ]
+   }
+  },
+  {
+   "name": "the answer to silence records nothing",
+   "start": {
+    "mode": "awaiting-llm",
+    "open": true,
+    "unscorable": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "an exact repeat is no attempt",
+   "start": {
+    "mode": "correcting",
+    "expected": "Ich möchte ein Brot kaufen"
+   },
+   "input": {
+    "kind": "transcript",
+    "text": "Ich möchte ein Brot kaufen"
+   },
+   "expected": {
+    "state": {
+     "mode": "awaiting-llm",
+     "unscorable": true
+    },
+    "effects": [
+     {
+      "kind": "request-llm",
+      "transcript": "Ich möchte ein Brot kaufen"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich möchte ein Brot kaufen"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the answer to an exact repeat records no attempt",
+   "start": {
+    "mode": "awaiting-llm",
+    "unscorable": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich bezahle das Brot",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich bezahle das Brot",
+      "content": "practice"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an accepted near miss records words and no attempt",
+   "start": {
+    "mode": "judging",
+    "expected": "Ich möchte ein Brot kaufen"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening"
+    },
+    "effects": [
+     {
+      "kind": "record-evidence",
+      "text": "Ich möchte ein Brot kaufen"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an interaction on the judge path leaves the loop, records nothing and keeps the sentence open",
+   "start": {
+    "mode": "judging",
+    "expected": "Ich möchte ein Brot kaufen"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "a rejected near miss records nothing",
+   "start": {
+    "mode": "judging",
+    "expected": "Ich möchte ein Brot kaufen"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "wrong",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt",
+     "category": "agreement"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "correcting",
+     "expected": "Ich möchte ein Brot kaufen"
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich möchte ein Brot kaufen",
+      "content": "practice"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a failed judgement keeps the sentence open",
+   "start": {
+    "mode": "judging",
+    "expected": "Ich möchte ein Brot kaufen"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "answer": {
+     "verdict": "",
+     "target": "",
+     "feedback": "",
+     "scenario": ""
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "open": true
+    },
+    "effects": []
+   }
+  }
+ ]
+}

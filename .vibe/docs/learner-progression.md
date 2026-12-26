@@ -43,8 +43,12 @@ Several sources were read as abstracts only. Verify a source before you cite it 
 support (shown or cued), error category if wrong, and the rung at that time.
 
 Not scored: a repeat in the correction loop, an interaction in the mother tongue, an empty transcript,
-a malformed or failed answer, the category `likely-transcription`. An utterance that is not an attempt
-at the presented sentence but is the learner's own practice sentence counts as cued.
+a malformed or failed answer, the category `likely-transcription`, and anything on the correction loop's judge path.
+
+**Support.** While a presented practice sentence is open, an attempt counts as shown, whatever the
+learner said. With none open (the first turn, or after an accepted near miss), the learner's own
+sentence in the target language counts as cued. An interaction leaves the sentence open unless the
+answer brings a new one.
 
 **Ladder.** 18 rungs: six levels, three word caps each*.
 A1 4/5/6, A2 7/8/9, B1 10/11/12, B2 13/15/17, C1 18/20/22, C2 24/26/28.
@@ -93,7 +97,7 @@ Each slice is usable and green on its own.
    names the error category. Interactions stop being recorded as demonstrated words (record 7, OPEN).
    The session records attempts, SQLite stores them (new migration, user and target language on every
    row), and the difficulty comes from the log. Until slice 3 all attempts at a presented sentence are
-   shown, so nothing moves yet.
+   shown; only free sentences count.
 3. **Cue first.** As above.
 4. **Focus and visibility.** The focus reaches the prompt. The panel explains the state in one line, for
    example "31 of your last 40 free attempts were right; staying at A2, 7 words".

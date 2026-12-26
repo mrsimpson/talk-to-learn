@@ -50,7 +50,7 @@ func TestMatchingRepetitionEndsTheLoop(t *testing.T) {
 			if c.Input.Kind != KindTranscript {
 				t.Fatalf("vector input kind = %q, want %q", c.Input.Kind, KindTranscript)
 			}
-			wantState := State{Mode: ModeAwaitingLLM}
+			wantState := State{Mode: ModeAwaitingLLM, Unscorable: true}
 			if !reflect.DeepEqual(c.Expected.State, wantState) {
 				t.Fatalf("vector expected state = %+v, want %+v: the loop is over and the target cleared, the conversation continues", c.Expected.State, wantState)
 			}

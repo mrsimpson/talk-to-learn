@@ -32,6 +32,14 @@ func (s *vocabFakeStore) SaveEvidence(ctx context.Context, user string, evidence
 	return nil
 }
 
+func (s *vocabFakeStore) LoadAttempts(ctx context.Context, user string) ([]learner.Attempt, error) {
+	return nil, nil
+}
+
+func (s *vocabFakeStore) SaveAttempt(ctx context.Context, user string, a learner.Attempt) error {
+	return nil
+}
+
 func TestWriteVocabularyWritesTheSortedWords(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vocabulary.md")
 	store := &vocabFakeStore{profile: learner.Profile{KnownVocabulary: []string{"Hause", "Ich", "gehe", "nach"}}}

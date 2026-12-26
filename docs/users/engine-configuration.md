@@ -23,8 +23,8 @@ Configuration lives in environment variables. They are grouped by a short prefix
 MOTHER_TONGUE     the language you speak — an ISO code (de) or a name (German); known: en, fr, de, it, es, tr
 TARGET_LANGUAGE   the language you learn; with nothing set the pair is English → German
 VOICE_MODE        how much the tutor speaks aloud: silent | conversation | hands-off (default: silent)
-LEVEL             the CEFR level the practice is fixed at (A1-C2); empty resumes the stored level
-MAX_WORDS         the maximum words per practice sentence; empty resumes the stored cap (six by default)
+LEVEL             the CEFR level the practice is fixed at (A1-C2); empty lets the difficulty follow your answers
+MAX_WORDS         the maximum words per practice sentence; empty lets the difficulty follow your answers
 
 LLM_PROVIDER   omlx | litellm | openai | anthropic | local
 LLM_ENDPOINT   base URL of the server; the provider supplies the default
@@ -98,20 +98,37 @@ them with is a contradiction. The on-demand `s` key works in every mode.
 
 ## The difficulty you practise at
 
-The tutor practises at a CEFR level, A1 to C2, and keeps every practice sentence within a word cap.
-Two variables fix them:
+The tutor practises at a level, A1 to C2, and keeps every practice sentence within a word cap. This
+is practice difficulty, not a certified CEFR level.
+
+### It follows your answers
+
+With nothing set, the difficulty moves by itself. There are 18 steps, three word caps in each level:
+A1 4/5/6, A2 7/8/9, B1 10/11/12, B2 13/15/17, C1 18/20/22, C2 24/26/28. You start at A1 with six
+words.
+
+- Only answers you give without a sentence in front of you count. An answer to a sentence the tutor
+  showed you does not, and neither does a repeat or a question.
+- It moves one step at a time, and only between two runs.
+
+The program does not yet ask you to say a sentence from memory. So only your own free sentences
+count, for example your first one in a run.
+
+A stored pair that is not a step moves to the nearest step of its level. For example, B1 with 6 words
+becomes B1 with 10.
+
+### Fixing it yourself
 
 ```
 LEVEL=B2
 MAX_WORDS=10
 ```
 
-Both are explicit choices: while they are set, every run uses them, and they persist for the
-language you learn — the stored values follow what you configured. Remove a variable and the run
-resumes the stored value (A1 and six words on the first run). The `-level` and `-max-words` flags
-override them for a single run. An unknown level code fails the run at startup, and a
-non-numeric `MAX_WORDS` does too. Both belong to the language you learn: a B2 French profile and
-an A1 German one coexist.
+While either variable is set, the difficulty does not move. What you do not set stays as it was (A1
+and six words on the first run). Remove both and it follows your answers again, from the step nearest
+to what you practised last. The `-level` and `-max-words` flags override the variables for a single
+run. An unknown level code fails the run at startup, and a non-numeric `MAX_WORDS` does too. Each
+language has its own difficulty: a B2 French one and an A1 German one coexist.
 
 ## Where the variables live: `.env` and `.env.local`
 
@@ -216,8 +233,10 @@ the words you demonstrate in one language are not the words you know in another:
 never overwrites the other language's list, and each language's vocabulary and difficulty start
 clean and persist on their own.
 
-Keep the example's descriptions of `verdict`, `guidance` and `translation`: the machine reads those
-fields, and the example shows where each belongs.
+Keep the example's descriptions of `utterance`, `verdict`, `verdict_category`, `guidance` and
+`translation`: the machine reads those fields, and the example shows where each belongs. If you copied
+the prompt before `utterance` and `verdict_category` existed, copy their descriptions into your file.
+Without them the model has to guess both, and your difficulty follows those guesses.
 
 **A typo'd placeholder fails the run** — the app names the unknown token and lists the known set at
 startup rather than send literal braces to the model. With `TUTOR_PROMPT_FILE` empty or unset, the

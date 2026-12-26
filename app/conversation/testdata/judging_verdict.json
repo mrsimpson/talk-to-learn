@@ -1,5 +1,5 @@
 {
-  "description": "The judging node's verdict handling: in 'judging' (carrying the target 'expected'), the LLM judge's answer decides the repeat's fate. 'correct' → the repeat is accepted and the request cycle ends exactly like any correct verdict: the tutor's reaction (the mother-tongue feedback, then the scenario, each only when non-empty) is spoken and the machine returns to 'listening', so the scenario continues — the judge's reaction IS the continuation, which is why a near miss costs one call, not two. 'wrong' → the SAME target is re-spoken (expected UNCHANGED, never the answer's target — the learner repeats the sentence they were asked to repeat) and the machine returns to 'correcting'; the judge's guidance is not spoken here. A malformed answer (any verdict other than 'correct' or 'wrong') falls back per ADR 0006: the request cycle ends, the guidance is spoken if any, the machine never re-enters correcting on garbage. Each case has a name, a start in 'judging' with a non-empty 'expected', an llm-answer input and the expected state and effects. 'effects' is a list, not absent.",
+  "description": "The judging node's verdict handling: in 'judging' (carrying the target 'expected'), the LLM judge's answer decides the repeat's fate. 'correct' → the repeat is accepted and the request cycle ends exactly like any correct verdict: the tutor's reaction (the mother-tongue feedback, then the scenario, each only when non-empty) is spoken and the machine returns to 'listening', so the scenario continues — the judge's reaction IS the continuation, which is why a near miss costs one call, not two. 'wrong' → the SAME target is re-spoken (expected UNCHANGED, never the answer's target — the learner repeats the sentence they were asked to repeat) and the machine returns to 'correcting'; the judge's guidance is not spoken here. A malformed answer (any verdict other than 'correct' or 'wrong') falls back per ADR 0006: the request cycle ends, the guidance is spoken if any, the machine never re-enters correcting on garbage, and the sentence stays open. Each case has a name, a start in 'judging' with a non-empty 'expected', an llm-answer input and the expected state and effects. 'effects' is a list, not absent.",
   "cases": [
     {
       "name": "a correct verdict speaks the reaction and returns to listening",
@@ -46,7 +46,7 @@
       "start": { "mode": "judging", "expected": "Ich möchte ein Brot kaufen" },
       "input": { "kind": "llm-answer", "answer": { "verdict": "maybe", "feedback": "Kannst du das nochmal sagen?", "scenario": "" } },
       "expected": {
-        "state": { "mode": "listening" },
+        "state": { "mode": "listening", "open": true },
         "effects": [ { "kind": "speak", "text": "Kannst du das nochmal sagen?", "content": "feedback" } ]
       }
     }

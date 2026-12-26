@@ -21,7 +21,11 @@ confirmed end of the learner's turn to the first tutor audio must stay below 3 s
 5. The conversation asks for the reply to be spoken. The voice synthesizes it sentence by sentence,
    finds word timings and plays it. Playback position and timing events reach the user interface
    through the event stream.
-6. The session records the evidence and the updated capabilities through the store port.
+6. The session records the evidence, and the attempt if the conversation reports one, through the
+   store port.
+
+The first request of a run loads the profile and the attempt log. The learner model chooses the
+difficulty from them and the configuration, and it stays for the run.
 
 ```arc42
 :::runtime-scenario
@@ -46,7 +50,8 @@ can decide it, and by the LLM for a near miss (`dec-llm-judge`).
    LLM for a verdict on the repeat against the target. An accepted repeat ends the loop, is recorded
    as evidence, and the reaction in the same answer continues the conversation. A rejected one speaks
    the same target again.
-4. A malformed verdict, or a failed call, ends the request cycle without evidence.
+4. A malformed verdict, or a failed call, ends the request cycle without evidence. Nothing in this
+   loop is an attempt: only the first try at a sentence counts.
 5. Commands from the user interface to manage the loop enter through the session, which routes them
    to the voice or the conversation.
 
