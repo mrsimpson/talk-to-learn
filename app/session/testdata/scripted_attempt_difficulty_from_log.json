@@ -62,6 +62,17 @@
    {
     "kind": "state",
     "mode": "listening"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A2",
+    "max_sentence_words": 8,
+    "known_words": 3,
+    "words": [
+     "Ich",
+     "jetzt",
+     "koche"
+    ]
    }
   ],
   "port_calls": [
@@ -70,13 +81,14 @@
    "store.load-attempts",
    "llm.complete",
    "store.save-attempt",
+   "store.save-evidence",
    "input.next"
   ],
   "spoken": [],
   "llm_requests": [
    "Ich koche jetzt."
   ],
-  "store_calls": 3,
+  "store_calls": 4,
   "final_mode": "listening",
   "attempts": [
    {

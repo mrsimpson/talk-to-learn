@@ -13,7 +13,7 @@ type SpeakCommand struct {
 	// the target language, the guidance the mother tongue. Empty takes the engine's default.
 	Language string
 	// WHY: the layer of the text — the conductor tags it from the machine's effect
-	// (feedback, scenario, practice) so the voice mode can decide what reaches the air.
+	// (feedback, scenario, practice, cue) so the voice mode can decide what reaches the air.
 	// Empty means untagged; a mode speaks an untagged text wherever it speaks at all.
 	Content string
 }

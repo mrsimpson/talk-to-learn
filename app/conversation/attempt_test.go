@@ -7,8 +7,13 @@ import (
 	"testing"
 )
 
-func TestStepRecordsAttempts(t *testing.T) {
-	raw, err := os.ReadFile("testdata/attempts.json")
+func TestStepRecordsAttempts(t *testing.T) { runCases(t, "testdata/attempts.json") }
+
+func TestStepCuesSentences(t *testing.T) { runCases(t, "testdata/cue.json") }
+
+func runCases(t *testing.T, path string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read test vector: %v", err)
 	}

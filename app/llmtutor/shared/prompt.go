@@ -70,6 +70,16 @@ func regenerationGuidance(rejectedTarget string) string {
 		"give a replacement within the difficulty target and keep the scenario going. "
 }
 
+// WHY: added outside the template so that a tuned prompt file, which cannot know about cued
+// sentences, does not hold a learner who saw only the meaning to the exact wording.
+func recallNote(pair Pair, sentence string) string {
+	if sentence == "" {
+		return ""
+	}
+	return " The learner was asked for the sentence \"" + sentence + "\" but saw only its " + pair.MotherTongue +
+		" meaning, not the sentence: accept any correct " + pair.TargetLanguage + " wording with the same meaning."
+}
+
 // WHY: the placeholders are the whole contract between a tuned prompt and the request: the pair
 // names and codes the model reads and the wire keys by, and the two machine-derived guidance
 // blocks the adaptation loop injects. strings.NewReplacer substitutes in one pass and never
@@ -181,6 +191,7 @@ func BuildMessages(pair Pair, scenarioTmpl string, req session.LLMRequest) []Mes
 	if scenarioTmpl != "" {
 		system = RenderScenario(scenarioTmpl, pair, req.Difficulty, req.RejectedTarget)
 	}
+	system += recallNote(pair, req.Recall)
 	messages := []Message{{Role: "system", Content: system}}
 	for _, m := range req.History {
 		messages = append(messages, Message{Role: m.Role, Content: m.Content})

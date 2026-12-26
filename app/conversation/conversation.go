@@ -19,9 +19,13 @@ const (
 type State struct {
 	Mode     Mode   `json:"mode"`
 	Expected string `json:"expected,omitempty"`
-	// WHY: a practice sentence was presented and not yet answered, so what the learner says next
-	// may be read from the screen.
-	Open bool `json:"open,omitempty"`
+	// WHY: the practice sentence that was presented and not yet answered; what the learner says
+	// next may be read from the screen.
+	Sentence string `json:"sentence,omitempty"`
+	// WHY: the open sentence is hidden and the learner says it from memory.
+	Cued bool `json:"cued,omitempty"`
+	// WHY: an interaction while the sentence was hidden may have given it away.
+	Hinted bool `json:"hinted,omitempty"`
 	// WHY: the turn in flight is no attempt — silence, or the exact repeat of a correction, whose
 	// verdict judges the repeat.
 	Unscorable bool `json:"unscorable,omitempty"`
@@ -51,6 +55,8 @@ type Command string
 
 const (
 	CommandRepeatTarget Command = "repeat-target"
+	// WHY: the learner asks for the hidden sentence.
+	CommandReveal Command = "reveal"
 )
 
 type Utterance string
@@ -74,10 +80,15 @@ type Answer struct {
 	// WHY: empty when the answer does not say; then nothing is scored.
 	Utterance Utterance        `json:"utterance,omitempty"`
 	Category  learner.Category `json:"category,omitempty"`
+	// WHY: the mother-tongue side of the next sentence, and whether the learner knows enough of
+	// its words to say it from memory — judged by the learner model, passed in as data.
+	Cue    string `json:"cue,omitempty"`
+	Recall bool   `json:"recall,omitempty"`
 }
 
 type Input struct {
-	Kind    Kind    `json:"kind"`
+	Kind Kind `json:"kind"`
+	// WHY: the learner's words — of a transcript, and of the turn an LLM answer replies to.
 	Text    string  `json:"text,omitempty"`
 	Answer  Answer  `json:"answer"`
 	Command Command `json:"command,omitempty"`
@@ -97,6 +108,9 @@ const (
 	// WHY: a first try at a practice sentence was judged. The machine decides what counts as one
 	// and whether the sentence was in view; the conductor adds the run and the difficulty.
 	EffectRecordAttempt EffectKind = "record-attempt"
+	// WHY: the hidden sentence comes into view — on screen after an attempt, and voiced as well
+	// when the learner asked for it.
+	EffectReveal EffectKind = "reveal"
 )
 
 // WHY: the layer of a spoken text — the machine's own vocabulary for what it speaks: the
@@ -110,6 +124,8 @@ const (
 	SpeakFeedback SpeakContent = "feedback"
 	SpeakScenario SpeakContent = "scenario"
 	SpeakPractice SpeakContent = "practice"
+	// WHY: the mother-tongue side of a sentence the learner has to say from memory.
+	SpeakCue SpeakContent = "cue"
 )
 
 type Effect struct {
@@ -122,6 +138,7 @@ type Effect struct {
 	Outcome  learner.Outcome  `json:"outcome,omitempty"`
 	Support  learner.Support  `json:"support,omitempty"`
 	Category learner.Category `json:"category,omitempty"`
+	Voiced   bool             `json:"voiced,omitempty"`
 }
 
 // WHY: Step is pure — same state and input, same result, the input state is never modified —
@@ -166,7 +183,7 @@ func Step(s State, in Input) (State, []Effect) {
 			// WHY: a question in the mother tongue is accepted so the learner is not trapped, but
 			// the sentence was not said: it records no words and stays open.
 			if in.Answer.Utterance == UtteranceInteraction {
-				return State{Mode: ModeListening, Open: true}, effects
+				return State{Mode: ModeListening, Sentence: s.Expected}, effects
 			}
 			effects = append(effects, Effect{Kind: EffectRecordEvidence, Text: s.Expected})
 			return New(), effects
@@ -179,13 +196,17 @@ func Step(s State, in Input) (State, []Effect) {
 			// WHY: a malformed verdict falls back per ADR 0006 — the request cycle ends; the
 			// machine never re-enters correcting on garbage.
 			// WHY: the learner never got the sentence accepted, so it stays open.
-			return fallback(in.Answer, true)
+			return fallback(State{Sentence: s.Expected}, in.Answer)
 		}
 	}
 	if s.Mode == ModeListening && in.Kind == KindTranscript {
-		return State{Mode: ModeAwaitingLLM, Open: s.Open, Unscorable: normalize(in.Text) == ""}, []Effect{
+		next := State{Mode: ModeAwaitingLLM, Sentence: s.Sentence, Cued: s.Cued, Hinted: s.Hinted, Unscorable: normalize(in.Text) == ""}
+		return next, []Effect{
 			{Kind: EffectRequestLLM, Transcript: in.Text},
 		}
+	}
+	if s.Mode == ModeListening && in.Kind == KindCommand && in.Command == CommandReveal && s.Cued {
+		return State{Mode: ModeListening, Sentence: s.Sentence}, []Effect{{Kind: EffectReveal, Text: s.Sentence, Voiced: true}}
 	}
 	if s.Mode == ModeAwaitingLLM && in.Kind == KindLLMAnswer {
 		switch in.Answer.Verdict {
@@ -196,26 +217,22 @@ func Step(s State, in Input) (State, []Effect) {
 				// marked practice: it is the sentence to repeat, rendered as the distinct line.
 				// Whitespace-only text is not empty and is spoken verbatim; text cleanup belongs
 				// to the speech adapter, not to the machine.
-				effects := guidanceEffects(in.Answer)
+				effects := append(revealEffects(s, in.Answer), guidanceEffects(in.Answer)...)
 				effects = append(effects, Effect{Kind: EffectSpeak, Text: in.Answer.Target, Content: SpeakPractice})
-				effects = append(effects, attemptEffects(s, in.Answer)...)
+				effects = append(effects, attemptEffects(s, in)...)
 				return State{Mode: ModeCorrecting, Expected: in.Answer.Target}, effects
 			}
 			// WHY: a wrong verdict without a usable target is malformed — unguarded, the
 			// correction loop would end on silence or on "?!".
-			return fallback(in.Answer, s.Open)
+			return fallback(s, in.Answer)
 		case VerdictCorrect:
 			// WHY: on a correct verdict the target is the NEXT sentence to say — the scenario
 			// continuation, not a correction — so it is spoken (marked practice) but the machine
 			// stays in listening with no expected: the learner's attempt is a fresh turn, judged
 			// on its own. An empty target (a pure interaction) simply leaves nothing to say.
-			state, effects := endRequestCycleWithTarget(in.Answer)
-			// WHY: only an attempt answers the open sentence; a question leaves it waiting.
-			answered := in.Answer.Utterance == UtteranceAttempt && !s.Unscorable
-			state.Open = in.Answer.Target != "" || (s.Open && !answered)
-			return state, append(effects, attemptEffects(s, in.Answer)...)
+			return continueScenario(s, in)
 		default:
-			return fallback(in.Answer, s.Open)
+			return fallback(s, in.Answer)
 		}
 	}
 	// WHY: the catch-all never corrupts the state: an LLM answer arriving in correcting changes
@@ -227,26 +244,100 @@ func Step(s State, in Input) (State, []Effect) {
 // WHY: the malformed fallback (ADR 0006) — the request cycle ends, the target is ignored, there
 // is no verdict and no capability update — so the correcting mode can assume the expected
 // sentence has repeatable words.
-func fallback(a Answer, open bool) (State, []Effect) {
+func fallback(s State, a Answer) (State, []Effect) {
 	state, effects := endRequestCycle(a)
-	state.Open = open
+	// WHY: a failed answer changes nothing about the open sentence: a hidden one stays hidden.
+	state.Sentence, state.Cued, state.Hinted = s.Sentence, s.Cued, s.Hinted
 	return state, effects
 }
 
+// WHY: the learner's words when the answer shows they said something correct of their own — the
+// only words that become known besides an accepted repeat. Exported so the conductor can judge
+// the next sentence's recall with these words already counted.
+func Demonstrated(s State, in Input) string {
+	if s.Mode != ModeAwaitingLLM || in.Kind != KindLLMAnswer || s.Unscorable ||
+		in.Answer.Verdict != VerdictCorrect || in.Answer.Utterance != UtteranceAttempt {
+		return ""
+	}
+	return in.Text
+}
+
 // WHY: in doubt, do not count — an answer that does not call the utterance an attempt records
-// none, and neither does a turn already marked as no attempt.
-func attemptEffects(s State, a Answer) []Effect {
-	if s.Unscorable || a.Utterance != UtteranceAttempt {
+// none, and neither does a turn already marked as no attempt. It counts as cued unless the open
+// sentence could be read or had been given away.
+func attemptEffects(s State, in Input) []Effect {
+	if s.Unscorable || in.Answer.Utterance != UtteranceAttempt {
 		return nil
 	}
 	e := Effect{Kind: EffectRecordAttempt, Outcome: learner.OutcomeCorrect, Support: learner.SupportCued}
-	if s.Open {
+	if s.Sentence != "" && (!s.Cued || s.Hinted) {
 		e.Support = learner.SupportShown
 	}
-	if a.Verdict == VerdictWrong {
-		e.Outcome, e.Category = learner.OutcomeWrong, a.Category
+	if in.Answer.Verdict == VerdictWrong {
+		e.Outcome, e.Category = learner.OutcomeWrong, in.Answer.Category
 	}
-	return []Effect{e}
+	effects := []Effect{e}
+	if said := Demonstrated(s, in); said != "" {
+		effects = append(effects, Effect{Kind: EffectRecordEvidence, Text: said})
+	}
+	return effects
+}
+
+// WHY: once the learner has tried, the hidden sentence is shown before the tutor reacts. A
+// question or silence is no try. An answer that does not say which it was counts as one here, so
+// a server without that field cannot keep a sentence hidden for good.
+func revealEffects(s State, a Answer) []Effect {
+	if !s.Cued || s.Unscorable || a.Utterance == UtteranceInteraction {
+		return []Effect{}
+	}
+	return []Effect{{Kind: EffectReveal, Text: s.Sentence}}
+}
+
+// WHY: on a correct verdict the target is the NEXT sentence the learner should say, not one to
+// repeat: no expected result is set and the learner's next words are a fresh attempt.
+func continueScenario(s State, in Input) (State, []Effect) {
+	a := in.Answer
+	revealed := revealEffects(s, a)
+	effects := append(revealed, guidanceEffects(a)...)
+	notAnswered := a.Utterance == UtteranceInteraction || s.Unscorable
+	same := a.Target != "" && normalize(a.Target) == normalize(s.Sentence)
+	next := New()
+	switch {
+	case same && notAnswered:
+		// WHY: the tutor only repeated the open sentence — it is not a new one, so a hidden one
+		// stays hidden but may have been given away, and a shown one has been seen.
+		next.Sentence = s.Sentence
+		next.Cued = s.Cued && !saysSentence(a, s.Sentence)
+		next.Hinted = next.Cued && (s.Hinted || a.Utterance == UtteranceInteraction)
+	case a.Target != "":
+		next.Sentence = a.Target
+		next.Cued = a.Recall && hasContent(a.Cue) && !saysSentence(a, a.Target) && (!same || len(revealed) == 0)
+	case notAnswered:
+		next.Sentence, next.Cued = s.Sentence, s.Cued
+		next.Hinted = s.Cued && (s.Hinted || a.Utterance == UtteranceInteraction)
+	case a.Utterance == "":
+		next.Sentence = s.Sentence
+	}
+	switch {
+	case a.Target == "":
+	case !next.Cued:
+		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Target, Content: SpeakPractice})
+	case a.Cue != "":
+		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Cue, Content: SpeakCue})
+	}
+	return next, append(effects, attemptEffects(s, in)...)
+}
+
+// WHY: a sentence the guidance or the cue already contains is not hidden by leaving out the
+// practice line, so it is shown.
+func saysSentence(a Answer, sentence string) bool {
+	want := " " + normalize(sentence) + " "
+	for _, text := range []string{a.Feedback, a.Scenario, a.Cue} {
+		if strings.Contains(" "+normalize(text)+" ", want) {
+			return true
+		}
+	}
+	return false
 }
 
 // WHY: there is no replying mode — speaking is an effect the session executes. The request cycle
@@ -255,22 +346,6 @@ func attemptEffects(s State, a Answer) []Effect {
 // IS the continuation) and the malformed fallback (the target is ignored, never spoken).
 func endRequestCycle(a Answer) (State, []Effect) {
 	effects := guidanceEffects(a)
-	if len(effects) == 0 {
-		return New(), []Effect{}
-	}
-	return New(), effects
-}
-
-// WHY: a correct verdict ends the request cycle in listening, speaking the guidance and then the
-// practice sentence — on a correct verdict the target is the NEXT sentence the learner should say
-// (the scenario continuation), not a correction to repeat, so it is spoken but marked practice and
-// no expected is set: the learner's attempt is a fresh turn, judged on its own. An empty target (a
-// pure interaction) leaves nothing to say, so the cycle ends on the guidance alone.
-func endRequestCycleWithTarget(a Answer) (State, []Effect) {
-	effects := guidanceEffects(a)
-	if a.Target != "" {
-		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Target, Content: SpeakPractice})
-	}
 	if len(effects) == 0 {
 		return New(), []Effect{}
 	}

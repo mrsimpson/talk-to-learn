@@ -77,14 +77,42 @@ to use it, without naming it.
 The next practice sentence is **cued** when at least 80 %* of its words are known: the learner sees the
 mother-tongue side and says the sentence in the target language. Otherwise it is **shown**, as today.
 Every correct first attempt adds its words to the known ones, shown or cued, so new material becomes
-cued material.
+cued material. There is no setting that switches cueing off.
 
-- The key that voices the sentence also reveals it, and the attempt then counts as shown.
+**Who decides.** "At least 80 % of its words are known" is a pure function in `app/learner`. The session
+evaluates it when an answer brings a next sentence and passes the result to the conversation as plain
+data. The conversation keeps the state (shown or cued) and decides the support. Without a
+mother-tongue side in the answer the sentence is shown, so an empty vocabulary always means shown. It
+is also shown when the guidance or the cue already contains it.
+
+**Known words.** A correct first attempt adds the words of the learner's transcript, not those of the
+target: another wording may be correct. Words are compared without regard to case, and a word known in
+another case is not added again. Stored words stay as they are.
+
+**Hidden means hidden.**
+
 - A cued sentence is neither spoken nor shown in the target language before the attempt or the reveal.
-  This holds in every voice mode and in the event stream: an event must not carry the hidden text.
-- Another correct wording is correct. The LLM judges meaning and grammar, not equality with the cue.
-- After the attempt the target sentence becomes visible.
+  No event carries its text: not the tutor-text event, not a replay, no other field. This holds in
+  every voice mode.
+- A speaking voice mode speaks the mother-tongue cue, tagged with the mother tongue. Listen-again
+  repeats the cue and reveals nothing.
+- The speak key reveals: the sentence appears on screen and is voiced, and the attempt then counts as
+  shown. Without configured voices it still appears on screen.
+- After the attempt the sentence becomes visible, before the tutor's reaction. After a wrong attempt
+  the corrected sentence is shown.
 - A sentence to repeat in the correction loop is always shown.
+
+**Support in doubt.** An interaction while a sentence is cued ("how do I say ...?") may give the answer
+away. The sentence stays open and cued on screen, but the next attempt counts as shown. If the answer
+brings a new sentence, support is decided afresh. A failed or malformed answer changes nothing: the
+sentence stays cued. An answer that does not say attempt or interaction counts as a try and shows the
+sentence, so a server without that field cannot keep it hidden for good.
+
+**What the LLM must know.** The history keeps the target sentence, so the model knows what it asked
+for. The request says that the learner saw only the mother-tongue side, and the model accepts any
+correct wording with the same meaning. This text is added outside the prompt template, so learners with
+their own prompt file get it too. The guidance must not contain the next sentence in the target
+language.
 
 ## Slices
 
@@ -96,8 +124,8 @@ Each slice is usable and green on its own.
 2. **Record.** The answer of the LLM says whether the utterance was an attempt or an interaction, and
    names the error category. Interactions stop being recorded as demonstrated words (record 7, OPEN).
    The session records attempts, SQLite stores them (new migration, user and target language on every
-   row), and the difficulty comes from the log. Until slice 3 all attempts at a presented sentence are
-   shown; only free sentences count.
+   row), and the difficulty comes from the log. Before slice 3 all attempts at a presented sentence were
+   shown; only free sentences counted.
 3. **Cue first.** As above.
 4. **Focus and visibility.** The focus reaches the prompt. The panel explains the state in one line, for
    example "31 of your last 40 free attempts were right; staying at A2, 7 words".

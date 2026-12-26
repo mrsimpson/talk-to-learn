@@ -24,7 +24,7 @@ import (
 
 // WHY: decoding with unknown fields disallowed pins the wire vocabulary — an event or vector
 // field outside kind, text, mode, stage, duration_ms, reason, practice, translation, level,
-// max_sentence_words, known_words, words fails the test.
+// max_sentence_words, known_words, words, cue, revealed fails the test.
 type wireEvent struct {
 	Kind             string   `json:"kind"`
 	Text             string   `json:"text,omitempty"`
@@ -38,6 +38,8 @@ type wireEvent struct {
 	MaxSentenceWords int      `json:"max_sentence_words,omitempty"`
 	KnownWords       int      `json:"known_words,omitempty"`
 	Words            []string `json:"words,omitempty"`
+	Cue              bool     `json:"cue,omitempty"`
+	Revealed         bool     `json:"revealed,omitempty"`
 }
 
 type scriptedInput struct {
@@ -54,6 +56,7 @@ type scriptedVector struct {
 	Stored     learner.Rung      `json:"stored"`
 	Configured learner.Rung      `json:"configured"`
 	Log        []learner.Attempt `json:"log"`
+	Known      []string          `json:"known"`
 	Script     struct {
 		Inputs []struct {
 			AdvanceMS int64         `json:"advance_ms"`
@@ -88,6 +91,8 @@ type scriptedVector struct {
 		FinalExpected string      `json:"final_expected"`
 		// WHY: the records saved, without their run — one run shares one, checked apart.
 		Attempts []learner.Attempt `json:"attempts"`
+		// WHY: per request, the hidden sentence it named; only the vectors that cue pin it.
+		Recalled []string `json:"recalled"`
 	} `json:"expected"`
 }
 
@@ -224,6 +229,8 @@ type fakeLLM struct {
 	// Recorded so the regeneration tests can pin that the second attempt carries the sentence the
 	// difficulty check rejected.
 	rejected []string
+	// WHY: the hidden sentence each request said the learner was asked from memory.
+	recalled []string
 }
 
 func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
@@ -238,6 +245,7 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 	}
 	l.difficulties = append(l.difficulties, req.Difficulty)
 	l.rejected = append(l.rejected, req.RejectedTarget)
+	l.recalled = append(l.recalled, req.Recall)
 	if len(l.script) == 0 {
 		l.t.Errorf("unscripted LLM request for %q", req.Transcript)
 		return session.LLMAnswer{}, errors.New("unscripted request")
@@ -258,12 +266,14 @@ type fakeStore struct {
 	log     *callLog
 	stored  learner.Rung
 	history []learner.Attempt
+	known   []string
 	saved   []learner.Attempt
 }
 
 func (s *fakeStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
 	s.log.add("store.load-profile")
 	p := learner.NewProfile()
+	p.KnownVocabulary = append(p.KnownVocabulary, s.known...)
 	p.Level, p.MaxSentenceWords = s.stored.Level, s.stored.MaxSentenceWords
 	return p, nil
 }
@@ -344,7 +354,7 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 	}
 	listener := &recordingListener{}
 
-	store := &fakeStore{log: log, stored: v.Stored, history: v.Log}
+	store := &fakeStore{log: log, stored: v.Stored, history: v.Log, known: v.Known}
 
 	s := session.New(session.Deps{
 		Configured: v.Configured,
@@ -447,6 +457,9 @@ func assertOutcome(t *testing.T, v scriptedVector, got outcome) {
 	if storeCalls != v.Expected.StoreCalls {
 		t.Errorf("store calls = %d, want %d: the conductor loads the profile once per Run", storeCalls, v.Expected.StoreCalls)
 	}
+	if v.Expected.Recalled != nil && !sameStrings(got.llm.recalled, v.Expected.Recalled) {
+		t.Errorf("recalled sentences:\n got  %q\n want %q", got.llm.recalled, v.Expected.Recalled)
+	}
 	var saved []learner.Attempt
 	for _, a := range got.saved {
 		if a.Run == "" || a.Run != got.saved[0].Run {
@@ -491,6 +504,9 @@ func TestScriptedSessionRecordsAttempts(t *testing.T) {
 		"scripted_attempt_rejected_near_miss.json",
 		"scripted_attempt_pinned_run.json",
 		"scripted_attempt_difficulty_from_log.json",
+		"scripted_cue_attempt.json",
+		"scripted_cue_wrong_attempt.json",
+		"scripted_cue_hint_and_reveal.json",
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := loadVector(t, name)

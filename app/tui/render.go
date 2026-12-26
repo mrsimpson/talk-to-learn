@@ -19,7 +19,7 @@ import (
 // WHY: the learner's words get their own bar and colour, the practice sentence a bold green one
 // with the gloss on its own indented line (a second line reads cleaner than a mixed-style line and
 // survives wrapping), and the guidance a quiet bar — the three layers the eye learns at a glance.
-func transcriptLines(e session.Event, width int) []string {
+func transcriptLines(e session.Event, width int, target string) []string {
 	if width < 4 {
 		width = 4
 	}
@@ -28,6 +28,12 @@ func transcriptLines(e session.Event, width int) []string {
 	case session.KindTranscript:
 		return chatLines(stLearnerBar.Render("▎"), stLearner, e.Text, textW)
 	case session.KindTutorText:
+		switch {
+		case e.Cue:
+			return cueLines(e.Text, textW, target)
+		case e.Revealed:
+			return chatLines(stTutorBar.Render("▎"), stQuiet, "the sentence was: "+e.Text, textW)
+		}
 		if e.Practice {
 			lines := chatLines(stPractice.Render("▎"), stPractice, e.Text, textW)
 			if e.Translation != "" {
@@ -58,6 +64,16 @@ func transcriptLines(e session.Event, width int) []string {
 		// how it stepped.
 		return nil
 	}
+}
+
+// WHY: a cue is not a sentence to read out, so it must not look like one: its own mark and
+// colour, and a line saying what to do with it and which key gives the sentence.
+func cueLines(cue string, textW int, target string) []string {
+	if target == "" {
+		target = "the language you are learning"
+	}
+	lines := chatLines(stWarn.Render("?"), stCue, cue, textW)
+	return append(lines, glossLines("say it in "+target+" · s shows the sentence", textW)...)
 }
 
 // WHY: one bar, then the text wrapped under it — the bar marks the speaker, the wrapped lines are

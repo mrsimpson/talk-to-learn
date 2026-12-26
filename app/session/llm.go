@@ -36,6 +36,10 @@ type LLMRequest struct {
 	// regeneration: the adapter tells the model to replace that sentence with one within the
 	// difficulty target. Empty on every first attempt and on the judge request.
 	RejectedTarget string
+	// WHY: the sentence the learner was asked to say from memory, when the current transcript
+	// answers it: they saw only its mother-tongue side, so the model must accept any correct
+	// wording of the same meaning. Empty otherwise.
+	Recall string
 }
 
 // WHY: the learner's difficulty constraints in the form the LLM adapter reads — derived from the

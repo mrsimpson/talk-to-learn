@@ -36,6 +36,30 @@ involves: bb-mic, bb-voice, bb-vad-silero, bb-stt-whispercpp, bb-session, bb-con
 :::
 ```
 
+## Cued Sentence
+
+A sentence made mostly of known words is asked for by its meaning, so that the learner has to recall it
+(`concept-adaptation-loop`).
+
+1. The structured answer brings the next sentence. The session asks the learner model whether it can be
+   recalled from the known vocabulary, and passes that to the conversation with the answer.
+2. If it can, the conversation asks for the mother-tongue side to be spoken instead of the sentence.
+   The event stream and the voice get the meaning only. The history of the LLM keeps the sentence.
+3. The learner may ask for the sentence. The conversation then reveals it, the session shows and voices
+   it, and the next attempt counts as shown.
+4. When the learner's sentence arrives, the session tells the LLM port that only the meaning was seen,
+   so that another correct wording is accepted.
+5. The conversation reveals the sentence before the tutor's reaction and records the attempt.
+
+```arc42
+:::runtime-scenario
+id: rs-cued-sentence
+title: Cued Sentence
+trigger: The next sentence consists mostly of known words
+involves: bb-session, bb-conversation, bb-learner, bb-llm-tutor, bb-voice, bb-tui, bb-store-sqlite
+:::
+```
+
 ## Correction Loop
 
 The LLM supplies the expected result. Whether the learner has met it is decided by rule where a rule

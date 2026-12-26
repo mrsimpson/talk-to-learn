@@ -1,5 +1,5 @@
 {
- "description": "Which answers count as an attempt at a practice sentence, and whether it was shown or cued. 'open' says a presented sentence is unanswered: the next attempt then counts as shown. 'unscorable' says the turn in flight is no attempt: silence, or the exact repeat of a correction.",
+ "description": "Which answers count as an attempt at a practice sentence, and whether it was shown or cued. 'sentence' is the presented sentence that is still unanswered: the next attempt then counts as shown. A correct attempt also demonstrates the words the learner said (the input's text). 'unscorable' says the turn in flight is no attempt: silence, or the exact repeat of a correction.",
  "cases": [
   {
    "name": "an own sentence with nothing presented is a cued attempt",
@@ -14,12 +14,13 @@
      "feedback": "",
      "scenario": "",
      "utterance": "attempt"
-    }
+    },
+    "text": "Ich kaufe Brot"
    },
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Ich möchte ein Brot kaufen"
     },
     "effects": [
      {
@@ -31,6 +32,10 @@
       "kind": "record-attempt",
       "outcome": "correct",
       "support": "cued"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich kaufe Brot"
      }
     ]
    }
@@ -39,7 +44,7 @@
    "name": "an answer to a presented sentence is a shown attempt",
    "start": {
     "mode": "awaiting-llm",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "llm-answer",
@@ -49,12 +54,13 @@
      "feedback": "",
      "scenario": "",
      "utterance": "attempt"
-    }
+    },
+    "text": "Ich kaufe Brot"
    },
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Ich bezahle das Brot"
     },
     "effects": [
      {
@@ -66,6 +72,10 @@
       "kind": "record-attempt",
       "outcome": "correct",
       "support": "shown"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich kaufe Brot"
      }
     ]
    }
@@ -74,7 +84,7 @@
    "name": "an attempt closes the sentence when none follows",
    "start": {
     "mode": "awaiting-llm",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "llm-answer",
@@ -84,7 +94,8 @@
      "feedback": "",
      "scenario": "",
      "utterance": "attempt"
-    }
+    },
+    "text": "Ich kaufe Brot"
    },
    "expected": {
     "state": {
@@ -95,6 +106,10 @@
       "kind": "record-attempt",
       "outcome": "correct",
       "support": "shown"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich kaufe Brot"
      }
     ]
    }
@@ -149,7 +164,8 @@
      "scenario": "",
      "utterance": "attempt",
      "category": "agreement"
-    }
+    },
+    "text": "Ich kaufe Brot"
    },
    "expected": {
     "state": {
@@ -160,6 +176,10 @@
       "kind": "record-attempt",
       "outcome": "correct",
       "support": "cued"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich kaufe Brot"
      }
     ]
    }
@@ -168,7 +188,7 @@
    "name": "an interaction is no attempt and leaves the sentence open",
    "start": {
     "mode": "awaiting-llm",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "llm-answer",
@@ -183,7 +203,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Wo ist der Bahnhof"
     },
     "effects": []
    }
@@ -214,7 +234,7 @@
    "name": "an answer that does not say what the utterance was records nothing",
    "start": {
     "mode": "awaiting-llm",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "llm-answer",
@@ -228,7 +248,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Wo ist der Bahnhof"
     },
     "effects": []
    }
@@ -237,7 +257,7 @@
    "name": "a malformed answer records nothing and keeps the sentence open",
    "start": {
     "mode": "awaiting-llm",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "llm-answer",
@@ -252,7 +272,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Wo ist der Bahnhof"
     },
     "effects": []
    }
@@ -261,7 +281,7 @@
    "name": "a wrong verdict without a target records nothing",
    "start": {
     "mode": "awaiting-llm",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "llm-answer",
@@ -276,7 +296,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Wo ist der Bahnhof"
     },
     "effects": []
    }
@@ -285,7 +305,7 @@
    "name": "a transcript keeps the open sentence",
    "start": {
     "mode": "listening",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "transcript",
@@ -294,7 +314,7 @@
    "expected": {
     "state": {
      "mode": "awaiting-llm",
-     "open": true
+     "sentence": "Wo ist der Bahnhof"
     },
     "effects": [
      {
@@ -308,7 +328,7 @@
    "name": "silence is marked as no attempt",
    "start": {
     "mode": "listening",
-    "open": true
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "transcript",
@@ -317,8 +337,8 @@
    "expected": {
     "state": {
      "mode": "awaiting-llm",
-     "open": true,
-     "unscorable": true
+     "unscorable": true,
+     "sentence": "Wo ist der Bahnhof"
     },
     "effects": [
      {
@@ -332,8 +352,8 @@
    "name": "the answer to silence records nothing",
    "start": {
     "mode": "awaiting-llm",
-    "open": true,
-    "unscorable": true
+    "unscorable": true,
+    "sentence": "Wo ist der Bahnhof"
    },
    "input": {
     "kind": "llm-answer",
@@ -348,7 +368,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Wo ist der Bahnhof"
     },
     "effects": []
    }
@@ -399,7 +419,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Ich bezahle das Brot"
     },
     "effects": [
      {
@@ -457,7 +477,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Ich möchte ein Brot kaufen"
     },
     "effects": []
    }
@@ -511,7 +531,7 @@
    "expected": {
     "state": {
      "mode": "listening",
-     "open": true
+     "sentence": "Ich möchte ein Brot kaufen"
     },
     "effects": []
    }

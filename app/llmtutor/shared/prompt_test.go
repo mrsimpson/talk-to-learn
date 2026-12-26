@@ -129,3 +129,28 @@ func TestBuildMessagesJudgePathIgnoresTheScenarioTemplate(t *testing.T) {
 		t.Errorf("judge system prompt = %q, want the built-in judge prompt (the scenario template must not touch it)", msgs[0].Content)
 	}
 }
+
+// WHY: a learner who saw only the meaning cannot be held to the exact wording, and a tuned prompt
+// file knows nothing of cued sentences, so the request must say it outside the template.
+func TestBuildMessagesSaysWhenTheLearnerSawOnlyTheMeaning(t *testing.T) {
+	req := session.LLMRequest{Transcript: "Ich nehme einen Tee", Recall: "Ich möchte bitte einen Tee."}
+	for name, tmpl := range map[string]string{"built-in": "", "custom": "custom {{target_language}}"} {
+		system := BuildMessages(examplePair, tmpl, req)[0].Content
+		for _, want := range []string{`"Ich möchte bitte einen Tee."`, "saw only its English meaning", "any correct German wording with the same meaning"} {
+			if !strings.Contains(system, want) {
+				t.Errorf("%s: system = %q, want it to carry %q", name, system, want)
+			}
+		}
+		req := req
+		req.Recall = ""
+		if got := BuildMessages(examplePair, tmpl, req)[0].Content; strings.Contains(got, "saw only") {
+			t.Errorf("%s: system = %q, want no recall note for a shown sentence", name, got)
+		}
+	}
+}
+
+func TestDefaultPromptKeepsTheNextSentenceOutOfTheGuidance(t *testing.T) {
+	if !strings.Contains(defaultTutorTemplate, "guidance must never contain the next sentence in {{target_language}}") {
+		t.Error("the default prompt lets the guidance give the next sentence away")
+	}
+}

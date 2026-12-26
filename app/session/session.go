@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/mrsimpson/talk-to-learn/app/conversation"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
@@ -75,6 +74,9 @@ type Session struct {
 	// still matches the scenario answer that set it.
 	answerTarget      string
 	answerTranslation string
+	// WHY: the mother-tongue side of the last sentence asked from memory, shown beside it once it
+	// is revealed.
+	cue string
 	// WHY: the capability model's state — the stored profile the evidence effect applies to, and
 	// the constraints derived from it. Loaded on the first scenario request: the adaptation loop
 	// checks every reply against the constraints, the LLM request carries their projection, and a
@@ -137,6 +139,11 @@ func (s *Session) command(ctx context.Context, c Command) error {
 		}
 		return s.speak(ctx, s.lastSpoken, s.lastSpokenContent, s.lastSpokenTranslation)
 	case CommandSpeakLast:
+		// WHY: with a hidden sentence the key asks for it, which the machine must know — the
+		// attempt that follows is no longer from memory.
+		if s.state.Cued {
+			return s.step(ctx, conversation.Input{Kind: conversation.KindCommand, Command: conversation.CommandReveal})
+		}
 		// WHY: the explicit "hear it" — voice the last practice sentence through the Speaker (the
 		// gated, on-demand voice), not the conversation Voice. With no practice sentence yet, or
 		// no on-demand voice wired, there is nothing to voice, and the drop says so visibly.
@@ -175,7 +182,11 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			if err := s.loadConstraints(ctx); err != nil {
 				return err
 			}
-			err = s.requestLLM(ctx, LLMRequest{History: history, Transcript: e.Transcript, Difficulty: toDifficulty(s.constraints)})
+			req := LLMRequest{History: history, Transcript: e.Transcript, Difficulty: toDifficulty(s.constraints)}
+			if state.Cued {
+				req.Recall = state.Sentence
+			}
+			err = s.requestLLM(ctx, req)
 		case conversation.EffectJudge:
 			// WHY: a near-miss repeat is judged against the target the machine carries in
 			// 'judging' — one call, no history (the judge compares the repeat to the target, not to
@@ -192,7 +203,15 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 				translation = s.answerTranslation
 			}
 			err = s.speak(ctx, e.Text, e.Content, translation)
-			spoken = append(spoken, e.Text)
+			said := e.Text
+			// WHY: the history keeps what the tutor asked for, not the cue the learner saw, so
+			// the model knows the sentence it judges.
+			if e.Content == conversation.SpeakCue {
+				said = state.Sentence
+			}
+			spoken = append(spoken, said)
+		case conversation.EffectReveal:
+			err = s.reveal(ctx, e.Text, e.Voiced)
 		case conversation.EffectRecordEvidence:
 			// WHY: the learner demonstrated the target — the conductor records its words as known
 			// vocabulary, in-session and through the store. The machine carried the sentence as
@@ -210,6 +229,21 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 	}
 	if len(spoken) > 0 {
 		s.history = append(s.history, Message{Role: RoleAssistant, Content: strings.Join(spoken, " ")})
+	}
+	return nil
+}
+
+// WHY: a revealed sentence becomes the one the speak key voices. Asked for, it is a sentence
+// still to say and is voiced; after an attempt it is only shown.
+func (s *Session) reveal(ctx context.Context, sentence string, voiced bool) error {
+	s.lastPractice, s.lastPracticeTranslation = sentence, s.cue
+	switch {
+	case !voiced:
+		s.publish(Event{Kind: KindTutorText, Text: sentence, Revealed: true})
+	case s.deps.Speaker == nil:
+		s.publish(Event{Kind: KindTutorText, Text: sentence, Practice: true, Translation: s.cue})
+	default:
+		return s.speakLastPractice(ctx)
 	}
 	return nil
 }
@@ -300,19 +334,12 @@ func (s *Session) recordEvidence(ctx context.Context, sentence string) error {
 	return nil
 }
 
-// WHY: the demonstrated sentence becomes one Evidence per word, each marked correct — the learner
-// just produced them. Surrounding punctuation is trimmed (a sentence-final period is the model's
-// and whisper's convention, never part of the word), and a punctuation-only token yields nothing.
+// WHY: what the learner demonstrated becomes one Evidence per word, each marked correct.
 // Language-neutral for now; M9's packs carry the full per-language rule set.
 func evidenceFromSentence(sentence string) []learner.Evidence {
 	var evidence []learner.Evidence
-	for _, token := range strings.Fields(sentence) {
-		word := strings.TrimFunc(token, func(r rune) bool {
-			return unicode.IsPunct(r) || unicode.IsSymbol(r)
-		})
-		if word != "" {
-			evidence = append(evidence, learner.Evidence{Word: word, Correct: true})
-		}
+	for _, word := range learner.Words(sentence) {
+		evidence = append(evidence, learner.Evidence{Word: word, Correct: true})
 	}
 	return evidence
 }
@@ -345,8 +372,9 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 			s.answerTranslation = answer.Translation.Full.MotherTongue
 		}
 	}
-	return s.step(ctx, conversation.Input{
+	in := conversation.Input{
 		Kind: conversation.KindLLMAnswer,
+		Text: req.Transcript,
 		// WHY: the conductor projects the structured answer onto the machine's flat,
 		// language-blind input: the practice sentence is the target side of the full
 		// translation, and the guidance the machine speaks is the mother-tongue side of
@@ -358,8 +386,24 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 			Target:    answer.Translation.Full.Target,
 			Feedback:  answer.Guidance.Feedback.MotherTongue,
 			Scenario:  answer.Guidance.Scenario.MotherTongue,
+			Cue:       answer.Translation.Full.MotherTongue,
 		},
-	})
+	}
+	in.Answer.Recall = s.recallable(in)
+	return s.step(ctx, in)
+}
+
+// WHY: judged with the words this very answer demonstrates already counted, so what the learner
+// just said correctly is known for the next sentence.
+func (s *Session) recallable(in conversation.Input) bool {
+	if in.Answer.Target == "" {
+		return false
+	}
+	profile := s.profile
+	if said := conversation.Demonstrated(s.state, in); said != "" {
+		profile = learner.Apply(profile, evidenceFromSentence(said))
+	}
+	return learner.Recallable(in.Answer.Target, profile.KnownVocabulary)
 }
 
 // WHY: the adaptation loop's bounded regeneration — a scenario reply whose practice sentence
@@ -391,7 +435,8 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 
 func (s *Session) speak(ctx context.Context, text string, content conversation.SpeakContent, translation string) error {
 	practice := content == conversation.SpeakPractice
-	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation})
+	cue := content == conversation.SpeakCue
+	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation, Cue: cue})
 	start := s.deps.Clock.Now()
 	// WHY: the practice layer is the language signal — the practice sentence is the target
 	// language, everything the tutor says around it is the mother tongue.
@@ -408,6 +453,9 @@ func (s *Session) speak(ctx context.Context, text string, content conversation.S
 	s.lastSpoken = text
 	s.lastSpokenContent = content
 	s.lastSpokenTranslation = translation
+	if cue {
+		s.cue = text
+	}
 	// WHY: the practice sentence is the target-language sentence to say — kept for the 's'
 	// command, which voices it on demand even though the conversation itself stays text-first.
 	if practice {

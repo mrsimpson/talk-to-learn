@@ -1,0 +1,748 @@
+{
+ "description": "Cue first. 'recall' says the learner knows enough of the next sentence's words to say it from memory, 'cue' is its mother-tongue side. While 'cued' the sentence is hidden; 'hinted' says an interaction may have given it away, so the next attempt counts as shown. 'reveal' puts the sentence on screen, and voices it only when the learner asked.",
+ "cases": [
+  {
+   "name": "a recallable sentence with a cue is asked from memory",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction",
+     "cue": "I am going home.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause.",
+     "cued": true
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "I am going home.",
+      "content": "cue"
+     }
+    ]
+   }
+  },
+  {
+   "name": "without a mother-tongue side it is shown",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich gehe nach Hause.",
+      "content": "practice"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a sentence that is not recallable is shown",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction",
+     "cue": "I am going home."
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich gehe nach Hause.",
+      "content": "practice"
+     }
+    ]
+   }
+  },
+  {
+   "name": "guidance that already says the sentence shows it",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "Say: ich gehe nach Hause",
+     "scenario": "",
+     "utterance": "interaction",
+     "cue": "I am going home.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Say: ich gehe nach Hause",
+      "content": "feedback"
+     },
+     {
+      "kind": "speak",
+      "text": "Ich gehe nach Hause.",
+      "content": "practice"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a cue that is the sentence itself shows it",
+   "start": {
+    "mode": "awaiting-llm"
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction",
+     "cue": "Ich gehe nach Hause.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich gehe nach Hause.",
+      "content": "practice"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an attempt at a cued sentence reveals it first and counts as cued",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich koche jetzt.",
+     "feedback": "Good.",
+     "scenario": "",
+     "utterance": "attempt",
+     "cue": "I am cooking now."
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich koche jetzt."
+    },
+    "effects": [
+     {
+      "kind": "reveal",
+      "text": "Ich gehe nach Hause."
+     },
+     {
+      "kind": "speak",
+      "text": "Good.",
+      "content": "feedback"
+     },
+     {
+      "kind": "speak",
+      "text": "Ich koche jetzt.",
+      "content": "practice"
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "cued"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich gehe heim"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the next sentence can be cued too",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich koche jetzt.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt",
+     "cue": "I am cooking now.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich koche jetzt.",
+     "cued": true
+    },
+    "effects": [
+     {
+      "kind": "reveal",
+      "text": "Ich gehe nach Hause."
+     },
+     {
+      "kind": "speak",
+      "text": "I am cooking now.",
+      "content": "cue"
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "cued"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich gehe heim"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a wrong attempt reveals the sentence and shows the correction",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "wrong",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "Almost.",
+     "scenario": "",
+     "utterance": "attempt",
+     "category": "verb-form"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "correcting",
+     "expected": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "reveal",
+      "text": "Ich gehe nach Hause."
+     },
+     {
+      "kind": "speak",
+      "text": "Almost.",
+      "content": "feedback"
+     },
+     {
+      "kind": "speak",
+      "text": "Ich gehe nach Hause.",
+      "content": "practice"
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "wrong",
+      "support": "cued",
+      "category": "verb-form"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a just revealed sentence is not cued again",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt",
+     "cue": "I am going home.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "reveal",
+      "text": "Ich gehe nach Hause."
+     },
+     {
+      "kind": "speak",
+      "text": "Ich gehe nach Hause.",
+      "content": "practice"
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "cued"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich gehe heim"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an interaction keeps it hidden and the next attempt shown",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "Think of going.",
+     "scenario": "",
+     "utterance": "interaction"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause.",
+     "cued": true,
+     "hinted": true
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Think of going.",
+      "content": "feedback"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an interaction that repeats the sentence keeps it hidden and hinted",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction",
+     "cue": "I am going home.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause.",
+     "cued": true,
+     "hinted": true
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "I am going home.",
+      "content": "cue"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an interaction with a new sentence decides afresh",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true,
+    "hinted": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich koche jetzt.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction",
+     "cue": "I am cooking now.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich koche jetzt.",
+     "cued": true
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "I am cooking now.",
+      "content": "cue"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an interaction that repeats a shown sentence leaves it shown",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause."
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction",
+     "cue": "I am going home.",
+     "recall": true
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "speak",
+      "text": "Ich gehe nach Hause.",
+      "content": "practice"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an attempt after a hint counts as shown",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true,
+    "hinted": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening"
+    },
+    "effects": [
+     {
+      "kind": "reveal",
+      "text": "Ich gehe nach Hause."
+     },
+     {
+      "kind": "record-attempt",
+      "outcome": "correct",
+      "support": "shown"
+     },
+     {
+      "kind": "record-evidence",
+      "text": "Ich gehe heim"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a transcript keeps the cue",
+   "start": {
+    "mode": "listening",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true,
+    "hinted": true
+   },
+   "input": {
+    "kind": "transcript",
+    "text": "Ich"
+   },
+   "expected": {
+    "state": {
+     "mode": "awaiting-llm",
+     "sentence": "Ich gehe nach Hause.",
+     "cued": true,
+     "hinted": true
+    },
+    "effects": [
+     {
+      "kind": "request-llm",
+      "transcript": "Ich"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a failed answer changes nothing",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "",
+     "target": "",
+     "feedback": "",
+     "scenario": ""
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause.",
+     "cued": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "a wrong verdict without a sentence changes nothing",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "wrong",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause.",
+     "cued": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "an answer that does not say what the utterance was reveals and leaves it shown",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": ""
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "reveal",
+      "text": "Ich gehe nach Hause."
+     }
+    ]
+   }
+  },
+  {
+   "name": "silence keeps the cue",
+   "start": {
+    "mode": "awaiting-llm",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true,
+    "unscorable": true
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "attempt"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause.",
+     "cued": true
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "the reveal command shows and voices the sentence",
+   "start": {
+    "mode": "listening",
+    "sentence": "Ich gehe nach Hause.",
+    "cued": true
+   },
+   "input": {
+    "kind": "command",
+    "command": "reveal"
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": [
+     {
+      "kind": "reveal",
+      "text": "Ich gehe nach Hause.",
+      "voiced": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "the reveal command without a cue does nothing",
+   "start": {
+    "mode": "listening",
+    "sentence": "Ich gehe nach Hause."
+   },
+   "input": {
+    "kind": "command",
+    "command": "reveal"
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": []
+   }
+  },
+  {
+   "name": "an interaction on the judge path leaves the sentence shown",
+   "start": {
+    "mode": "judging",
+    "expected": "Ich gehe nach Hause."
+   },
+   "input": {
+    "kind": "llm-answer",
+    "text": "Ich gehe heim",
+    "answer": {
+     "verdict": "correct",
+     "target": "",
+     "feedback": "",
+     "scenario": "",
+     "utterance": "interaction"
+    }
+   },
+   "expected": {
+    "state": {
+     "mode": "listening",
+     "sentence": "Ich gehe nach Hause."
+    },
+    "effects": []
+   }
+  }
+ ]
+}

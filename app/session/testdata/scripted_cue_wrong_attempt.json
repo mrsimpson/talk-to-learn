@@ -1,0 +1,178 @@
+{
+ "description": "A wrong attempt at a cued sentence shows the sentence first, then the correction to repeat as always.",
+ "user": "learner-1",
+ "known": [
+  "Hause",
+  "Ich",
+  "gehe",
+  "nach"
+ ],
+ "script": {
+  "inputs": [
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "hello"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "Ich gehen Hause"
+    }
+   }
+  ],
+  "speak_ms": 0,
+  "llm": [
+   {
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "target_mt": "I am going home.",
+     "utterance": "interaction"
+    }
+   },
+   {
+    "answer": {
+     "verdict": "wrong",
+     "target": "Ich gehe nach Hause.",
+     "target_mt": "I am going home.",
+     "utterance": "attempt",
+     "category": "verb-form",
+     "feedback": "Almost."
+    }
+   }
+  ]
+ },
+ "expected": {
+  "events": [
+   {
+    "kind": "transcript",
+    "text": "hello"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "known_words": 4,
+    "words": [
+     "Hause",
+     "Ich",
+     "gehe",
+     "nach"
+    ]
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "I am going home.",
+    "cue": true
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "transcript",
+    "text": "Ich gehen Hause"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "correcting"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Ich gehe nach Hause.",
+    "revealed": true
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Almost."
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Ich gehe nach Hause.",
+    "practice": true,
+    "translation": "I am going home."
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   }
+  ],
+  "port_calls": [
+   "input.next",
+   "store.load-profile",
+   "store.load-attempts",
+   "llm.complete",
+   "voice.speak",
+   "input.next",
+   "llm.complete",
+   "voice.speak",
+   "voice.speak",
+   "store.save-attempt",
+   "input.next"
+  ],
+  "spoken": [
+   "I am going home.",
+   "Almost.",
+   "Ich gehe nach Hause."
+  ],
+  "llm_requests": [
+   "hello",
+   "Ich gehen Hause"
+  ],
+  "store_calls": 3,
+  "final_mode": "correcting",
+  "attempts": [
+   {
+    "run": "",
+    "outcome": "wrong",
+    "support": "cued",
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "category": "verb-form"
+   }
+  ],
+  "final_expected": "Ich gehe nach Hause.",
+  "recalled": [
+   "",
+   "Ich gehe nach Hause."
+  ]
+ }
+}

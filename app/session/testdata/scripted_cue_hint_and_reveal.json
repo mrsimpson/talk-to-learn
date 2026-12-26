@@ -1,0 +1,243 @@
+{
+ "description": "Listen-again repeats the cue and reveals nothing. A question keeps the sentence hidden; the speak key puts it on screen even without a voice, and the attempt then counts as shown.",
+ "user": "learner-1",
+ "known": [
+  "Hause",
+  "Ich",
+  "gehe",
+  "nach"
+ ],
+ "script": {
+  "inputs": [
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "hello"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "command",
+     "command": "listen-again"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "How do I say going?"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "command",
+     "command": "speak-last"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "Ich gehe nach Hause."
+    }
+   }
+  ],
+  "speak_ms": 0,
+  "llm": [
+   {
+    "answer": {
+     "verdict": "correct",
+     "target": "Ich gehe nach Hause.",
+     "target_mt": "I am going home.",
+     "utterance": "interaction"
+    }
+   },
+   {
+    "answer": {
+     "verdict": "correct",
+     "utterance": "interaction",
+     "feedback": "Think of walking."
+    }
+   },
+   {
+    "answer": {
+     "verdict": "correct",
+     "utterance": "attempt"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "events": [
+   {
+    "kind": "transcript",
+    "text": "hello"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "known_words": 4,
+    "words": [
+     "Hause",
+     "Ich",
+     "gehe",
+     "nach"
+    ]
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "I am going home.",
+    "cue": true
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "I am going home.",
+    "cue": true
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "transcript",
+    "text": "How do I say going?"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Think of walking."
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Ich gehe nach Hause.",
+    "practice": true,
+    "translation": "I am going home."
+   },
+   {
+    "kind": "transcript",
+    "text": "Ich gehe nach Hause."
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "listening"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "known_words": 4,
+    "words": [
+     "Hause",
+     "Ich",
+     "gehe",
+     "nach"
+    ]
+   }
+  ],
+  "port_calls": [
+   "input.next",
+   "store.load-profile",
+   "store.load-attempts",
+   "llm.complete",
+   "voice.speak",
+   "input.next",
+   "voice.speak",
+   "input.next",
+   "llm.complete",
+   "voice.speak",
+   "input.next",
+   "input.next",
+   "llm.complete",
+   "store.save-attempt",
+   "store.save-evidence",
+   "input.next"
+  ],
+  "spoken": [
+   "I am going home.",
+   "I am going home.",
+   "Think of walking."
+  ],
+  "llm_requests": [
+   "hello",
+   "How do I say going?",
+   "Ich gehe nach Hause."
+  ],
+  "store_calls": 4,
+  "final_mode": "listening",
+  "attempts": [
+   {
+    "run": "",
+    "outcome": "correct",
+    "support": "shown",
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    }
+   }
+  ],
+  "recalled": [
+   "",
+   "Ich gehe nach Hause.",
+   ""
+  ]
+ }
+}

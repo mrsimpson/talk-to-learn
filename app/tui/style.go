@@ -27,6 +27,7 @@ var (
 	stLearner    = lipgloss.NewStyle().Foreground(cCyan)
 	stLearnerBar = lipgloss.NewStyle().Foreground(cCyan).Bold(true)
 	stPractice   = lipgloss.NewStyle().Bold(true).Foreground(cGreen)
+	stCue        = lipgloss.NewStyle().Foreground(cYellow)
 	stGloss      = lipgloss.NewStyle().Foreground(cDim).Italic(true)
 	stTutorBar   = lipgloss.NewStyle().Foreground(cDim)
 	stQuiet      = lipgloss.NewStyle().Foreground(cDim)

@@ -168,3 +168,37 @@ func TestPractisedRung(t *testing.T) {
 		})
 	}
 }
+
+func TestRecallable(t *testing.T) {
+	var v struct {
+		Cases []struct {
+			Name       string   `json:"name"`
+			Sentence   string   `json:"sentence"`
+			Known      []string `json:"known"`
+			Recallable bool     `json:"recallable"`
+		} `json:"cases"`
+	}
+	readVector(t, "testdata/recall.json", &v)
+	if len(v.Cases) == 0 {
+		t.Fatal("test vector has no cases")
+	}
+
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			if got := Recallable(c.Sentence, c.Known); got != c.Recallable {
+				t.Errorf("Recallable(%q, %v) = %v, want %v", c.Sentence, c.Known, got, c.Recallable)
+			}
+		})
+	}
+}
+
+// WHY: the recognizer sets case artificially, so a word known in one case is not learned again in
+// another; what is already stored stays as it is.
+func TestApplyDoesNotAddAWordKnownInAnotherCase(t *testing.T) {
+	p := Profile{KnownVocabulary: []string{"Brot", "brot"}}
+	got := Apply(p, []Evidence{{Word: "BROT", Correct: true}, {Word: "Ich", Correct: true}, {Word: "ich", Correct: true}})
+	want := []string{"Brot", "Ich", "brot"}
+	if !reflect.DeepEqual(got.KnownVocabulary, want) {
+		t.Errorf("known vocabulary = %v, want %v", got.KnownVocabulary, want)
+	}
+}

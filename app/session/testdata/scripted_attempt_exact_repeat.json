@@ -155,6 +155,20 @@
    {
     "kind": "state",
     "mode": "listening"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "known_words": 6,
+    "words": [
+     "Hause",
+     "Ich",
+     "gehe",
+     "jetzt",
+     "koche",
+     "nach"
+    ]
    }
   ],
   "port_calls": [
@@ -172,6 +186,7 @@
    "input.next",
    "llm.complete",
    "store.save-attempt",
+   "store.save-evidence",
    "input.next"
   ],
   "spoken": [
@@ -184,7 +199,7 @@
    "Ich gehe nach Hause.",
    "Ich koche jetzt."
   ],
-  "store_calls": 5,
+  "store_calls": 6,
   "final_mode": "listening",
   "attempts": [
    {

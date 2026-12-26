@@ -314,7 +314,7 @@ func (m *Model) transcript(w, h int) ([]string, bool) {
 func (m *Model) layoutTranscript(w int) []string {
 	var out []string
 	for _, e := range m.shell.Events() {
-		out = append(out, transcriptLines(e, w)...)
+		out = append(out, transcriptLines(e, w, m.cfg.TargetLanguage)...)
 	}
 	if len(out) == 0 {
 		return []string{stFaint.Render("Speak, or type a sentence and press Enter.")}
@@ -360,7 +360,7 @@ func (m *Model) helpBox() string {
 		row("Enter", "send your sentence"),
 		row("r", "repeat the last practice sentence"),
 		row("l", "hear the last sentence again"),
-		row("s", "voice the last practice sentence"),
+		row("s", "voice the last practice sentence, or show a hidden one"),
 		row("v", "cycle the voice mode: silent, conversation, hands-off"),
 		row("m", "mute or unmute the microphone"),
 		row("↑ ↓", "scroll the transcript"),

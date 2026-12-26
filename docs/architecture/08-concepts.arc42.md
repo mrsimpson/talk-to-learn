@@ -34,6 +34,9 @@ The difficulty is practice difficulty, not a certified level. The capability mod
 the learner's attempts (`dec-practice-difficulty`): only unaided attempts count, a doubtful one
 counts for nothing, a configured difficulty wins, and it moves only between runs.
 
+So that attempts can be unaided, a sentence the learner knows most words of is asked for by its meaning.
+What is hidden stays hidden on every output until the learner has tried or asked for it.
+
 ```arc42
 :::concept
 id: concept-adaptation-loop

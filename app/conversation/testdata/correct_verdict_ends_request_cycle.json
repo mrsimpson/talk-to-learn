@@ -24,7 +24,7 @@
         "answer": { "verdict": "correct", "target": "Ich möchte ein Brot kaufen", "feedback": "Sehr gut, das war richtig.", "scenario": "" }
       },
       "expected": {
-        "state": { "mode": "listening", "open": true },
+        "state": { "mode": "listening", "sentence": "Ich möchte ein Brot kaufen" },
         "effects": [
           { "kind": "speak", "text": "Sehr gut, das war richtig.", "content": "feedback" },
           { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "content": "practice" }
@@ -51,7 +51,7 @@
         "answer": { "verdict": "correct", "target": "Ich möchte ein Brot kaufen", "feedback": "", "scenario": "" }
       },
       "expected": {
-        "state": { "mode": "listening", "open": true },
+        "state": { "mode": "listening", "sentence": "Ich möchte ein Brot kaufen" },
         "effects": [ { "kind": "speak", "text": "Ich möchte ein Brot kaufen", "content": "practice" } ]
       }
     }

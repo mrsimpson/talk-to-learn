@@ -1,0 +1,12 @@
+{
+  "description": "Whether a sentence is known well enough to be said from memory: at least 80 % of its words are known, compared without regard to case and punctuation. A repeated word counts each time.",
+  "cases": [
+    {"name": "nothing known", "sentence": "Ich gehe nach Hause.", "known": [], "recallable": false},
+    {"name": "all known", "sentence": "Ich gehe nach Hause.", "known": ["Hause", "Ich", "gehe", "nach"], "recallable": true},
+    {"name": "case and punctuation do not matter", "sentence": "ICH gehe, nach hause!", "known": ["Hause", "ich", "Gehe", "nach"], "recallable": true},
+    {"name": "four of five is enough", "sentence": "Ich gehe heute nach Hause", "known": ["Hause", "Ich", "gehe", "nach"], "recallable": true},
+    {"name": "three of four is not", "sentence": "Ich gehe nach Berlin", "known": ["Ich", "gehe", "nach"], "recallable": false},
+    {"name": "a repeated word counts each time", "sentence": "sehr sehr sehr sehr gut", "known": ["sehr"], "recallable": true},
+    {"name": "a sentence without words", "sentence": " ?! ", "known": ["Ich"], "recallable": false}
+  ]
+}

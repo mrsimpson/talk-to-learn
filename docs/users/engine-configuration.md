@@ -107,15 +107,33 @@ With nothing set, the difficulty moves by itself. There are 18 steps, three word
 A1 4/5/6, A2 7/8/9, B1 10/11/12, B2 13/15/17, C1 18/20/22, C2 24/26/28. You start at A1 with six
 words.
 
-- Only answers you give without a sentence in front of you count. An answer to a sentence the tutor
-  showed you does not, and neither does a repeat or a question.
+- Only answers you give without the sentence in front of you count: your own sentences, and the ones
+  you say [from memory](#saying-a-sentence-from-memory). An answer to a sentence the tutor showed you
+  does not count, and neither does a repeat or a question.
 - It moves one step at a time, and only between two runs.
-
-The program does not yet ask you to say a sentence from memory. So only your own free sentences
-count, for example your first one in a run.
 
 A stored pair that is not a step moves to the nearest step of its level. For example, B1 with 6 words
 becomes B1 with 10.
+
+### Saying a sentence from memory
+
+When you already know most of the words of the next sentence (80 percent), the tutor does not give it
+to you. You see its meaning in your mother tongue, marked with `?`, and say it in the language you are
+learning. Any correct wording with the same meaning is accepted. After your answer you see the sentence
+the tutor had in mind.
+
+- `s` shows the sentence early, and voices it if you have voices. Your answer then does not count
+  toward the difficulty.
+- `l` repeats the meaning. A speaking voice mode reads the meaning aloud, not the sentence.
+- A question such as "how do I say coffee?" keeps the sentence hidden, but your next answer does not
+  count.
+
+A sentence with many new words is shown as before, and so is every sentence you have to repeat after a
+correction. Words become known when you use them in a correct answer, so early in a language most
+sentences are shown. There is no setting that switches this off.
+
+If you use your own prompt file (`TUTOR_PROMPT_FILE`), tell it not to write the next sentence into its
+feedback or scenario. A sentence that appears there is shown instead of hidden.
 
 ### Fixing it yourself
 
