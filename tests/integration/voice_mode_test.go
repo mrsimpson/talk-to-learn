@@ -80,7 +80,9 @@ func TestRunSpeaksNothingInSilentModeWithVoices(t *testing.T) {
 		STT:         &fixedSTT{},
 		TTSVoices:   map[string]string{"en": "en_US-lessac-medium", "de": "de_DE-thorsten-medium"},
 		PiperBinary: "/bin/echo",
-		VoiceMode:   "silent",
+		// WHY: afplay exists on macOS only; silent mode never runs the player, it only resolves it.
+		PlayerBinary: "/bin/echo",
+		VoiceMode:    "silent",
 	}
 
 	done := startRun(cfg,

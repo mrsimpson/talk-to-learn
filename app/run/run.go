@@ -98,6 +98,10 @@ type VoiceConfig struct {
 	TTSVoices   map[string]string
 	PiperBinary string
 
+	// WHY: the playback command; empty takes afplay, which exists on macOS only, so a headless run
+	// on another platform needs the override.
+	PlayerBinary string
+
 	// WHY: the TTS engine the learner chose (TTS_PROVIDER) and its key (TTS_KEY, remote only);
 	// empty takes "local", the piper engine.
 	TTSProvider string
@@ -264,7 +268,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 				return err
 			}
 		}
-		playerBin, err := resolveBinary("", "afplay")
+		playerBin, err := resolveBinary(cfg.Voice.PlayerBinary, "afplay")
 		if err != nil {
 			cancel()
 			return err
