@@ -25,7 +25,9 @@ confirmed end of the learner's turn to the first tutor audio must stay below 3 s
    store port.
 
 The first request of a run loads the profile and the attempt log. The learner model chooses the
-difficulty from them and the configuration, and it stays for the run.
+difficulty from them and the configuration, and it stays for the run. It chooses the focus from the log
+too, which every scenario request of the run carries. The first difficulty event says whether the step
+differs from the last run's; later ones bring the counts up to date after an attempt.
 
 ```arc42
 :::runtime-scenario

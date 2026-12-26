@@ -55,7 +55,8 @@
    {
     "kind": "difficulty",
     "level": "A1",
-    "max_sentence_words": 6
+    "max_sentence_words": 6,
+    "answers_needed": 20
    },
    {
     "kind": "timing",
@@ -81,6 +82,13 @@
    {
     "kind": "timing",
     "stage": "speak"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "answers_needed": 20,
+    "answers_counted": 1
    },
    {
     "kind": "transcript",

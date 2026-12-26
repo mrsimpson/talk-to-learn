@@ -154,3 +154,37 @@ func TestDefaultPromptKeepsTheNextSentenceOutOfTheGuidance(t *testing.T) {
 		t.Error("the default prompt lets the guidance give the next sentence away")
 	}
 }
+
+// WHY: the focus must reach a tuned prompt too, in words a model can act on, and never the judge.
+func TestBuildMessagesCarriesTheFocusOutsideTheTemplate(t *testing.T) {
+	for category, plain := range map[string]string{
+		"word-order": "where the words stand", "agreement": "agree with each other",
+		"verb-form": "form of verbs", "noun-form": "form of nouns", "function-word": "articles and prepositions",
+	} {
+		req := session.LLMRequest{Transcript: "hallo", Focus: category}
+		for name, tmpl := range map[string]string{"built-in": "", "custom": "custom {{target_language}}"} {
+			system := BuildMessages(examplePair, tmpl, req)[0].Content
+			// WHY: the built-in prompt lists the categories for the verdict, so only the added
+			// text is searched for the name.
+			note := strings.TrimPrefix(system, BuildMessages(examplePair, tmpl, session.LLMRequest{Transcript: "hallo"})[0].Content)
+			for _, want := range []string{plain, "natural reason to use", "Do not name", "exercise"} {
+				if !strings.Contains(system, want) {
+					t.Errorf("%s, %s: system = %q, want it to carry %q", category, name, system, want)
+				}
+			}
+			if strings.Contains(note, category) {
+				t.Errorf("%s, %s: system = %q, want plain words, not the category name", category, name, system)
+			}
+		}
+		req.Target = "Ich gehe."
+		if got := BuildMessages(examplePair, "", req)[0].Content; strings.Contains(got, plain) {
+			t.Errorf("judge = %q, want no focus", got)
+		}
+	}
+	for _, none := range []string{"", "word-choice", "nonsense"} {
+		got := BuildMessages(examplePair, "custom", session.LLMRequest{Transcript: "hallo", Focus: none})[0].Content
+		if got != "custom" {
+			t.Errorf("focus %q: system = %q, want no text", none, got)
+		}
+	}
+}

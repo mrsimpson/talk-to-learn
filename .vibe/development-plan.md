@@ -57,7 +57,9 @@ Build a conversational, voice-first language learning application ("talk-to-lear
   replay and focus as pure functions in `app/learner`. Slice 2 is built: the answer says attempt or
   interaction and the error category, the conversation records attempts, SQLite keeps them (migration
   003) and the difficulty of a run comes from the log unless `LEVEL` or `MAX_WORDS` pin it. Slice 3 is built: a
-  sentence of mostly known words is cued (mother-tongue side only) until the attempt or the speak key.
+  sentence of mostly known words is cued (mother-tongue side only) until the attempt or the speak key;
+  its words not yet known are named. Slice 4 is built: the focus reaches the scenario request, the panel
+  explains the step and a changed step is said once. Open: a try with a real model, microphone and voice.
 
 ## Notes
 - Project directory was empty at start (only .vibe).

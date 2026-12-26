@@ -69,8 +69,25 @@ cap by configuration, `s`, `f`, `n` and the streak start again.
 
 **Focus.** At most one category goes into the scenario request: the most frequent one among the last 30*
 wrong attempts, if it occurs at least 3* times. Only `word-order`, `agreement`, `verb-form`,
-`noun-form` and `function-word` can be the focus: the tutor can give a natural reason to use them. The tutor is asked to give the learner a natural reason
-to use it, without naming it.
+`noun-form` and `function-word` can be the focus: the tutor can give a natural reason to use them. The
+tutor is asked to give the learner a natural reason to use it, without naming it and without turning the
+conversation into an exercise. The focus is computed once when the profile loads, also in a pinned run.
+It goes into the scenario request, never the judge request, and is added outside the prompt template.
+No focus means no text.
+
+## Visibility
+
+The panel explains the step in one line, from plain numbers that the learner model supplies in the
+difficulty event; the interface only words them.
+
+- Fewer than 20 counted attempts on the step: "getting to know you: 7 of 20 free answers".
+- Otherwise: "31 of your last 40 free answers were right", all counted attempts on the step, without
+  decay.
+- Pinned: "fixed by your settings".
+
+The line follows each attempt; the step changes only between runs. A run that starts on another step
+than the last one says so once ("practice is now A2, 7 words"), without praise or blame, and never for a
+configured difficulty.
 
 ## Cue first
 
@@ -133,8 +150,7 @@ Each slice is usable and green on its own.
    row), and the difficulty comes from the log. Before slice 3 all attempts at a presented sentence were
    shown; only free sentences counted.
 3. **Cue first.** As above.
-4. **Focus and visibility.** The focus reaches the prompt. The panel explains the state in one line, for
-   example "31 of your last 40 free attempts were right; staying at A2, 7 words".
+4. **Focus and visibility.** As above.
 
 Not in scope: spaced review of single words in the prompt (the learner took the vocabulary out of the
 prompt on purpose), a limit on the correction loop, and any change to the ä/e rule.

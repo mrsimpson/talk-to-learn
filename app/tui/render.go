@@ -13,7 +13,7 @@ import (
 // WHY: the transcript is a chat, not a log — each conversational event becomes one or more styled
 // lines with a speaker bar, wrapped at the pane width. The machine's own status (state, difficulty)
 // lives in the header, and the timings stay off the screen entirely (the stream carries them, the
-// view shows none), so transcriptLines returns nil for those kinds. Wrapping happens on the plain
+// view shows none), so transcriptLines returns nil for those kinds, save for a changed step. Wrapping happens on the plain
 // text and the styling is applied per wrapped line, so escape bytes never enter the width count.
 
 // WHY: the learner's words get their own bar and colour, the practice sentence a bold green one
@@ -53,15 +53,19 @@ func transcriptLines(e session.Event, width int, target string) []string {
 		return []string{stDropped.Render(line)}
 	case session.KindFailure:
 		return []string{stFailure.Render(fmt.Sprintf("! %s: %s", e.Stage, e.Text))}
+	case session.KindDifficulty:
+		if !e.Moved {
+			return nil
+		}
+		return chatLines(stTutorBar.Render("·"), stQuiet, fmt.Sprintf("practice is now %s, %d words", e.Level, e.MaxSentenceWords), textW)
 	case session.KindState:
 		// WHY: the machine's step is part of the conversation's story — a faint line, not a
 		// banner, so the learner watches the tutor think (awaiting-llm), judge (judging) and
 		// settle (listening) without the lines shouting over what was said.
 		return []string{stQuiet.Render("· " + e.Mode)}
 	default:
-		// WHY: difficulty and timing are the header's, the panel's and the stream's business, not
-		// the conversation's — the transcript shows what was said, what the machine dropped, and
-		// how it stepped.
+		// WHY: timing is the stream's business, not the conversation's — the transcript shows what
+		// was said, what the machine dropped, how it stepped, and once that practice moved.
 		return nil
 	}
 }

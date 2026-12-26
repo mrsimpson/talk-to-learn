@@ -79,6 +79,9 @@ type Session struct {
 	cue string
 	// WHY: the words of the open sentence the learner has not met, named with its cue.
 	newWords []string
+	// WHY: see loadConstraints: what the log said when the run started, and the counts since.
+	focus    string
+	progress learner.Progress
 	// WHY: the capability model's state — the stored profile the evidence effect applies to, and
 	// the constraints derived from it. Loaded on the first scenario request: the adaptation loop
 	// checks every reply against the constraints, the LLM request carries their projection, and a
@@ -185,6 +188,7 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 				return err
 			}
 			req := LLMRequest{History: history, Transcript: e.Transcript, Difficulty: toDifficulty(s.constraints)}
+			req.Focus = s.focus
 			if state.Cued {
 				req.Recall = state.Sentence
 			}
@@ -220,10 +224,10 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			// plain text; interpreting it is the conductor's job.
 			err = s.recordEvidence(ctx, e.Text)
 		case conversation.EffectRecordAttempt:
-			err = s.deps.Store.SaveAttempt(ctx, s.deps.User, learner.Attempt{
+			err = s.recordAttempt(ctx, learner.Attempt{
 				Run: s.run, Outcome: e.Outcome, Support: e.Support, Category: e.Category,
 				Rung: s.rung, Pinned: s.pinned,
-			})
+			}, records(effects, conversation.EffectRecordEvidence))
 		}
 		if err != nil {
 			return err
@@ -285,7 +289,16 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load attempts: %w", err)
 	}
-	s.rung, s.pinned = learner.Practise(learner.Rung{Level: profile.Level, MaxSentenceWords: profile.MaxSentenceWords}, s.deps.Configured, log)
+	stored := learner.Rung{Level: profile.Level, MaxSentenceWords: profile.MaxSentenceWords}
+	s.rung, s.pinned = learner.Practise(stored, s.deps.Configured, log)
+	// WHY: both are taken from the log once, when the run starts, like the difficulty; only the
+	// counts the learner is told follow the run's own attempts.
+	s.focus = string(learner.Focus(log))
+	moved := false
+	if !s.pinned {
+		s.progress = learner.Replay(stored, log)
+		moved = learner.StepChanged(stored, log, s.rung)
+	}
 	s.run = s.deps.Clock.Now().UTC().Format(time.RFC3339Nano)
 	// WHY: written although nothing was attempted yet — once the configuration is removed, the
 	// log must show that it came after everything counted before.
@@ -298,7 +311,9 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 	s.profile = profile
 	s.constraints = learner.Derive(profile)
 	s.profileLoaded = true
-	s.publishDifficulty()
+	event := s.difficulty()
+	event.Moved = moved
+	s.publish(event)
 	return nil
 }
 
@@ -309,13 +324,45 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 // what the learner has demonstrated. The slice is Derive's fresh copy, published as a read-only
 // snapshot — the next demonstration derives a new one, so the event never sees a mutation.
 func (s *Session) publishDifficulty() {
-	s.publish(Event{
+	s.publish(s.difficulty())
+}
+
+func (s *Session) difficulty() Event {
+	e := Event{
 		Kind:             KindDifficulty,
 		Level:            s.constraints.Level,
 		MaxSentenceWords: s.constraints.MaxSentenceWords,
 		KnownWords:       len(s.constraints.KnownVocabulary),
 		Words:            s.constraints.KnownVocabulary,
-	})
+		Pinned:           s.pinned,
+	}
+	if !s.pinned {
+		e.AnswersRight, e.AnswersCounted, e.AnswersNeeded = s.progress.Correct, s.progress.Cued, learner.EvaluationSize
+	}
+	return e
+}
+
+// WHY: the counts the learner is told follow every attempt. Where evidence is recorded next, its
+// difficulty event carries them.
+func (s *Session) recordAttempt(ctx context.Context, a learner.Attempt, evidenceFollows bool) error {
+	if err := s.deps.Store.SaveAttempt(ctx, s.deps.User, a); err != nil {
+		return err
+	}
+	before := s.progress
+	s.progress = s.progress.Count(a)
+	if s.progress != before && !evidenceFollows {
+		s.publishDifficulty()
+	}
+	return nil
+}
+
+func records(effects []conversation.Effect, kind conversation.EffectKind) bool {
+	for _, e := range effects {
+		if e.Kind == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // WHY: the adaptation loop's evidence effect — the learner demonstrated the sentence, so its

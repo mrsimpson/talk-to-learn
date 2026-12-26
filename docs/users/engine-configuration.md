@@ -115,6 +115,31 @@ words.
 A stored pair that is not a step moves to the nearest step of its level. For example, B1 with 6 words
 becomes B1 with 10.
 
+### What the panel tells you
+
+The panel beside the conversation (`tab` on a narrow screen) shows the step and one line about it:
+
+| Line | Meaning |
+|---|---|
+| `getting to know you: 7 of 20 free answers` | Fewer than 20 answers count on this step so far, too few to judge it. |
+| `31 of your last 40 free answers were right` | All the answers that count on this step. |
+| `fixed by your settings` | `LEVEL` or `MAX_WORDS` is set, so nothing moves. |
+
+A "free answer" is one you gave without the sentence in front of you. The numbers follow each answer,
+but the step only changes between two runs. Older answers weigh less when the step is judged, so the
+share you read is not exactly what decides it. When a run starts on another step than the last one, the
+conversation says so once, for example `practice is now A2, 7 words`.
+
+The step is how hard the practice is made. It is not a certificate and not a measure of your CEFR
+level.
+
+### What you tend to get wrong
+
+When the same kind of form has gone wrong at least three times among your last 30 errors (word order,
+agreement, verb forms, noun forms, or small words such as articles and prepositions), the tutor is
+asked to give you a natural reason to use it. It does not announce it and does not set exercises. This
+also works with your own prompt file and with a fixed difficulty, and is chosen once when a run starts.
+
 ### Saying a sentence from memory
 
 When you already know most of the words of the next sentence (80 percent), the tutor does not give it

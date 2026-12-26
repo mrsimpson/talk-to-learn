@@ -29,3 +29,20 @@ func Practise(stored, configured Rung, log []Attempt) (Rung, bool) {
 	}
 	return practised, true
 }
+
+// WHY: the learner is told when practice starts on another step than it ended on. Without a log
+// the stored pair is what was practised last, with the defaults the program practised for what
+// it does not hold.
+func StepChanged(stored Rung, log []Attempt, now Rung) bool {
+	last := stored
+	if last.Level == "" {
+		last.Level = defaultLevel
+	}
+	if last.MaxSentenceWords <= 0 {
+		last.MaxSentenceWords = defaultMaxSentenceWords
+	}
+	if n := len(log); n > 0 {
+		last = log[n-1].Rung
+	}
+	return last != now
+}

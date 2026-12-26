@@ -67,7 +67,8 @@
      "Ich",
      "gehe",
      "nach"
-    ]
+    ],
+    "answers_needed": 20
    },
    {
     "kind": "timing",
@@ -131,7 +132,10 @@
      "heim",
      "laufe",
      "nach"
-    ]
+    ],
+    "answers_right": 1,
+    "answers_counted": 1,
+    "answers_needed": 20
    }
   ],
   "port_calls": [

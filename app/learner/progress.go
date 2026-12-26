@@ -6,10 +6,12 @@ import "slices"
 // they can change. The prior counts as four attempts at a rate of three in four, which keeps a
 // few lucky or unlucky first answers from reaching a threshold.
 const (
-	decay          = 0.97
-	priorCorrect   = 3.0
-	priorWrong     = 1.0
-	evaluationSize = 20
+	decay        = 0.97
+	priorCorrect = 3.0
+	priorWrong   = 1.0
+	// WHY: exported so an interface can say how many answers are still missing without a second
+	// copy of the number.
+	EvaluationSize = 20
 	upRate         = 0.85
 	downRate       = 0.60
 	movingStreak   = 2
@@ -17,18 +19,19 @@ const (
 
 type Progress struct {
 	Rung Rung `json:"rung"`
-	// WHY: the three counts describe the current rung only; a move or a configured change
-	// starts them again.
+	// WHY: the counts describe the current rung only; a move or a configured change starts them
+	// again. Cued and Correct are real counts, without decay, so they can be told to the learner.
 	Cued    int     `json:"cued"`
+	Correct int     `json:"correct"`
 	Pending int     `json:"pending"`
 	Streak  int     `json:"streak"`
 	Rate    float64 `json:"rate"`
 }
 
 type tally struct {
-	rung                 Rung
-	correct, wrong       float64
-	cued, pending, trend int
+	rung                        Rung
+	correct, wrong              float64
+	cued, right, pending, trend int
 }
 
 // WHY: the difficulty is never stored, it is replayed from the log: the same log gives the same
@@ -42,7 +45,20 @@ func Replay(start Rung, attempts []Attempt) Progress {
 			t.endRun()
 		}
 	}
-	return Progress{Rung: t.rung, Cued: t.cued, Pending: t.pending, Streak: t.trend, Rate: t.rate()}
+	return Progress{Rung: t.rung, Cued: t.cued, Correct: t.right, Pending: t.pending, Streak: t.trend, Rate: t.rate()}
+}
+
+// WHY: one attempt of the running run, counted for what the learner is told. The rung does not
+// move within a run, so nothing is evaluated.
+func (p Progress) Count(a Attempt) Progress {
+	if a.Pinned || !a.scored() || a.Support != SupportCued || NearestRung(a.Rung) != p.Rung {
+		return p
+	}
+	p.Cued++
+	if a.Outcome == OutcomeCorrect {
+		p.Correct++
+	}
+	return p
 }
 
 func (t *tally) add(a Attempt) {
@@ -62,6 +78,7 @@ func (t *tally) add(a Attempt) {
 	hit := 0.0
 	if a.Outcome == OutcomeCorrect {
 		hit = 1
+		t.right++
 	}
 	t.correct = decay*t.correct + hit
 	t.wrong = decay*t.wrong + 1 - hit
@@ -74,7 +91,7 @@ func (t *tally) rate() float64 {
 }
 
 func (t *tally) endRun() {
-	if t.pending < evaluationSize {
+	if t.pending < EvaluationSize {
 		return
 	}
 	t.pending = 0

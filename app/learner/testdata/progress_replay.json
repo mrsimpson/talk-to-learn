@@ -14,6 +14,7 @@
      "max_sentence_words": 6
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -32,6 +33,7 @@
      "max_sentence_words": 10
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -64,6 +66,7 @@
      "max_sentence_words": 6
     },
     "cued": 20,
+    "correct": 20,
     "pending": 0,
     "streak": 1,
     "rate": 0.9479
@@ -109,6 +112,7 @@
      "max_sentence_words": 7
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -156,6 +160,7 @@
      "max_sentence_words": 7
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -235,6 +240,7 @@
      "max_sentence_words": 6
     },
     "cued": 60,
+    "correct": 45,
     "pending": 0,
     "streak": 0,
     "rate": 0.7399
@@ -300,6 +306,7 @@
      "max_sentence_words": 6
     },
     "cued": 80,
+    "correct": 75,
     "pending": 0,
     "streak": 1,
     "rate": 0.9368
@@ -345,6 +352,7 @@
      "max_sentence_words": 6
     },
     "cued": 16,
+    "correct": 16,
     "pending": 16,
     "streak": 0,
     "rate": 0.9407
@@ -403,6 +411,7 @@
      "max_sentence_words": 6
     },
     "cued": 24,
+    "correct": 24,
     "pending": 0,
     "streak": 1,
     "rate": 0.953
@@ -500,6 +509,7 @@
      "max_sentence_words": 7
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -532,6 +542,7 @@
      "max_sentence_words": 6
     },
     "cued": 60,
+    "correct": 60,
     "pending": 0,
     "streak": 1,
     "rate": 0.9687
@@ -590,6 +601,7 @@
      "max_sentence_words": 7
     },
     "cued": 20,
+    "correct": 20,
     "pending": 0,
     "streak": 1,
     "rate": 0.9479
@@ -635,6 +647,7 @@
      "max_sentence_words": 10
     },
     "cued": 20,
+    "correct": 20,
     "pending": 0,
     "streak": 1,
     "rate": 0.9479
@@ -680,6 +693,7 @@
      "max_sentence_words": 6
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -718,6 +732,7 @@
      "max_sentence_words": 6
     },
     "cued": 20,
+    "correct": 20,
     "pending": 0,
     "streak": 1,
     "rate": 0.9479
@@ -766,6 +781,7 @@
      "max_sentence_words": 6
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -812,6 +828,7 @@
      "max_sentence_words": 6
     },
     "cued": 20,
+    "correct": 20,
     "pending": 0,
     "streak": 1,
     "rate": 0.9479
@@ -857,6 +874,7 @@
      "max_sentence_words": 6
     },
     "cued": 20,
+    "correct": 20,
     "pending": 0,
     "streak": 1,
     "rate": 0.9479
@@ -902,6 +920,7 @@
      "max_sentence_words": 7
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -949,6 +968,7 @@
      "max_sentence_words": 6
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -1008,6 +1028,7 @@
      "max_sentence_words": 6
     },
     "cued": 20,
+    "correct": 20,
     "pending": 0,
     "streak": 1,
     "rate": 0.9479
@@ -1054,6 +1075,7 @@
      "max_sentence_words": 18
     },
     "cued": 0,
+    "correct": 0,
     "pending": 0,
     "streak": 0,
     "rate": 0.75
@@ -1112,6 +1134,7 @@
      "max_sentence_words": 28
     },
     "cued": 60,
+    "correct": 60,
     "pending": 0,
     "streak": 3,
     "rate": 0.9687
@@ -1173,6 +1196,7 @@
      "max_sentence_words": 4
     },
     "cued": 60,
+    "correct": 0,
     "pending": 0,
     "streak": -3,
     "rate": 0.0938

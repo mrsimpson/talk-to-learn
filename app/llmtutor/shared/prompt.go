@@ -80,6 +80,27 @@ func recallNote(pair Pair, sentence string) string {
 		" meaning, not the sentence: accept any correct " + pair.TargetLanguage + " wording with the same meaning."
 }
 
+// WHY: the kind of form in plain words; a category a tutor cannot steer towards has none.
+var focusForms = map[string]string{
+	"word-order":    "where the words stand in a sentence",
+	"agreement":     "making words agree with each other",
+	"verb-form":     "the form of verbs, such as person and tense",
+	"noun-form":     "the form of nouns, such as number and case",
+	"function-word": "small grammatical words such as articles and prepositions",
+}
+
+// WHY: added outside the template like the recall note. The learner should meet the form in a
+// conversation and not notice a lesson.
+func focusNote(pair Pair, category string) string {
+	form, ok := focusForms[category]
+	if !ok {
+		return ""
+	}
+	return " The learner often makes mistakes in " + pair.TargetLanguage + " with " + form +
+		": give them a natural reason to use it in what they say next. Do not name it to the learner " +
+		"and do not turn the conversation into an exercise."
+}
+
 // WHY: the placeholders are the whole contract between a tuned prompt and the request: the pair
 // names and codes the model reads and the wire keys by, and the two machine-derived guidance
 // blocks the adaptation loop injects. strings.NewReplacer substitutes in one pass and never
@@ -191,7 +212,7 @@ func BuildMessages(pair Pair, scenarioTmpl string, req session.LLMRequest) []Mes
 	if scenarioTmpl != "" {
 		system = RenderScenario(scenarioTmpl, pair, req.Difficulty, req.RejectedTarget)
 	}
-	system += recallNote(pair, req.Recall)
+	system += recallNote(pair, req.Recall) + focusNote(pair, req.Focus)
 	messages := []Message{{Role: "system", Content: system}}
 	for _, m := range req.History {
 		messages = append(messages, Message{Role: m.Role, Content: m.Content})

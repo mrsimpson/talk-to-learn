@@ -70,7 +70,8 @@
      "Ich",
      "gehe",
      "nach"
-    ]
+    ],
+    "answers_needed": 20
    },
    {
     "kind": "timing",
@@ -131,6 +132,20 @@
    {
     "kind": "timing",
     "stage": "speak"
+   },
+   {
+    "kind": "difficulty",
+    "level": "A1",
+    "max_sentence_words": 6,
+    "known_words": 4,
+    "words": [
+     "Hause",
+     "Ich",
+     "gehe",
+     "nach"
+    ],
+    "answers_needed": 20,
+    "answers_counted": 1
    }
   ],
   "port_calls": [

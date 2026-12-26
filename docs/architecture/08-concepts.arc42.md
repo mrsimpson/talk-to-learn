@@ -37,6 +37,10 @@ counts for nothing, a configured difficulty wins, and it moves only between runs
 So that attempts can be unaided, a sentence the learner knows most words of is asked for by its meaning.
 What is hidden stays hidden on every output until the learner has tried or asked for it.
 
+The learner is not tested openly. The most frequent kind of error becomes a focus that the LLM serves
+with a natural reason to use the form, and the interface words the model's plain numbers to explain the
+step.
+
 ```arc42
 :::concept
 id: concept-adaptation-loop

@@ -24,7 +24,8 @@ import (
 
 // WHY: decoding with unknown fields disallowed pins the wire vocabulary — an event or vector
 // field outside kind, text, mode, stage, duration_ms, reason, practice, translation, level,
-// max_sentence_words, known_words, words, cue, revealed, new fails the test.
+// max_sentence_words, known_words, words, cue, revealed, new, answers_right, answers_counted,
+// answers_needed, pinned, moved fails the test.
 type wireEvent struct {
 	Kind             string   `json:"kind"`
 	Text             string   `json:"text,omitempty"`
@@ -41,6 +42,11 @@ type wireEvent struct {
 	Cue              bool     `json:"cue,omitempty"`
 	Revealed         bool     `json:"revealed,omitempty"`
 	New              []string `json:"new,omitempty"`
+	AnswersRight     int      `json:"answers_right,omitempty"`
+	AnswersCounted   int      `json:"answers_counted,omitempty"`
+	AnswersNeeded    int      `json:"answers_needed,omitempty"`
+	Pinned           bool     `json:"pinned,omitempty"`
+	Moved            bool     `json:"moved,omitempty"`
 }
 
 type scriptedInput struct {
@@ -94,6 +100,8 @@ type scriptedVector struct {
 		Attempts []learner.Attempt `json:"attempts"`
 		// WHY: per request, the hidden sentence it named; only the vectors that cue pin it.
 		Recalled []string `json:"recalled"`
+		// WHY: per request, the focus it carried; only the vectors about the focus pin it.
+		Focused []string `json:"focused"`
 	} `json:"expected"`
 }
 
@@ -232,6 +240,7 @@ type fakeLLM struct {
 	rejected []string
 	// WHY: the hidden sentence each request said the learner was asked from memory.
 	recalled []string
+	focused  []string
 }
 
 func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
@@ -247,6 +256,7 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 	l.difficulties = append(l.difficulties, req.Difficulty)
 	l.rejected = append(l.rejected, req.RejectedTarget)
 	l.recalled = append(l.recalled, req.Recall)
+	l.focused = append(l.focused, req.Focus)
 	if len(l.script) == 0 {
 		l.t.Errorf("unscripted LLM request for %q", req.Transcript)
 		return session.LLMAnswer{}, errors.New("unscripted request")
@@ -461,6 +471,9 @@ func assertOutcome(t *testing.T, v scriptedVector, got outcome) {
 	if v.Expected.Recalled != nil && !sameStrings(got.llm.recalled, v.Expected.Recalled) {
 		t.Errorf("recalled sentences:\n got  %q\n want %q", got.llm.recalled, v.Expected.Recalled)
 	}
+	if v.Expected.Focused != nil && !sameStrings(got.llm.focused, v.Expected.Focused) {
+		t.Errorf("focus per request:\n got  %q\n want %q", got.llm.focused, v.Expected.Focused)
+	}
 	var saved []learner.Attempt
 	for _, a := range got.saved {
 		if a.Run == "" || a.Run != got.saved[0].Run {
@@ -509,6 +522,8 @@ func TestScriptedSessionRecordsAttempts(t *testing.T) {
 		"scripted_cue_wrong_attempt.json",
 		"scripted_cue_hint_and_reveal.json",
 		"scripted_cue_new_word.json",
+		"scripted_focus.json",
+		"scripted_focus_pinned.json",
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := loadVector(t, name)

@@ -207,3 +207,48 @@ func TestApplyDoesNotAddAWordKnownInAnotherCase(t *testing.T) {
 		t.Errorf("known vocabulary = %v, want %v", got.KnownVocabulary, want)
 	}
 }
+
+func TestStandingDuringARun(t *testing.T) {
+	var v struct {
+		Count []struct {
+			Name    string  `json:"name"`
+			Attempt Attempt `json:"attempt"`
+			Cued    int     `json:"cued"`
+			Correct int     `json:"correct"`
+		} `json:"count"`
+		Changed []struct {
+			Name    string `json:"name"`
+			Stored  Rung   `json:"stored"`
+			Last    *Rung  `json:"last"`
+			Now     Rung   `json:"now"`
+			Changed bool   `json:"changed"`
+		} `json:"changed"`
+	}
+	readVector(t, "testdata/standing.json", &v)
+	if len(v.Count) == 0 || len(v.Changed) == 0 {
+		t.Fatal("test vector has no cases")
+	}
+
+	atStart := Progress{Rung: Rung{Level: "A2", MaxSentenceWords: 7}, Cued: 5, Correct: 3}
+	for _, c := range v.Count {
+		t.Run(c.Name, func(t *testing.T) {
+			got := atStart.Count(c.Attempt)
+			want := atStart
+			want.Cued, want.Correct = c.Cued, c.Correct
+			if got != want {
+				t.Errorf("Count = %+v, want %+v", got, want)
+			}
+		})
+	}
+	for _, c := range v.Changed {
+		t.Run(c.Name, func(t *testing.T) {
+			var log []Attempt
+			if c.Last != nil {
+				log = []Attempt{{Run: "earlier", Rung: *c.Last}}
+			}
+			if got := StepChanged(c.Stored, log, c.Now); got != c.Changed {
+				t.Errorf("StepChanged = %v, want %v", got, c.Changed)
+			}
+		})
+	}
+}

@@ -46,7 +46,8 @@
    {
     "kind": "difficulty",
     "level": "B1",
-    "max_sentence_words": 6
+    "max_sentence_words": 6,
+    "pinned": true
    },
    {
     "kind": "timing",
@@ -65,7 +66,8 @@
      "Ich",
      "jetzt",
      "koche"
-    ]
+    ],
+    "pinned": true
    }
   ],
   "port_calls": [

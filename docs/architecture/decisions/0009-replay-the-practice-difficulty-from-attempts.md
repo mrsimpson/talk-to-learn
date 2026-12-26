@@ -60,7 +60,7 @@ with pure functions.
 - **Attempt.** One record per first attempt at a practice sentence: the run, the outcome, whether the
   sentence was shown or cued (said without seeing it), the error category and the step practised. An
   attempt with a missing or unknown outcome is not scored. Neither is an error that the judge puts
-  down to the transcription.
+  down to the transcription. An attempt stays cued when the cue named a word the learner had not met.
 - **Ladder.** 18 steps, three word caps for each of the six levels. A learner without a stored level
   starts at A1 with six words.
 - **Rate.** Only cued attempts count. Older attempts weigh less.
@@ -69,6 +69,8 @@ with pure functions.
 - **Configuration wins.** A configured level or cap pins the difficulty. A pinned record in the log,
   or another step than the replayed one, starts the counting again.
 - **Error categories** choose what to practise. They never move the difficulty.
+- **Visible.** The learner is told the plain counts on the current step, or that the step is fixed, and
+  once that a run starts on another step.
 
 The numbers are judgement, not research. They are in one place in the code: the decay and the
 thresholds in `app/learner/progress.go`, the ladder in `app/learner/ladder.go`.

@@ -30,6 +30,21 @@ func (m *Model) latestDifficulty() *session.Event {
 	return nil
 }
 
+// WHY: says why the step is what it is, in the learner's words. "Last" is every unaided answer on
+// the step, which is what the model counts.
+func standingLine(e session.Event) string {
+	switch {
+	case e.Pinned:
+		return "fixed by your settings"
+	case e.AnswersNeeded == 0:
+		return ""
+	case e.AnswersCounted < e.AnswersNeeded:
+		return fmt.Sprintf("getting to know you: %d of %d free answers", e.AnswersCounted, e.AnswersNeeded)
+	default:
+		return fmt.Sprintf("%d of your last %d free answers were right", e.AnswersRight, e.AnswersCounted)
+	}
+}
+
 func (m *Model) panelLines(w, h int) []string {
 	if w < 1 || h < 1 {
 		return nil
@@ -41,6 +56,11 @@ func (m *Model) panelLines(w, h int) []string {
 		capHead = append(capHead,
 			stDifficulty.Render(diff.Level)+stFaint.Render(fmt.Sprintf(" · max %d words", diff.MaxSentenceWords)),
 			stFaint.Render(fmt.Sprintf("%d known words", diff.KnownWords)))
+		if line := standingLine(*diff); line != "" {
+			for _, l := range strings.Split(ansi.Wrap(line, w, ""), "\n") {
+				capHead = append(capHead, stFaint.Render(l))
+			}
+		}
 	} else {
 		capHead = append(capHead, stFaint.Render("loads with the first turn"))
 	}

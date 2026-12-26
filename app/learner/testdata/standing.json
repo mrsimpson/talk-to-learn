@@ -1,0 +1,17 @@
+{
+  "description": "Where the learner stands during a run: 'count' adds one saved attempt to the progress replayed when the run started, without evaluating it. Only unaided, scored, unpinned attempts on the current rung count. 'changed' says whether a run starts on another rung than the last one practised.",
+  "count": [
+    {"name": "an unaided right answer", "attempt": {"run": "now", "outcome": "correct", "support": "cued", "rung": {"level": "A2", "max_sentence_words": 7}}, "cued": 6, "correct": 4},
+    {"name": "an unaided wrong answer", "attempt": {"run": "now", "outcome": "wrong", "support": "cued", "rung": {"level": "A2", "max_sentence_words": 7}}, "cued": 6, "correct": 3},
+    {"name": "a shown answer", "attempt": {"run": "now", "outcome": "correct", "support": "shown", "rung": {"level": "A2", "max_sentence_words": 7}}, "cued": 5, "correct": 3},
+    {"name": "a doubtful transcript", "attempt": {"run": "now", "outcome": "wrong", "support": "cued", "category": "likely-transcription", "rung": {"level": "A2", "max_sentence_words": 7}}, "cued": 5, "correct": 3},
+    {"name": "another rung", "attempt": {"run": "now", "outcome": "correct", "support": "cued", "rung": {"level": "A2", "max_sentence_words": 8}}, "cued": 5, "correct": 3},
+    {"name": "a pinned record", "attempt": {"run": "now", "rung": {"level": "A2", "max_sentence_words": 7}, "pinned": true}, "cued": 5, "correct": 3}
+  ],
+  "changed": [
+    {"name": "a new learner", "stored": {"level": "", "max_sentence_words": 0}, "last": null, "now": {"level": "A1", "max_sentence_words": 6}, "changed": false},
+    {"name": "the step of the last attempt", "stored": {"level": "A1", "max_sentence_words": 6}, "last": {"level": "A2", "max_sentence_words": 7}, "now": {"level": "A2", "max_sentence_words": 7}, "changed": false},
+    {"name": "moved since the last attempt", "stored": {"level": "A1", "max_sentence_words": 6}, "last": {"level": "A1", "max_sentence_words": 6}, "now": {"level": "A2", "max_sentence_words": 7}, "changed": true},
+    {"name": "a stored pair off the ladder and no attempts", "stored": {"level": "B1", "max_sentence_words": 6}, "last": null, "now": {"level": "B1", "max_sentence_words": 10}, "changed": true}
+  ]
+}

@@ -1,0 +1,567 @@
+{
+ "description": "A configured run has a focus like any other, says only that its difficulty is fixed and announces no step.",
+ "user": "learner-1",
+ "stored": {
+  "level": "A1",
+  "max_sentence_words": 6
+ },
+ "log": [
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r1",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "correct",
+   "support": "cued",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "wrong",
+   "support": "shown",
+   "category": "word-order",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "wrong",
+   "support": "shown",
+   "category": "word-order",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  },
+  {
+   "run": "r2",
+   "outcome": "wrong",
+   "support": "shown",
+   "category": "word-order",
+   "rung": {
+    "level": "A1",
+    "max_sentence_words": 6
+   }
+  }
+ ],
+ "script": {
+  "inputs": [
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "Heute ich gehe"
+    }
+   },
+   {
+    "advance_ms": 0,
+    "input": {
+     "kind": "turn-end",
+     "text": "Heute gehe ich nicht"
+    }
+   }
+  ],
+  "speak_ms": 0,
+  "llm": [
+   {
+    "answer": {
+     "verdict": "wrong",
+     "target": "Heute gehe ich.",
+     "feedback": "Fast.",
+     "utterance": "attempt",
+     "category": "word-order"
+    }
+   },
+   {
+    "answer": {
+     "verdict": "wrong",
+     "utterance": "attempt"
+    }
+   }
+  ]
+ },
+ "expected": {
+  "events": [
+   {
+    "kind": "transcript",
+    "text": "Heute ich gehe"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "awaiting-llm"
+   },
+   {
+    "kind": "difficulty",
+    "level": "B1",
+    "max_sentence_words": 7,
+    "pinned": true
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "correcting"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Fast."
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Heute gehe ich.",
+    "practice": true
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   },
+   {
+    "kind": "transcript",
+    "text": "Heute gehe ich nicht"
+   },
+   {
+    "kind": "timing",
+    "stage": "listen"
+   },
+   {
+    "kind": "state",
+    "mode": "judging"
+   },
+   {
+    "kind": "timing",
+    "stage": "llm"
+   },
+   {
+    "kind": "state",
+    "mode": "correcting"
+   },
+   {
+    "kind": "tutor-text",
+    "text": "Heute gehe ich.",
+    "practice": true
+   },
+   {
+    "kind": "timing",
+    "stage": "speak"
+   }
+  ],
+  "port_calls": [
+   "input.next",
+   "store.load-profile",
+   "store.load-attempts",
+   "store.save-attempt",
+   "llm.complete",
+   "voice.speak",
+   "voice.speak",
+   "store.save-attempt",
+   "input.next",
+   "llm.complete",
+   "voice.speak",
+   "input.next"
+  ],
+  "spoken": [
+   "Fast.",
+   "Heute gehe ich.",
+   "Heute gehe ich."
+  ],
+  "llm_requests": [
+   "Heute ich gehe",
+   "Heute gehe ich nicht (judge of Heute gehe ich.)"
+  ],
+  "store_calls": 4,
+  "final_mode": "correcting",
+  "final_expected": "Heute gehe ich.",
+  "attempts": [
+   {
+    "run": "",
+    "rung": {
+     "level": "B1",
+     "max_sentence_words": 7
+    },
+    "pinned": true
+   },
+   {
+    "run": "",
+    "outcome": "wrong",
+    "support": "cued",
+    "category": "word-order",
+    "rung": {
+     "level": "B1",
+     "max_sentence_words": 7
+    },
+    "pinned": true
+   }
+  ],
+  "focused": [
+   "word-order",
+   ""
+  ]
+ },
+ "configured": {
+  "level": "B1",
+  "max_sentence_words": 0
+ }
+}

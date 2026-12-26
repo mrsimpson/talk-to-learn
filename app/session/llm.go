@@ -40,6 +40,9 @@ type LLMRequest struct {
 	// answers it: they saw only its mother-tongue side, so the model must accept any correct
 	// wording of the same meaning. Empty otherwise.
 	Recall string
+	// WHY: the kind of form the learner should get a reason to use, as the learner model names
+	// it. Empty is none; a judge request has none.
+	Focus string
 }
 
 // WHY: the learner's difficulty constraints in the form the LLM adapter reads — derived from the

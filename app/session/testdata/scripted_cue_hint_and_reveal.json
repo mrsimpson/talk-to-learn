@@ -94,7 +94,8 @@
      "Ich",
      "gehe",
      "nach"
-    ]
+    ],
+    "answers_needed": 20
    },
    {
     "kind": "timing",
@@ -190,7 +191,8 @@
      "Ich",
      "gehe",
      "nach"
-    ]
+    ],
+    "answers_needed": 20
    }
   ],
   "port_calls": [

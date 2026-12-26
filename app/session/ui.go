@@ -68,6 +68,16 @@ type Event struct {
 	// panel renders it). Empty until a demonstration grows it, and an empty vocabulary omits the
 	// key, so the status-only readers see no change.
 	Words []string `json:"words,omitempty"`
+	// WHY: where the learner stands on the current step, as plain numbers the interface words:
+	// the unaided answers counted there, how many were right, and how many are needed before the
+	// step can be judged. A configured difficulty is not judged and only says so.
+	AnswersRight   int  `json:"answers_right,omitempty"`
+	AnswersCounted int  `json:"answers_counted,omitempty"`
+	AnswersNeeded  int  `json:"answers_needed,omitempty"`
+	Pinned         bool `json:"pinned,omitempty"`
+	// WHY: set on the first difficulty event of a run that practises on another step than the
+	// last one.
+	Moved bool `json:"moved,omitempty"`
 }
 
 // WHY: the session calls Publish synchronously — a listener that blocks for long stalls the
