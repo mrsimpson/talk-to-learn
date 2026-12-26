@@ -34,18 +34,20 @@ involves: bb-mic, bb-voice, bb-vad-silero, bb-stt-whispercpp, bb-session, bb-con
 
 ## Correction Loop
 
-Verification of what the learner repeats is deterministic. The LLM supplies the expected result; it
-never decides whether the learner has met it.
+The LLM supplies the expected result. Whether the learner has met it is decided by rule where a rule
+can decide it, and by the LLM for a near miss (`dec-llm-judge`).
 
 1. The structured answer of the LLM carries a verdict and an expected result. The conversation
    enters its verification mode and asks the session to speak.
 2. The learner's next sentence arrives as an input. The conversation compares it with the expected
-   result by rules, without the LLM.
-3. The outcome becomes effects: a mismatch speaks the target again and keeps the mode; a match ends
-   the loop deterministically — the exit is never an LLM decision — and continues the conversation
-   as a fresh turn, so the tutor can react and advance the situation. Recording judged evidence
-   belongs to the adaptation loop.
-4. Commands from the user interface to manage the loop enter through the session, which routes them
+   result by rule. A match ends the loop, is recorded as evidence and continues the conversation as a
+   fresh turn, so the tutor can react and advance the situation. Silence speaks the target again.
+3. Anything else is a near miss. The conversation enters its judging mode, and the session asks the
+   LLM for a verdict on the repeat against the target. An accepted repeat ends the loop, is recorded
+   as evidence, and the reaction in the same answer continues the conversation. A rejected one speaks
+   the same target again.
+4. A malformed verdict, or a failed call, ends the request cycle without evidence.
+5. Commands from the user interface to manage the loop enter through the session, which routes them
    to the voice or the conversation.
 
 ```arc42
@@ -53,7 +55,7 @@ never decides whether the learner has met it.
 id: rs-correction-loop
 title: Correction Loop
 trigger: The LLM judges the learner's answer as wrong
-involves: bb-conversation, bb-learner, bb-session, bb-voice, bb-stt-whispercpp, bb-tts, bb-tts-piper, bb-playback-mac, bb-tui, bb-store-sqlite
+involves: bb-conversation, bb-learner, bb-session, bb-llm-tutor, bb-llm-openai, bb-voice, bb-stt-whispercpp, bb-tts, bb-tts-piper, bb-playback-mac, bb-tui, bb-store-sqlite
 :::
 ```
 
@@ -71,6 +73,28 @@ id: rs-redirect
 title: Intent Changes the Situation
 trigger: The learner says that they want to do something else
 involves: bb-voice, bb-session, bb-conversation, bb-learner, bb-llm-tutor, bb-llm-openai
+:::
+```
+
+## Start with Remote Engines
+
+The learner decides per engine type what may leave the machine (`dec-provider-profiles`).
+
+1. The composition root reads the configuration and resolves the named provider of each engine type to
+   its profile. A remote provider without a key stops the run.
+2. For each remote engine the program names the endpoint and the engine type, never the key.
+3. The factory of the engine type builds the adapter behind the same port. From here on the session
+   and the voice do not know that an engine is remote.
+4. During a turn the remote LLM receives the conversation text, and the remote voice receives the
+   texts to speak. A failed LLM call becomes a visible failure event and a malformed answer; it never
+   switches to another engine.
+
+```arc42
+:::runtime-scenario
+id: rs-remote-engines
+title: Start with Remote Engines
+trigger: The learner starts the program with a remote provider named for an engine type
+involves: bb-app, bb-llm-tutor, bb-llm-tutor-shared, bb-llm-openai, bb-llm-anthropic, bb-tts, bb-tts-remote, bb-session, bb-voice, bb-tui
 :::
 ```
 

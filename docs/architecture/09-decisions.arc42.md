@@ -67,9 +67,9 @@ addresses: qg-performance, risk-latency
 ## Engine Ports with Local and Remote Adapters
 
 Speech-to-text, LLM, text-to-speech and word timing are ports with adapters chosen per engine type
-and per language. Local engines run in-process with models downloaded on first use. One generic
-OpenAI-compatible HTTP adapter serves local servers such as Ollama and, on explicit opt-in, remote
-providers; an embedded llama.cpp adapter is a required option for devices where no server can be
+and per language. Local engines run with models downloaded on first use. An OpenAI-compatible HTTP
+adapter serves local servers such as Ollama; how remote providers are added is refined by
+`dec-provider-profiles`. An embedded llama.cpp adapter is a required option for devices where no server can be
 installed. A single HTTP gateway for everything and hard-wired engines were rejected.
 
 Full record: [decisions/0004-engine-ports-with-local-and-remote-adapters.md](decisions/0004-engine-ports-with-local-and-remote-adapters.md).
@@ -107,9 +107,9 @@ addresses: qg-portability, con-single-user-first
 ## Conversation as a Deterministic State Machine with LLM Content
 
 The learner directs the conversation by speaking; there are no fixed lessons. A small pure state
-machine owns the modes (listening, replying, correcting, redirecting) and the invariants: the
-correction loop ends only by a deterministic comparison with the target, and capability data
-changes only from judged evidence. The LLM supplies content and intent in a structured answer. A
+machine owns the modes and the invariants: it sets the target of the correction loop and moves
+between the modes, and capability data changes only from judged evidence. How a repeat is checked is
+refined by `dec-llm-judge`. The LLM supplies content and intent in a structured answer. A
 fixed lesson machine and a fully LLM-driven flow were compared; the first violates the product
 principle, the second cannot guarantee strict correction.
 
@@ -122,5 +122,45 @@ title: Conversation as a Deterministic State Machine with LLM Content
 status: accepted
 date: 2026-12-15
 addresses: qg-i18n, qg-extensibility, risk-stt-masks-errors, risk-structured-llm, risk-capability-model, risk-intent
+:::
+```
+
+## The LLM Judges Near-Miss Repeats
+
+A repeat that matches the target ends the correction loop by rule, and silence repeats the target by
+rule. Everything in between goes to the LLM, which judges the repeat against the target and writes the
+reaction in one call. A comparison alone kept learners in the loop although their sentence was
+acceptable; the LLM alone would add latency and uncertainty to cases that a rule decides. The price is
+that a lenient judgement can let an error pass.
+
+Full record: [decisions/0007-let-the-llm-judge-near-miss-repeats.md](decisions/0007-let-the-llm-judge-near-miss-repeats.md).
+
+```arc42
+:::decision
+id: dec-llm-judge
+title: The LLM Judges Near-Miss Repeats
+status: accepted
+date: 2026-12-17
+addresses: qg-performance, risk-stt-masks-errors, risk-structured-llm, risk-lenient-judge
+:::
+```
+
+## Engines as Provider Profiles
+
+The learner names a provider per engine type. Its profile holds the wire protocol, the endpoint and
+whether it is remote. Each wire protocol has one adapter behind the unchanged port, built by a factory
+per engine type, so Anthropic and remote voices were added without a change in the core. A remote
+provider needs its name and a key; there is no silent fallback. Reaching other providers only through a
+proxy was rejected, because it is one more process to install and does not cover speech.
+
+Full record: [decisions/0008-describe-engines-as-provider-profiles.md](decisions/0008-describe-engines-as-provider-profiles.md).
+
+```arc42
+:::decision
+id: dec-provider-profiles
+title: Engines as Provider Profiles with One Adapter per Wire Protocol
+status: accepted
+date: 2026-12-21
+addresses: qg-extensibility, con-local-first, risk-structured-llm
 :::
 ```

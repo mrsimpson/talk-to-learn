@@ -61,8 +61,8 @@ parent: dn-learner-machine
 ## Remote Services
 
 Services outside the machine. The model host is used on first use to download files and receives no
-learner data. A remote provider is used only after explicit opt-in for an engine type and receives
-that engine's data (`con-local-first`).
+learner data. A remote LLM provider and a remote voice provider are used only after explicit opt-in,
+each for its engine type, and receive that engine's data (`con-local-first`).
 
 ```arc42
 :::ignore H012 External services; they host no building block of this program :::

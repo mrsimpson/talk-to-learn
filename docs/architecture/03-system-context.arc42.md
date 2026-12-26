@@ -2,8 +2,9 @@
 
 talk-to-learn is one program on the learner's machine. The learner speaks and listens, and uses the
 keyboard for a few commands. The program downloads models from a model
-host on first use. For the LLM it either runs an embedded model or talks to an OpenAI-compatible
-endpoint: a local server such as Ollama, or, only on explicit opt-in, a remote provider.
+host on first use. For the LLM it talks to a local server with an OpenAI-compatible endpoint. Only on
+explicit opt-in, and separately for each engine type, it uses a remote LLM provider or a remote voice
+provider.
 
 ## Learner
 
@@ -52,19 +53,34 @@ requires: if-openai-api
 :::
 ```
 
-## Remote Provider
+## Remote LLM Provider
 
-A remote service such as the OpenAI API or a litellm proxy. It is used only after the learner has
-enabled it explicitly for an engine type, and it then receives that engine's data (for the LLM:
-the conversation text).
+A remote language model, reached through an OpenAI-compatible endpoint (OpenAI, a litellm proxy) or
+through the Anthropic API. It is used only after the learner has named it and given its key. It then
+receives the text of the conversation, including the learner's transcripts, but no audio.
 
 ```arc42
 :::actor
 id: actor-remote-provider
-title: Remote Provider (Opt-In)
+title: Remote LLM Provider (Opt-In)
 type: system
-description: Remote OpenAI-compatible endpoint, active only on explicit opt-in per engine type
-requires: if-openai-api
+description: Remote language model, active only on explicit opt-in; receives the conversation text
+requires: if-openai-api, if-anthropic-api
+:::
+```
+
+## Remote Voice Provider
+
+A remote speech synthesis service such as ElevenLabs or OpenAI. The learner enables it independently
+of the LLM. It receives the texts that the tutor speaks, not what the learner said.
+
+```arc42
+:::actor
+id: actor-remote-voice
+title: Remote Voice Provider (Opt-In)
+type: system
+description: Remote speech synthesis, active only on explicit opt-in; receives the tutor's texts
+requires: if-remote-tts-api
 :::
 ```
 
@@ -75,7 +91,7 @@ requires: if-openai-api
 id: context-overview
 view: context
 notation: mermaid
-aliases: actor_learner=actor-learner, actor_model_host=actor-model-host, actor_llm_server=actor-llm-server, actor_remote_provider=actor-remote-provider, bb_app=bb-app, bb_models=bb-models, bb_llm_openai=bb-llm-openai
+aliases: actor_learner=actor-learner, actor_model_host=actor-model-host, actor_llm_server=actor-llm-server, actor_remote_provider=actor-remote-provider, actor_remote_voice=actor-remote-voice, bb_app=bb-app, bb_models=bb-models, bb_llm_openai=bb-llm-openai, bb_llm_anthropic=bb-llm-anthropic, bb_tts_remote=bb-tts-remote
 :::
 ```
 
@@ -84,14 +100,19 @@ flowchart LR
     actor_learner([Learner])
     actor_model_host([Model host])
     actor_llm_server([Local LLM server])
-    actor_remote_provider([Remote provider])
+    actor_remote_provider([Remote LLM provider])
+    actor_remote_voice([Remote voice provider])
     subgraph program [talk-to-learn]
         bb_app[Program]
         bb_models[Model manager]
-        bb_llm_openai[LLM HTTP adapter]
+        bb_llm_openai[LLM OpenAI-compatible]
+        bb_llm_anthropic[LLM Anthropic]
+        bb_tts_remote[Remote TTS]
     end
     actor_learner -->|if-terminal| bb_app
     actor_model_host -->|if-models| bb_models
     actor_llm_server -->|if-openai-api| bb_llm_openai
     actor_remote_provider -->|if-openai-api| bb_llm_openai
+    actor_remote_provider -->|if-anthropic-api| bb_llm_anthropic
+    actor_remote_voice -->|if-remote-tts-api| bb_tts_remote
 ```

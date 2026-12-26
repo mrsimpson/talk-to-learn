@@ -6,6 +6,9 @@ Date: 2026-12-15
 
 Accepted (2026-12-16, user review)
 
+Amended by [record 7](0007-let-the-llm-judge-near-miss-repeats.md): an exact repeat still ends the
+correction loop by comparison, a near miss is judged by the LLM.
+
 Part of chapter 9: [09-decisions.arc42.md](../09-decisions.arc42.md), decision `dec-conversation-machine`.
 
 ## Context

@@ -9,7 +9,9 @@ concurrency, so it is tested by feeding scripted inputs and asserting effects.
 
 The machine holds the invariants, whatever the LLM says:
 
-- Verification of what the learner says against an expected result is deterministic.
+- The machine alone sets the expected result and moves between modes. A repeat that matches it is
+  accepted by rule; a near miss is judged by the LLM, whose verdict is one more input
+  (`dec-llm-judge`).
 - Capability data changes only from judged evidence.
 - A malformed LLM answer has a defined fallback and never corrupts the state.
 

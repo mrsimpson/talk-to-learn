@@ -6,6 +6,9 @@ Date: 2026-12-15
 
 Accepted (2026-12-16, user review)
 
+Extended by [record 8](0008-describe-engines-as-provider-profiles.md): remote providers are profiles,
+with one adapter per wire protocol instead of one generic HTTP adapter.
+
 Part of chapter 9: [09-decisions.arc42.md](../09-decisions.arc42.md), decision `dec-engine-ports`.
 
 ## Context
