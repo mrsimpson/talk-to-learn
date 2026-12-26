@@ -30,6 +30,10 @@ produces constraints for the LLM and a difficulty target. A deterministic check 
 with the target before it is spoken. A reply that does not fit is regenerated a bounded number of
 times. The loop stays inside the latency budget; its cost is measured.
 
+The difficulty is practice difficulty, not a certified level. The capability model can compute it from
+the learner's attempts alone (`dec-practice-difficulty`): only unaided attempts count, a doubtful one
+counts for nothing, a configured difficulty wins, and it moves only between runs.
+
 ```arc42
 :::concept
 id: concept-adaptation-loop

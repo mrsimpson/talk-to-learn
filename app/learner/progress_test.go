@@ -1,0 +1,144 @@
+package learner
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"reflect"
+	"strconv"
+	"testing"
+)
+
+type attemptBatch struct {
+	Count    int      `json:"count"`
+	Outcome  Outcome  `json:"outcome"`
+	Support  Support  `json:"support"`
+	Category Category `json:"category"`
+	Pinned   bool     `json:"pinned"`
+}
+
+func expand(run string, rung Rung, repeat int, batches []attemptBatch) []Attempt {
+	var attempts []Attempt
+	for range max(repeat, 1) {
+		for _, b := range batches {
+			for range b.Count {
+				attempts = append(attempts, Attempt{Run: run, Outcome: b.Outcome, Support: b.Support, Category: b.Category, Rung: rung, Pinned: b.Pinned})
+			}
+		}
+	}
+	return attempts
+}
+
+func readVector(t *testing.T, path string, into any) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read test vector: %v", err)
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		t.Fatalf("decode test vector: %v", err)
+	}
+}
+
+func TestLadderAndNearestRung(t *testing.T) {
+	var v struct {
+		Ladder  []Rung `json:"ladder"`
+		Nearest []struct {
+			Name   string `json:"name"`
+			Stored Rung   `json:"stored"`
+			Rung   Rung   `json:"rung"`
+		} `json:"nearest"`
+	}
+	readVector(t, "testdata/ladder.json", &v)
+
+	if got := Ladder(); !reflect.DeepEqual(got, v.Ladder) {
+		t.Errorf("ladder = %+v, want %+v", got, v.Ladder)
+	}
+	if len(v.Nearest) == 0 {
+		t.Fatal("test vector has no cases")
+	}
+	for _, c := range v.Nearest {
+		t.Run(c.Name, func(t *testing.T) {
+			if got := NearestRung(c.Stored); got != c.Rung {
+				t.Errorf("NearestRung(%+v) = %+v, want %+v", c.Stored, got, c.Rung)
+			}
+		})
+	}
+}
+
+// WHY: a caller that changes the returned slice must not move every later learner.
+func TestLadderIsACopy(t *testing.T) {
+	Ladder()[0].MaxSentenceWords = 99
+	if got := Ladder()[0].MaxSentenceWords; got != 4 {
+		t.Errorf("first rung cap = %d after a caller wrote to the ladder, want 4", got)
+	}
+}
+
+func TestReplayTheAttemptLog(t *testing.T) {
+	var v struct {
+		Cases []struct {
+			Name  string `json:"name"`
+			Start Rung   `json:"start"`
+			Runs  []struct {
+				Rung    Rung           `json:"rung"`
+				Repeat  int            `json:"repeat"`
+				Batches []attemptBatch `json:"batches"`
+			} `json:"runs"`
+			Expected Progress `json:"expected"`
+		} `json:"cases"`
+	}
+	readVector(t, "testdata/progress_replay.json", &v)
+	if len(v.Cases) == 0 {
+		t.Fatal("test vector has no cases")
+	}
+
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var log []Attempt
+			for i, r := range c.Runs {
+				log = append(log, expand(strconv.Itoa(i), r.Rung, r.Repeat, r.Batches)...)
+			}
+			before := append([]Attempt(nil), log...)
+
+			got := Replay(c.Start, log)
+
+			if math.Abs(got.Rate-c.Expected.Rate) > 1e-4 {
+				t.Errorf("rate = %.4f, want %.4f", got.Rate, c.Expected.Rate)
+			}
+			counted := got
+			counted.Rate = c.Expected.Rate
+			if counted != c.Expected {
+				t.Errorf("progress = %+v, want %+v", got, c.Expected)
+			}
+			if again := Replay(c.Start, log); again != got {
+				t.Errorf("replay is not reproducible: %+v vs %+v", got, again)
+			}
+			if !reflect.DeepEqual(log, before) {
+				t.Error("replay modified the log")
+			}
+		})
+	}
+}
+
+func TestFocusCategory(t *testing.T) {
+	var v struct {
+		Cases []struct {
+			Name     string         `json:"name"`
+			Batches  []attemptBatch `json:"batches"`
+			Expected Category       `json:"expected"`
+		} `json:"cases"`
+	}
+	readVector(t, "testdata/progress_focus.json", &v)
+	if len(v.Cases) == 0 {
+		t.Fatal("test vector has no cases")
+	}
+
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			log := expand("run", Rung{Level: "A1", MaxSentenceWords: 6}, 1, c.Batches)
+			if got := Focus(log); got != c.Expected {
+				t.Errorf("Focus = %q, want %q", got, c.Expected)
+			}
+		})
+	}
+}

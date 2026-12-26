@@ -119,10 +119,14 @@ flowchart LR
 
 The pure model of what the learner can do: proficiency per skill, recurring error patterns and known
 vocabulary. It turns judged evidence into updated capabilities and derives the constraints and the
-difficulty target for the LLM. It does no I/O.
+difficulty target for the LLM. It also owns the rule that moves the practice difficulty
+(`dec-practice-difficulty`): it replays a log of attempts on a ladder of levels and sentence caps,
+and names the error category to practise. It does no I/O and reads no clock. No other block records
+attempts yet, so the difficulty in use still comes from the stored profile.
 
 The package `app/learner` is itself the contract: its exported data types (`Profile`, `Evidence`,
-`Constraints`, `NewProfile`) and functions (`Apply`, `Derive`) are the interface other blocks use.
+`Constraints`, `Attempt`, `Rung`, `Progress`) and functions (`NewProfile`, `Apply`, `Derive`,
+`Replay`, `Focus`, `Ladder`, `NearestRung`) are the interface other blocks use.
 The block is pure and has one implementation forever, so the interface has no contract package
 beside the block; its path is the path of the block.
 

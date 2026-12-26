@@ -1,0 +1,184 @@
+{
+ "description": "The one error category to practise: the most frequent among the last 30 wrong attempts, if it occurs at least 3 times. Batches are 'count' equal attempts, oldest first.",
+ "cases": [
+  {
+   "name": "no attempts",
+   "batches": [],
+   "expected": ""
+  },
+  {
+   "name": "twice is not enough",
+   "batches": [
+    {
+     "count": 2,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    }
+   ],
+   "expected": ""
+  },
+  {
+   "name": "three times is a focus",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "the most frequent category wins",
+   "batches": [
+    {
+     "count": 4,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "verb-form"
+    },
+    {
+     "count": 5,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "word-order"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "a tie goes to the more recent category",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "verb-form"
+    }
+   ],
+   "expected": "verb-form"
+  },
+  {
+   "name": "only the last thirty wrong attempts count",
+   "batches": [
+    {
+     "count": 4,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 30,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": ""
+    }
+   ],
+   "expected": ""
+  },
+  {
+   "name": "correct attempts do not use up the window",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 60,
+     "outcome": "correct",
+     "support": "cued"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "shown and pinned attempts show errors too",
+   "batches": [
+    {
+     "count": 2,
+     "outcome": "wrong",
+     "support": "shown",
+     "category": "word-order"
+    },
+    {
+     "count": 1,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "word-order",
+     "pinned": true
+    }
+   ],
+   "expected": "word-order"
+  },
+  {
+   "name": "a transcription doubt is no error and uses no place",
+   "batches": [
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 40,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "likely-transcription"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "an unknown category is never a focus",
+   "batches": [
+    {
+     "count": 9,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "spelling"
+    },
+    {
+     "count": 3,
+     "outcome": "wrong",
+     "support": "cued",
+     "category": "agreement"
+    }
+   ],
+   "expected": "agreement"
+  },
+  {
+   "name": "unscored attempts are ignored",
+   "batches": [
+    {
+     "count": 5,
+     "outcome": "",
+     "support": "cued",
+     "category": "agreement"
+    },
+    {
+     "count": 5,
+     "outcome": "wrong",
+     "support": "",
+     "category": "agreement"
+    }
+   ],
+   "expected": ""
+  }
+ ]
+}

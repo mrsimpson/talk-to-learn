@@ -88,6 +88,30 @@ definition: A judged observation about the learner's language, for example a ver
 :::
 ```
 
+## Attempt
+
+The difficulty follows what the learner can say without seeing the sentence.
+
+```arc42
+:::glossary-term
+id: term-attempt
+title: Attempt
+definition: The record of a learner's first try at a practice sentence, with its outcome, whether the sentence was shown or had to be recalled, and the difficulty practised.
+:::
+```
+
+## Practice Difficulty
+
+What the tutor adjusts to the learner.
+
+```arc42
+:::glossary-term
+id: term-practice-difficulty
+title: Practice Difficulty
+definition: The level and the sentence-length cap at which the tutor makes the practice; not a certified language level.
+:::
+```
+
 ## Verdict and Expected Result
 
 The verdict is part of the structured answer that the conversation relies on.

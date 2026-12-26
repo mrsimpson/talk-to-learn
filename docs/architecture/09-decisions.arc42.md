@@ -164,3 +164,22 @@ date: 2026-12-21
 addresses: qg-extensibility, con-local-first, risk-structured-llm
 :::
 ```
+
+## Practice Difficulty Replayed from Attempts
+
+The level and the sentence cap move with what the learner does unaided. The learner model replays a
+log of attempts, so the same log gives the same difficulty, and a configured difficulty stays fixed.
+The difficulty moves only between runs. An LLM rating of the level was rejected, because it cannot be
+reproduced. The price is that a judge who is often wrong keeps a learner from moving.
+
+Full record: [decisions/0009-replay-the-practice-difficulty-from-attempts.md](decisions/0009-replay-the-practice-difficulty-from-attempts.md).
+
+```arc42
+:::decision
+id: dec-practice-difficulty
+title: Practice Difficulty Replayed from Attempts
+status: accepted
+date: 2026-12-26
+addresses: risk-capability-model
+:::
+```

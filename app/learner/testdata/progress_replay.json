@@ -1,0 +1,1182 @@
+{
+ "description": "A replay of the attempt log. Every run lists its batches in order (repeated 'repeat' times); a batch is 'count' equal attempts recorded on the run's rung. 'rung' in the result is where the learner practises next; 'cued' counts the unaided attempts on that rung, 'pending' those since the last evaluation, 'streak' the evaluations in a row that were good (positive) or weak (negative), and 'rate' the decayed success rate.",
+ "cases": [
+  {
+   "name": "cold start",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "cold start on a stored rung",
+   "start": {
+    "level": "B1",
+    "max_sentence_words": 10
+   },
+   "runs": [],
+   "expected": {
+    "rung": {
+     "level": "B1",
+     "max_sentence_words": 10
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "one good evaluation does not move",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 20,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9479
+   }
+  },
+  {
+   "name": "up: two good evaluations in a row",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A2",
+     "max_sentence_words": 7
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "down: two weak evaluations in a row",
+   "start": {
+    "level": "A2",
+    "max_sentence_words": 8
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 8
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "verb-form"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 8
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "verb-form"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A2",
+     "max_sentence_words": 7
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "hold: a rate between the thresholds",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "repeat": 5,
+     "batches": [
+      {
+       "count": 3,
+       "outcome": "correct",
+       "support": "cued"
+      },
+      {
+       "count": 1,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "agreement"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "repeat": 5,
+     "batches": [
+      {
+       "count": 3,
+       "outcome": "correct",
+       "support": "cued"
+      },
+      {
+       "count": 1,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "agreement"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "repeat": 5,
+     "batches": [
+      {
+       "count": 3,
+       "outcome": "correct",
+       "support": "cued"
+      },
+      {
+       "count": 1,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "agreement"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 60,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.7399
+   }
+  },
+  {
+   "name": "a middle evaluation breaks the streak",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "repeat": 5,
+     "batches": [
+      {
+       "count": 3,
+       "outcome": "correct",
+       "support": "cued"
+      },
+      {
+       "count": 1,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "agreement"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 40,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 80,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9368
+   }
+  },
+  {
+   "name": "short runs carry over",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 16,
+    "pending": 16,
+    "streak": 0,
+    "rate": 0.9407
+   }
+  },
+  {
+   "name": "short runs are evaluated once enough have gathered",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 24,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.953
+   }
+  },
+  {
+   "name": "short runs move up like long ones",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 8,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A2",
+     "max_sentence_words": 7
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "a long run is one evaluation",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 60,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 60,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9687
+   }
+  },
+  {
+   "name": "counting starts again after a move",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 7
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A2",
+     "max_sentence_words": 7
+    },
+    "cued": 20,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9479
+   }
+  },
+  {
+   "name": "reset: another rung in the log starts again",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "B1",
+      "max_sentence_words": 10
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "B1",
+     "max_sentence_words": 10
+    },
+    "cued": 20,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9479
+   }
+  },
+  {
+   "name": "shown attempts are ignored",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 40,
+       "outcome": "correct",
+       "support": "shown"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 40,
+       "outcome": "correct",
+       "support": "shown"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "shown wrong attempts do not lower the rate",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      },
+      {
+       "count": 40,
+       "outcome": "wrong",
+       "support": "shown",
+       "category": "verb-form"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 20,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9479
+   }
+  },
+  {
+   "name": "unscored attempts are ignored",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "likely-transcription"
+      },
+      {
+       "count": 20,
+       "outcome": "",
+       "support": "cued"
+      },
+      {
+       "count": 20,
+       "outcome": "interaction",
+       "support": "cued"
+      },
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": ""
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "an unscored attempt on another rung resets nothing",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "B1",
+      "max_sentence_words": 10
+     },
+     "batches": [
+      {
+       "count": 1,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "likely-transcription"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 20,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9479
+   }
+  },
+  {
+   "name": "a record without a known rung is ignored",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "",
+      "max_sentence_words": 0
+     },
+     "batches": [
+      {
+       "count": 5,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 20,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9479
+   }
+  },
+  {
+   "name": "a wrong attempt without a category still counts",
+   "start": {
+    "level": "A2",
+    "max_sentence_words": 8
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 8
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A2",
+      "max_sentence_words": 8
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A2",
+     "max_sentence_words": 7
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "pinned attempts move nothing",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued",
+       "pinned": true
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued",
+       "pinned": true
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "a pinned run starts counting again",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 1,
+       "outcome": "correct",
+       "support": "cued",
+       "pinned": true
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 6
+    },
+    "cued": 20,
+    "pending": 0,
+    "streak": 1,
+    "rate": 0.9479
+   }
+  },
+  {
+   "name": "a pinned record without an outcome sets the rung",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 6
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 6
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "C1",
+      "max_sentence_words": 18
+     },
+     "batches": [
+      {
+       "count": 1,
+       "outcome": "",
+       "support": "",
+       "pinned": true
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "C1",
+     "max_sentence_words": 18
+    },
+    "cued": 0,
+    "pending": 0,
+    "streak": 0,
+    "rate": 0.75
+   }
+  },
+  {
+   "name": "the highest rung holds",
+   "start": {
+    "level": "C2",
+    "max_sentence_words": 28
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "C2",
+      "max_sentence_words": 28
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "C2",
+      "max_sentence_words": 28
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "C2",
+      "max_sentence_words": 28
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "correct",
+       "support": "cued"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "C2",
+     "max_sentence_words": 28
+    },
+    "cued": 60,
+    "pending": 0,
+    "streak": 3,
+    "rate": 0.9687
+   }
+  },
+  {
+   "name": "the lowest rung holds",
+   "start": {
+    "level": "A1",
+    "max_sentence_words": 4
+   },
+   "runs": [
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 4
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "verb-form"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 4
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "verb-form"
+      }
+     ]
+    },
+    {
+     "rung": {
+      "level": "A1",
+      "max_sentence_words": 4
+     },
+     "batches": [
+      {
+       "count": 20,
+       "outcome": "wrong",
+       "support": "cued",
+       "category": "verb-form"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "rung": {
+     "level": "A1",
+     "max_sentence_words": 4
+    },
+    "cued": 60,
+    "pending": 0,
+    "streak": -3,
+    "rate": 0.0938
+   }
+  }
+ ]
+}

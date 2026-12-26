@@ -115,7 +115,7 @@ tutor too hard or too easy, and the adaptation loop would work against the learn
 id: risk-capability-model
 title: Capability Model Misleads the Adaptation
 severity: medium
-mitigation: Slow-moving estimates based on evidence only; the model is a pure module that is replaced without touching others; review with real sessions
+mitigation: Slow-moving estimates based on evidence only (dec-practice-difficulty); the model is a pure module that is replaced without touching others; review with real sessions
 :::
 ```
 

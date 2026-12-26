@@ -1,0 +1,32 @@
+{
+  "description": "The ladder of practice difficulty, easiest first, and where a stored pair of level and word cap lands on it. A pair off the ladder maps to the nearest cap of its level, the lower one on a tie. Without a known level a learner starts at A1 with six words.",
+  "ladder": [
+    {"level": "A1", "max_sentence_words": 4},
+    {"level": "A1", "max_sentence_words": 5},
+    {"level": "A1", "max_sentence_words": 6},
+    {"level": "A2", "max_sentence_words": 7},
+    {"level": "A2", "max_sentence_words": 8},
+    {"level": "A2", "max_sentence_words": 9},
+    {"level": "B1", "max_sentence_words": 10},
+    {"level": "B1", "max_sentence_words": 11},
+    {"level": "B1", "max_sentence_words": 12},
+    {"level": "B2", "max_sentence_words": 13},
+    {"level": "B2", "max_sentence_words": 15},
+    {"level": "B2", "max_sentence_words": 17},
+    {"level": "C1", "max_sentence_words": 18},
+    {"level": "C1", "max_sentence_words": 20},
+    {"level": "C1", "max_sentence_words": 22},
+    {"level": "C2", "max_sentence_words": 24},
+    {"level": "C2", "max_sentence_words": 26},
+    {"level": "C2", "max_sentence_words": 28}
+  ],
+  "nearest": [
+    {"name": "nothing stored", "stored": {"level": "", "max_sentence_words": 0}, "rung": {"level": "A1", "max_sentence_words": 6}},
+    {"name": "a pair on the ladder stays", "stored": {"level": "B1", "max_sentence_words": 11}, "rung": {"level": "B1", "max_sentence_words": 11}},
+    {"name": "a cap above the level takes its highest", "stored": {"level": "A2", "max_sentence_words": 12}, "rung": {"level": "A2", "max_sentence_words": 9}},
+    {"name": "a level without a cap counts as six words", "stored": {"level": "B1", "max_sentence_words": 0}, "rung": {"level": "B1", "max_sentence_words": 10}},
+    {"name": "a tie takes the easier rung", "stored": {"level": "B2", "max_sentence_words": 14}, "rung": {"level": "B2", "max_sentence_words": 13}},
+    {"name": "a cap without a level is an A1 cap", "stored": {"level": "", "max_sentence_words": 4}, "rung": {"level": "A1", "max_sentence_words": 4}},
+    {"name": "an unknown level starts at the beginning", "stored": {"level": "Z9", "max_sentence_words": 20}, "rung": {"level": "A1", "max_sentence_words": 6}}
+  ]
+}
