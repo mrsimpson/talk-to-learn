@@ -41,6 +41,7 @@ import is allowed only through a declared interface. The test fails for:
 - a package that belongs to nothing, or an import that is not declared
 - a contract package that holds more than interfaces, types and constants
 - a block that reaches into the parts of another block, even if chapter 5 declares it
+- a helper that is used by a block it does not name in `x-used-by`
 - a declared relation that the code does not use; a blank import does not count
 - a diagram of chapter 5 with an arrow too many, too few or in the wrong direction
 

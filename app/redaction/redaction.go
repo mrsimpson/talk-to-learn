@@ -1,4 +1,4 @@
-package prompting
+package redaction
 
 import (
 	"strings"
@@ -10,10 +10,20 @@ import (
 // excerpt beside the status line — big enough to diagnose, small enough never to flood.
 const maxErrorBodyExcerpt = 1024
 
+const marker = "[redacted]"
+
+// WHY: an empty key would make ReplaceAll insert the marker between every rune.
+func Redact(text, apiKey string) string {
+	if apiKey == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, apiKey, marker)
+}
+
 // WHY: the window must hold a straddling key whole — such a key can end at most at the cap
 // plus the key length — plus the one-byte-past probe; an empty key keeps the original window
-// shape. The adapter reads this many bytes of the error body and hands them to RedactExcerpt.
-func ExcerptWindow(apiKey string) int64 {
+// shape. The client reads this many bytes of the error body and hands them to Excerpt.
+func Window(apiKey string) int64 {
 	return int64(maxErrorBodyExcerpt+1) + int64(len(apiKey))
 }
 
@@ -23,16 +33,15 @@ func ExcerptWindow(apiKey string) int64 {
 // leak: redact before the cut, so a key straddling the cut leaves no matchable fragment; cut
 // after redaction, so marker expansion cannot break the cap; filter last, so no control rune
 // or mangled byte reaches the terminal.
-func RedactExcerpt(raw []byte, apiKey string) string {
-	readCap := ExcerptWindow(apiKey)
+func Excerpt(raw []byte, apiKey string) string {
+	readCap := Window(apiKey)
 	text := string(raw)
 	// WHY: redact before the cut — after truncation a straddling key exists only as a prefix,
 	// and ReplaceAll cannot match a fragment, so its first bytes would reach the TUI. Redact
 	// before the control filter too, so a key carrying control characters is still matchable in
-	// the raw text; an empty key would make ReplaceAll insert the marker between every rune, so
-	// it skips redaction entirely.
+	// the raw text.
+	text = Redact(text, apiKey)
 	if apiKey != "" {
-		text = strings.ReplaceAll(text, apiKey, "[redacted]")
 		// WHY: an unmatched key occurrence always runs to the buffer's end — the bytes after it
 		// were never read — so when the read FILLED the window, a straddling key can sit at the
 		// text's tail as a proper prefix. Redacting an earlier whole copy shrinks the text and

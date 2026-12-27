@@ -15,7 +15,7 @@ aliases: bb_alpha=bb-alpha, bb_beta=bb-beta, bb_gamma=bb-gamma
 ```mermaid
 flowchart LR
     bb_gamma -.->|if-alpha| bb_alpha
-    bb_beta -->|if-alpha| bb_alpha
+    bb_beta -.->|if-alpha| bb_alpha
 ```
 
 ## Alpha
@@ -99,7 +99,8 @@ provider: bb-alpha
 ## Beta
 
 Uses the inside of alpha, keeps a relation alive with a blank import, declares three relations that go
-around an encapsulation, and realizes something it does not require. Six violations.
+around an encapsulation, realizes a contract that its code does not use, and lists another one as
+required and realized. Seven violations.
 
 ```arc42
 :::building-block
@@ -107,7 +108,7 @@ id: bb-beta
 title: Beta
 path: beta
 requires: if-alpha, if-alpha-secret, if-alpha-wire, bb-one
-x-realizes: if-alpha-logic
+realizes: if-alpha, if-alpha-logic
 :::
 ```
 
@@ -161,7 +162,7 @@ path: omega
 
 ### Bad interface
 
-Its path is a provider that is not pure, and it names a realizer that is no child. Violation.
+Its path is a provider that is not pure. Violation.
 
 ```arc42
 :::interface
@@ -169,7 +170,6 @@ id: if-bad
 title: Bad interface
 path: omega
 provider: bb-omega
-x-realized-by: bb-alpha
 :::
 ```
 
@@ -247,5 +247,46 @@ id: bb-pure
 title: Pure
 path: pure
 technology: Go (pure)
+:::
+```
+
+## Helper
+
+Names two users: friend, which is fine, and gamma, which does not require it. It is not pure and it
+requires something. Three violations.
+
+```arc42
+:::building-block
+id: bb-helper
+title: Helper
+path: helper
+requires: bb-pure
+x-used-by: bb-friend, bb-gamma
+:::
+```
+
+## Friend
+
+The named user.
+
+```arc42
+:::building-block
+id: bb-friend
+title: Friend
+path: friend
+requires: bb-helper
+:::
+```
+
+## Stranger
+
+Requires and uses the helper without being named. Two violations.
+
+```arc42
+:::building-block
+id: bb-stranger
+title: Stranger
+path: stranger
+requires: bb-helper
 :::
 ```

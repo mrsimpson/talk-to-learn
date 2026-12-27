@@ -54,7 +54,9 @@ Terse rules for what is not followed naturally. Features are in the development 
 - A parent encapsulates its children. It alone constructs them, and the composition root constructs
   only blocks of the first level. A contract that only the children implement is
   `x-visibility: internal`.
-- In chapter 5 `requires` names every contract a block depends on, `x-realizes` those it implements,
+- A helper for blocks of different parents is a block of pure functions without a contract. It
+  depends on nothing and lists its users in `x-used-by`; nobody else may use it.
+- In chapter 5 `requires` names a contract that a block uses, `realizes` one that it implements,
   and `x-status: planned` a block without code. A blank import does not fulfil a `requires`.
 - No engine types, channels or callbacks in a port contract.
 - The architecture test enforces the purity of the core with a stdlib allowlist: the pure blocks

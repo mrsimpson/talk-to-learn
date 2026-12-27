@@ -95,12 +95,15 @@ func checkDiagram(m *Model, d Diagram) []string {
 	}
 
 	want := map[string]bool{}
+	// WHY: a frame already says that its parts work for it, so the arrow from a part to its own frame
+	// may be left out. If it is drawn, it must be true like any other.
+	optional := map[string]bool{}
 	for _, b := range m.Blocks {
 		from := stand(b.ID)
 		if from == "" || b.Planned {
 			continue
 		}
-		for _, r := range b.Requires {
+		draw := func(r string, implements bool) {
 			label, target := r, r
 			if i := m.Interfaces[r]; i != nil {
 				target = i.Provider
@@ -109,9 +112,17 @@ func checkDiagram(m *Model, d Diagram) []string {
 			}
 			to := stand(target)
 			if to == "" || to == from {
-				continue
+				return
 			}
-			want[arrowKey(from, to, label, slices.Contains(b.Realizes, r))] = true
+			key := arrowKey(from, to, label, implements)
+			want[key] = true
+			optional[key] = implements && slices.Contains(ancestors(m, from), to)
+		}
+		for _, r := range b.Requires {
+			draw(r, false)
+		}
+		for _, r := range b.Realizes {
+			draw(r, true)
 		}
 	}
 	// WHY: one block implements a contract while its hidden child also uses the types of it; the
@@ -135,6 +146,9 @@ func checkDiagram(m *Model, d Diagram) []string {
 		delete(want, key)
 	}
 	for key := range want {
+		if optional[key] {
+			continue
+		}
 		problems = append(problems, fmt.Sprintf("the arrow %q is missing", key))
 	}
 	sort.Strings(problems)

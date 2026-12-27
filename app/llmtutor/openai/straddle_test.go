@@ -20,7 +20,7 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
-// WHY: the test-side mirror of the excerpt cap (maxErrorBodyExcerpt in llmtutor/shared/excerpt.go) — the
+// WHY: the test-side mirror of the excerpt cap (maxErrorBodyExcerpt in app/redaction) — the
 // straddle geometry below places the cut relative to this number, so it must track the
 // production constant.
 const excerptCap = 1024

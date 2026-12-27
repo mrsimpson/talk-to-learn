@@ -62,22 +62,32 @@ func TestRulesCatchViolations(t *testing.T) {
 		got = append(got, v.String())
 	}
 	sort.Strings(got)
-	// WHY: two uses are NOT violations and must stay silent: tests/tests.go imports the inside of
-	// bb-alpha, because tests stand outside the program, and bb-omega uses its child bb-one.
+	// WHY: three uses are NOT violations and must stay silent: tests/tests.go imports the inside of
+	// bb-alpha, because tests stand outside the program, bb-omega uses its child bb-one,
+	// and bb-friend uses the helper that names it.
 	want := []string{
 		"contract: interface if-alpha-logic: logic.go declares a variable",
 		"contract: interface if-alpha-logic: logic.go declares the function Do",
 		`diagram: fixture-diagram: the arrow "bb-gamma implements bb-alpha if-alpha" is not in the model`,
+		`diagram: fixture-diagram: the arrow "bb-beta implements bb-alpha if-alpha-logic" is missing`,
 		`diagram: fixture-diagram: the arrow "bb-beta calls bb-alpha if-alpha-secret" is missing`,
 		`diagram: fixture-diagram: the arrow "bb-beta calls bb-alpha if-alpha-wire" is missing`,
+		"helper: building block bb-helper: a helper with x-used-by must be pure",
+		"helper: building block bb-helper: a helper with x-used-by must not require anything",
+		"helper: building block bb-helper: x-used-by names bb-gamma, which does not require it",
+		"import: stranger imports helper: bb-helper may be used only by bb-friend, bb-gamma",
+		"reach: building block bb-stranger requires bb-helper: bb-helper does not name it in x-used-by",
+		"requires: building block bb-helper requires bb-pure but does not use its package pure",
 		"import: beta imports alpha/inner: bb-beta uses the inside of bb-alpha",
 		"import: gamma imports alpha/port: bb-gamma uses if-alpha without requiring it",
 		"import: gamma imports alpha/secret: if-alpha-secret is internal to bb-alpha",
 		"import: later imports alpha/port: bb-later uses if-alpha without requiring it",
 		"import: omega/two imports omega/one: bb-two uses the inside of bb-one",
-		"model: building block bb-beta realizes if-alpha-logic without requiring it",
+		"model: building block bb-beta both requires and realizes if-alpha:",
+		"realizes: building block bb-beta realizes if-alpha but does not use its package alpha/port",
+		"realizes: building block bb-beta realizes if-alpha-logic but does not use its package alpha/logic",
 		"model: building block bb-delta has no path",
-		"model: interface if-bad: x-realized-by bb-alpha is not a direct child of the provider bb-omega",
+		"model: interface if-bad: path omega is the package of its provider, which is not pure",
 		"model: interface if-beta: path gamma is not inside the path beta of its provider bb-beta",
 		"model: interface if-impure: path impure is the package of its provider, which is not pure",
 		"model: path alpha/port is shared by if-alpha and if-alpha-twin",

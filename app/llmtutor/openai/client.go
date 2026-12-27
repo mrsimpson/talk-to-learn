@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/prompting"
+	"github.com/mrsimpson/talk-to-learn/app/redaction"
 	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
@@ -134,6 +135,6 @@ func (c *Client) Complete(ctx context.Context, req llm.Request) (llm.Answer, err
 }
 
 func (c *Client) errorBodyExcerpt(body io.Reader) string {
-	raw, _ := io.ReadAll(io.LimitReader(body, prompting.ExcerptWindow(c.cfg.APIKey)))
-	return prompting.RedactExcerpt(raw, c.cfg.APIKey)
+	raw, _ := io.ReadAll(io.LimitReader(body, redaction.Window(c.cfg.APIKey)))
+	return redaction.Excerpt(raw, c.cfg.APIKey)
 }
