@@ -93,6 +93,7 @@ func TestModeVoiceFiltersByMode(t *testing.T) {
 	commands := []voice.SpeakCommand{
 		{Text: "Fast richtig.", Content: string(conversation.SpeakFeedback)},
 		{Text: "Du bist in der Bäckerei.", Content: string(conversation.SpeakScenario)},
+		{Text: "Was darf es sein?", Content: string(conversation.SpeakPartner)},
 		{Text: "Ich möchte ein Brot kaufen.", Content: string(conversation.SpeakPractice)},
 		{Text: "Ohne Layer.", Content: ""},
 	}
@@ -101,8 +102,8 @@ func TestModeVoiceFiltersByMode(t *testing.T) {
 		want []string
 	}{
 		{VoiceModeSilent, nil},
-		{VoiceModeConversation, []string{"Du bist in der Bäckerei.", "Ich möchte ein Brot kaufen.", "Ohne Layer."}},
-		{VoiceModeHandsOff, []string{"Fast richtig.", "Du bist in der Bäckerei.", "Ich möchte ein Brot kaufen.", "Ohne Layer."}},
+		{VoiceModeConversation, []string{"Du bist in der Bäckerei.", "Was darf es sein?", "Ich möchte ein Brot kaufen.", "Ohne Layer."}},
+		{VoiceModeHandsOff, []string{"Fast richtig.", "Du bist in der Bäckerei.", "Was darf es sein?", "Ich möchte ein Brot kaufen.", "Ohne Layer."}},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.mode), func(t *testing.T) {

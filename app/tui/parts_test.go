@@ -130,3 +130,27 @@ func TestASentenceToRepeatIsMarked(t *testing.T) {
 		t.Error("the sentence to repeat is not marked")
 	}
 }
+
+func TestTheTurnShowsWhoSaysWhat(t *testing.T) {
+	m := NewModel(NewShell(context.Background(), 100, NewPump(), nil, func() {}))
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Haben Sie einen Termin?", Partner: true, Translation: "Do you have an appointment?"}})
+	m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Ja, um zehn Uhr.", Practice: true, Translation: "Yes, at ten.", Parts: []session.Part{{Text: "um zehn Uhr", Meaning: "at ten"}}}})
+	screen := func() string { return ansi.Strip(m.render()) }
+	at := func(s string) int { return strings.Index(screen(), s) }
+
+	if p, l, o := at("Haben Sie"), at("you can say:"), at("Ja, um zehn"); p < 0 || p >= l || l >= o {
+		t.Errorf("want the partner, the label, then the learner's sentence:\n%s", screen())
+	}
+	if at("Do you have") >= 0 {
+		t.Error("the partner's line is translated before the learner asks")
+	}
+	m.Update(tea.KeyPressMsg{Code: '+', Text: "+"})
+	if at("(Do you have an appointment?)") < 0 || at("um zehn Uhr = at ten") < 0 {
+		t.Errorf("the key does not explain both sentences:\n%s", screen())
+	}
+	m.Update(tea.KeyPressMsg{Code: '+', Text: "+"})
+	if at("Do you have") >= 0 || at("= at ten") >= 0 {
+		t.Error("the key does not hide both again")
+	}
+}

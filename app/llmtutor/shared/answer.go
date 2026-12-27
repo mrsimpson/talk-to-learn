@@ -14,6 +14,7 @@ import (
 type rawAnswer struct {
 	Verdict     *string        `json:"verdict"`
 	Guidance    rawGuidance    `json:"guidance"`
+	Partner     rawBilingual   `json:"partner"`
 	Translation rawTranslation `json:"translation"`
 }
 
@@ -95,6 +96,7 @@ func resolveAnswer(pair Pair, raw rawAnswer) session.LLMAnswer {
 			Feedback: resolveBilingual(pair, raw.Guidance.Feedback),
 			Scenario: resolveBilingual(pair, raw.Guidance.Scenario),
 		},
+		Partner: resolveBilingual(pair, raw.Partner),
 		Translation: session.Translation{
 			Full:  resolveBilingual(pair, raw.Translation.Full),
 			Parts: parts,

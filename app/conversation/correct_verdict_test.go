@@ -65,6 +65,9 @@ func TestCorrectVerdictEndsTheRequestCycleWithTheReply(t *testing.T) {
 			// WHY: a correct verdict speaks the guidance and then the next sentence — the
 			// target when present, marked practice — and stays in listening.
 			wantEffects := guidanceEffects(c.Input.Answer)
+			if c.Input.Answer.Partner != "" {
+				wantEffects = append(wantEffects, Effect{Kind: EffectSpeak, Text: c.Input.Answer.Partner, Content: SpeakPartner})
+			}
 			if c.Input.Answer.Target != "" {
 				wantEffects = append(wantEffects, Effect{Kind: EffectSpeak, Text: c.Input.Answer.Target, Content: SpeakPractice})
 			}

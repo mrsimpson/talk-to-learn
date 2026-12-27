@@ -32,7 +32,8 @@ func bilingualSchema(motherCode, targetCode string) *SchemaNode {
 }
 
 // WHY: the answer schema the machine consumes. verdict is the only two values the machine knows;
-// guidance is the mother-tongue instruction layer (feedback + scenario); translation is the
+// guidance is the mother-tongue instruction layer (feedback + scenario); partner is the line of the
+// role the tutor plays; translation is the
 // practice layer (the bilingual full sentence plus its word glosses). Strict, every key required,
 // no extra keys anywhere: the grammar enforces exactly this shape, so extraction never has to
 // guess. One schema serves the scenario turn and the judge alike — the judge answers with empty
@@ -52,6 +53,7 @@ func VerdictSchema(motherCode, targetCode string) *SchemaNode {
 				Required:   []string{"feedback", "scenario"},
 				Additional: falsePtr(),
 			},
+			"partner": bilingual,
 			"translation": {
 				Type: "object",
 				Properties: map[string]*SchemaNode{
@@ -65,7 +67,7 @@ func VerdictSchema(motherCode, targetCode string) *SchemaNode {
 				Additional: falsePtr(),
 			},
 		},
-		Required:   []string{"verdict", "guidance", "translation"},
+		Required:   []string{"verdict", "guidance", "partner", "translation"},
 		Additional: falsePtr(),
 	}
 }

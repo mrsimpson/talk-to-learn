@@ -377,7 +377,8 @@ path: app/session/ui.go
 A chat request carrying the conductor's log of prior exchanges and the current learner
 sentence, and the structured answer the machine acts on. The answer separates the
 instruction layer — the verdict, the mother-tongue feedback and the scenario narration —
-from the practice layer: the partner's sentence, or on a wrong verdict the sentence to repeat, with
+from the partner's line, which the tutor says in its role, and from the practice layer: the
+sentence the learner can answer with, or on a wrong verdict the sentence to repeat, with
 word-part glosses. The conductor reduces the answer to the machine's language-blind
 input; clients consume the layers separately. The same port judges a near-miss repeat: a
 request that names a target asks for a verdict on the transcript against it and carries no

@@ -341,11 +341,18 @@ func (m *Model) layoutTranscript(w int) []string {
 		if e.Kind == session.KindState {
 			mode = e.Mode
 		}
+		// WHY: the label names whose sentence follows; only the machine's mode tells a suggestion
+		// from a sentence that must be repeated.
+		if e.Practice {
+			label := "you can say:"
+			if mode == modeCorrecting {
+				label = "please say this sentence:"
+			}
+			out = append(out, glossLines(label, max(w, 4)-2)...)
+		}
 		out = append(out, transcriptLines(e, w)...)
-		// WHY: a line of the partner and a sentence to repeat look alike; only the machine's mode
-		// tells them apart.
-		if e.Practice && mode == modeCorrecting {
-			out = append(out, glossLines("please say this sentence", max(w, 4)-2)...)
+		if m.partsOpen[i] && e.Partner && e.Translation != "" {
+			out = append(out, glossLines("("+e.Translation+")", max(w, 4)-2)...)
 		}
 		if m.partsOpen[i] {
 			out = append(out, partLines(e.Parts, w)...)
@@ -397,9 +404,9 @@ func (m *Model) helpBox() string {
 	return m.overlay("Keys", []string{
 		row("Enter", "send your sentence"),
 		row("r", "repeat the last practice sentence"),
-		row("l", "hear the last sentence again"),
-		row("s", "voice the last practice sentence"),
-		row("+", "show or hide the parts of the last sentence and their meaning"),
+		row("l", "hear your partner's last sentence again"),
+		row("s", "hear the sentence you can say"),
+		row("+", "show or hide the parts of your sentence and what your partner said"),
 		row("#", "list all expressions you have met"),
 		row("v", "cycle the voice mode: silent, conversation, hands-off"),
 		row("m", "mute or unmute the microphone"),
@@ -571,7 +578,7 @@ func (m *Model) expressionLines(w, h int) []string {
 	case e == nil:
 		lines = []string{stFaint.Render("loading …")}
 	case len(e.Expressions) == 0:
-		lines = []string{stFaint.Render("Nothing yet. The expressions of your partner's sentences appear here.")}
+		lines = []string{stFaint.Render("Nothing yet. The expressions of the sentences you can say appear here.")}
 	default:
 		lines = append(lines, stFaint.Render(fmt.Sprintf("%d expressions, newest first", len(e.Expressions))), "")
 		for _, p := range e.Expressions {
@@ -608,20 +615,27 @@ func (m *Model) scrollList(code rune) bool {
 	return true
 }
 
-// WHY: the newest practice sentence decides, even without parts — opening an older one would
-// explain a sentence the learner is no longer at. The layout cache does not see this change.
+// WHY: help for the current turn: the newest sentence of the learner opens its parts, and the
+// newest line of the partner its meaning. An older sentence never opens instead, because the
+// learner is no longer at it. The layout cache does not see this change.
 func (m *Model) toggleParts() {
 	events := m.shell.Events()
-	for i := len(events) - 1; i >= 0; i-- {
-		if !events[i].Practice {
-			continue
+	practice, partner := -1, -1
+	for i := len(events) - 1; i >= 0 && events[i].Kind != session.KindTranscript; i-- {
+		if practice < 0 && events[i].Practice {
+			practice = i
 		}
-		if len(events[i].Parts) > 0 {
-			m.partsOpen[i] = !m.partsOpen[i]
-			m.linesRev = -1
+		if partner < 0 && events[i].Partner {
+			partner = i
 		}
-		return
 	}
+	open := !m.partsOpen[practice] && !m.partsOpen[partner]
+	for _, i := range []int{practice, partner} {
+		if i >= 0 {
+			m.partsOpen[i] = open
+		}
+	}
+	m.linesRev = -1
 }
 
 // WHY: a page is the current body height, so pgup/pgdn move by what is actually on screen; before

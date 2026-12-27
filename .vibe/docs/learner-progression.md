@@ -61,7 +61,7 @@ in, and whether with help or without. The LLM already sends such parts with ever
 - The LLM cuts sentences differently each time. So the program names the stored expressions and the LLM
   says which of them the learner used.
 
-Built: every part the partner's sentences bring is stored per user and target language, and the key `#`
+Built: every part of the learner's suggested sentences is stored per user and target language, and the key `#`
 lists them with their meaning and how often they were met. Not built: the situation, the help marker,
 the mark to practise again, the return.
 
@@ -75,8 +75,9 @@ the mark to practise again, the return.
 
 ## Steps
 
-1. **The partner.** The built-in prompt makes the tutor a person in the situation; the key `+` shows the
-   parts of their sentence. See the trial below.
+1. **The partner.** The built-in prompt makes the tutor a person in the situation. After the partner's line
+   the learner gets a sentence they can answer with, and may say something else. The key `+` shows the
+   parts of this sentence and the meaning of the partner's line. See the trial below.
 2. **Controls and suggestions.** Reuses from the unmerged branch: the record of attempts, the success
    rate as the trigger of a suggestion, the focus on a frequent error, the hidden sentence. Not reused:
    the automatic change of difficulty and the rule that 80 % known words hide a sentence.
@@ -89,14 +90,14 @@ model stay in its role, and are the parts usable?
 
 1. Leave `TUTOR_PROMPT_FILE` empty. The panel (Tab) must show "conversation partner (built-in)".
 2. Start with a situation in your mother tongue ("I am in a café") and answer the partner freely.
-3. Press `+` with an empty input line to see the parts of the partner's sentence, and again to hide
-   them. Press `#` for the list of all expressions, and again to return.
+3. Press `+` with an empty input line to see the parts of your sentence and what the partner
+   said, and again to hide both. Press `#` for the list of all expressions, and again to return.
 4. Ask for help in your mother tongue ("what can I say?").
 
-Watch for: a partner who praises, explains or hands out sentences; corrections that do not appear in the
+Watch for: a partner who praises, explains or swaps the two sentences; corrections that do not appear in the
 reply; parts that are missing or wrong.
 
-Limits: the partner's sentence is on screen, also in the speaking modes. The words of free answers do
+Limits: both sentences are on screen, also in the speaking modes. The words of free answers do
 not enter the vocabulary. After an answer that could not be understood, the program asks for a repeat.
 
 ## What the research supports

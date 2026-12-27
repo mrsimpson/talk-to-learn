@@ -73,6 +73,7 @@ type Session struct {
 	answerTarget      string
 	answerTranslation string
 	answerParts       []Part
+	answerPartner     BilingualText
 	// WHY: the log of expressions, loaded with the first use and grown in the run, so the list is
 	// never read from the store again.
 	expressions       []learner.Expression
@@ -132,7 +133,7 @@ func (s *Session) command(ctx context.Context, c Command) error {
 			s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonNothingSpoken})
 			return nil
 		}
-		return s.speak(ctx, s.lastSpoken, s.lastSpokenContent, s.lastSpokenTranslation)
+		return s.listenAgain(ctx)
 	case CommandSpeakLast:
 		// WHY: the explicit "hear it" — voice the last practice sentence through the Speaker (the
 		// gated, on-demand voice), not the conversation Voice. With no practice sentence yet, or
@@ -169,6 +170,7 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 		s.history = append(s.history, Message{Role: RoleUser, Content: in.Text})
 	}
 	var spoken []string
+	partnerSpoke := false
 	for _, e := range effects {
 		var err error
 		switch e.Kind {
@@ -194,8 +196,18 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			if e.Content == conversation.SpeakPractice && e.Text == s.answerTarget {
 				translation = s.answerTranslation
 			}
+			if e.Content == conversation.SpeakPartner && e.Text == s.answerPartner.Target {
+				translation = s.answerPartner.MotherTongue
+			}
 			err = s.speak(ctx, e.Text, e.Content, translation)
-			spoken = append(spoken, e.Text)
+			// WHY: the log goes back to the LLM as its own words. Unmarked, the learner's sentence
+			// would read as if the partner had said it, and the roles would blur.
+			if partnerSpoke && e.Content == conversation.SpeakPractice {
+				spoken = append(spoken, "[suggested to the learner: "+e.Text+"]")
+			} else {
+				spoken = append(spoken, e.Text)
+			}
+			partnerSpoke = partnerSpoke || e.Content == conversation.SpeakPartner
 		case conversation.EffectRecordEvidence:
 			// WHY: the learner demonstrated the target — the conductor records its words as known
 			// vocabulary, in-session and through the store. The machine carried the sentence as
@@ -321,6 +333,7 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 		answer = LLMAnswer{}
 	} else {
 		answer = s.regenerateIfOverlong(ctx, req, answer)
+		s.answerPartner = answer.Partner
 		// WHY: the gloss the interface shows beside the practice sentence — kept for the speaks
 		// this answer's batch produces. A judge answer carries no target and never replaces the
 		// scenario pair: the target re-spoken after a rejected repeat is the scenario's sentence.
@@ -348,12 +361,13 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 			Target:   answer.Translation.Full.Target,
 			Feedback: answer.Guidance.Feedback.MotherTongue,
 			Scenario: answer.Guidance.Scenario.MotherTongue,
+			Partner:  answer.Partner.Target,
 		},
 	})
 }
 
 // WHY: the adaptation loop's bounded regeneration — a scenario reply whose practice sentence
-// exceeds the difficulty target is asked for once more, carrying the rejected sentence so the
+// or partner line exceeds the difficulty target is asked for once more, carrying the rejected sentence so the
 // model can replace it. The second answer is used whatever its length, so a reply can never loop
 // the LLM; the judge path is left alone, because a repeat is judged against its target and its
 // reply carries no practice sentence. A failed regeneration keeps the first answer: the
@@ -365,6 +379,9 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 		return answer
 	}
 	rejected := answer.Translation.Full.Target
+	if learner.ExceedsDifficultyTarget(answer.Partner.Target, s.constraints) {
+		rejected = answer.Partner.Target
+	}
 	if !learner.ExceedsDifficultyTarget(rejected, s.constraints) {
 		return answer
 	}
@@ -381,12 +398,12 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 
 func (s *Session) speak(ctx context.Context, text string, content conversation.SpeakContent, translation string) error {
 	practice := content == conversation.SpeakPractice
-	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation, Parts: s.partsFor(text, practice)})
+	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Partner: content == conversation.SpeakPartner, Translation: translation, Parts: s.partsFor(text, practice)})
 	start := s.deps.Clock.Now()
-	// WHY: the practice layer is the language signal — the practice sentence is the target
-	// language, everything the tutor says around it is the mother tongue.
+	// WHY: the layer is the language signal — the practice sentence and the partner's line are
+	// the target language, everything the tutor says around it is the mother tongue.
 	language := s.deps.Languages.MotherTongueCode
-	if practice {
+	if practice || content == conversation.SpeakPartner {
 		language = s.deps.Languages.TargetLanguageCode
 	}
 	// WHY: the layer rides the command beside the language — the voice modes decide from it
@@ -395,15 +412,35 @@ func (s *Session) speak(ctx context.Context, text string, content conversation.S
 		return fmt.Errorf("speak: %w", err)
 	}
 	s.publishTiming(StageSpeak, start)
-	s.lastSpoken = text
-	s.lastSpokenContent = content
-	s.lastSpokenTranslation = translation
+	// WHY: the suggestion that follows the partner's line does not replace it: listen-again brings
+	// back what the learner has to understand, and 's' voices the suggestion.
+	suggestion := practice && s.state.Mode == conversation.ModeListening && s.lastSpokenContent == conversation.SpeakPartner
+	if !suggestion {
+		s.lastSpoken = text
+		s.lastSpokenContent = content
+		s.lastSpokenTranslation = translation
+	}
 	// WHY: the practice sentence is the target-language sentence to say — kept for the 's'
 	// command, which voices it on demand even though the conversation itself stays text-first.
 	if practice {
 		s.lastPractice = text
 		s.lastPracticeTranslation = translation
 	}
+	return nil
+}
+
+// WHY: asked for by key, so the partner's line is heard in the silent mode too — through the
+// Speaker, like 's'. Everything else keeps to the voice mode.
+func (s *Session) listenAgain(ctx context.Context) error {
+	if s.lastSpokenContent != conversation.SpeakPartner || s.deps.Speaker == nil {
+		return s.speak(ctx, s.lastSpoken, s.lastSpokenContent, s.lastSpokenTranslation)
+	}
+	s.publish(Event{Kind: KindTutorText, Text: s.lastSpoken, Partner: true, Translation: s.lastSpokenTranslation})
+	start := s.deps.Clock.Now()
+	if err := s.deps.Speaker.Speak(ctx, voice.SpeakCommand{Text: s.lastSpoken, Language: s.deps.Languages.TargetLanguageCode, Content: string(conversation.SpeakPartner)}); err != nil {
+		return fmt.Errorf("speak: %w", err)
+	}
+	s.publishTiming(StageSpeak, start)
 	return nil
 }
 
