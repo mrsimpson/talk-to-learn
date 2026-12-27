@@ -1,107 +1,118 @@
 # Learner Progression
 
-Status: brief for the implementation (2026-12-26). Based on two literature reviews and on the code.
-Numbers marked * are judgement, not research. They live in one place in the code, so they can change.
+Status: agreed with the product owner on 2026-12-27; nothing of it is built except the trial (step 1).
+It replaces the brief of 2026-12-26, in which the program moved the difficulty by itself. That version
+is on the branch `claude/learner-progression` and is not merged. Its proposed decision record is not
+taken over; a new one is written when step 2 is built.
 
-## Problem
+Numbers marked * are judgement, not research.
 
-The level never moves: it is configuration. Error patterns are never written. The learner record holds
-only words from repeated corrections.
+## Goal
 
-A plain success rate would not fix this. The program shows the next practice sentence in full, so a
-"correct" attempt is often reading aloud. An utterance in the mother tongue also gets the verdict
-"correct" although nothing was practised. Counting either would promote almost everybody.
+The learner understands what somebody says in a situation and answers in their own words.
+
+Today the program practises something else: the learner reads a sentence aloud, and everything around
+it is in the mother tongue. Nobody speaks the target language to them, and they never say something of
+their own.
+
+## Principles
+
+1. **A conversation, not a series of sentences.** The tutor plays a person who speaks the target
+   language. The learner shows by a fitting answer that they understood.
+2. **The program observes and suggests, the learner decides.** Nothing gets harder or easier by itself.
+3. **Help is there when asked for**, in small steps, and never on screen unasked.
+4. **Correction inside the conversation.** The partner uses the right form in the reply. Repeating a
+   sentence is for errors that prevent understanding or keep coming back.
+5. **Expressions, not single words.** "einen Tee" is learned with its article and its form. No
+   dictionary and no base forms are needed for that.
+
+## Three controls
+
+| Control | Easier | Harder |
+|---|---|---|
+| Language | A1 | C2 |
+| Sentence length | short | long |
+| Support | repeat, then build from parts | answer freely |
+
+- The learner changes them at any time, by key or by saying so. The values are stored per target
+  language.
+- The support control sets how a turn starts. Help for a single sentence never changes it.
+
+## Suggestions
+
+- The program decides from the recorded answers when a suggestion is due. The LLM only words it.
+- One control at a time: first less support, then longer sentences, then harder language.
+- In both directions, at the end of a scene, never in the middle of one.
+- After a "no" the same suggestion rests for some scenes*.
+
+## Help in a turn
+
+Hear it again; see the text; see the parts with their meaning; get an idea of what to say; get one or
+two expressions for it; see a whole sentence.
+
+## Vocabulary
+
+A store of expressions the learner can look at: the expression, its meaning, the situations it was used
+in, and whether with help or without. The LLM already sends such parts with every sentence.
+
+- An expression is learned when it was used without help in another situation than the first one.
+- The learner can mark an expression to practise again.
+- To bring one back, two or three* of them go into a request, so that the LLM creates a situation for
+  them. The full list stays out of the prompt, as decided on 2026-12-22.
+- The LLM cuts sentences differently each time. So the program names the stored expressions and the LLM
+  says which of them the learner used.
+
+## Who does what
+
+| | |
+|---|---|
+| LLM | the situation, the partner, language that fits the controls, whether an answer was understood and correct, the parts |
+| Program | what help was needed, what goes wrong again and again, the store of expressions, when to suggest |
+| Learner | the three controls, what to practise again |
+
+## Steps
+
+1. **Trial.** A prompt file turns the tutor into a partner; the key `+` shows the parts. See below.
+2. **Controls and suggestions.** Reuses from the unmerged branch: the record of attempts, the success
+   rate as the trigger of a suggestion, the focus on a frequent error, the hidden sentence. Not reused:
+   the automatic change of difficulty and the rule that 80 % known words hide a sentence.
+3. **Vocabulary** with expressions and their return.
+
+## The trial
+
+It answers three questions before anything else is built: does it feel like a conversation, does the
+model stay in its role, and are the parts usable?
+
+1. In `.env.local`:
+
+   ```
+   TUTOR_PROMPT_FILE=.vibe/trials/conversation-partner.md
+   LEVEL=A1
+   MAX_WORDS=15
+   VOICE_MODE=conversation
+   ```
+
+   Without voices leave `VOICE_MODE` out. The path is relative to the folder you start the program in.
+2. Start with a situation in your mother tongue ("I am in a café") and answer the partner freely.
+3. Press `+` with an empty input line to see the parts of the partner's sentence, and again to hide
+   them.
+4. Ask for help in your mother tongue ("what can I say?").
+
+Watch for: a partner who praises, explains or hands out sentences; corrections that do not appear in the
+reply; parts that are missing or wrong.
+
+Limits: the partner's sentence is on screen, also in the speaking modes. The words of free answers do
+not enter the vocabulary. After an answer that could not be understood, the program asks for a repeat.
 
 ## What the research supports
 
 | Finding | Confidence | Consequence |
 |---|---|---|
-| Interaction and output help, input alone is not enough ([Shintani et al.](https://espace.curtin.edu.au/handle/20.500.11937/54469)) | moderate to strong | Keep the conversation, no lessons |
-| Prompting the learner to find the form beats handing it over ([Lyster and Saito](https://www.cambridge.org/core/product/4999EE1C8379B2BF026B148EAF373CA1)) | moderate | Cue first, show second |
-| Later use in a new sentence predicts development, immediate repetition does not ([study](https://eprints.lancs.ac.uk/id/eprint/59835)) | moderate, correlational | A repeat never counts toward the level |
-| An echo of what the tutor just said is not evidence of a structure ([Pallotti and Peloso](https://benthamopen.com/DOWNLOAD-PDF/TOALJ-1-77)) | moderate | Separate supported from independent attempts |
-| Spacing helps ([meta-analysis](https://eld.bl.uk/catalog/100152978253_0x000001)) | strong | Bring a weak spot back later, not at once |
-| A decayed success rate mostly agrees with complex mastery models; "N in a row" is poor under noise ([Pelanek](https://www.fi.muni.cz/~xpelanek/publications/mastery-modeling.pdf)) | high | Simple model, no fitted parameters |
-| The "85 % rule" is derived for binary classifiers, not for language ([preprint](https://www.biorxiv.org/content/10.1101/255182v1.full.pdf)) | high | Do not cite it as a reason |
+| Interaction and output help, input alone is not enough ([Shintani et al.](https://espace.curtin.edu.au/handle/20.500.11937/54469)) | moderate to strong | A conversation at the centre |
+| Prompting the learner to find the form beats handing it over ([Lyster and Saito](https://www.cambridge.org/core/product/4999EE1C8379B2BF026B148EAF373CA1)) | moderate | Help in small steps; compare with correction in the reply after the trial |
+| Later use in a new sentence predicts development, immediate repetition does not ([study](https://eprints.lancs.ac.uk/id/eprint/59835)) | moderate, correlational | Learned means used in another situation |
+| An echo of what the tutor just said is not evidence of a structure ([Pallotti and Peloso](https://benthamopen.com/DOWNLOAD-PDF/TOALJ-1-77)) | moderate | Record with or without help |
+| Spacing helps ([meta-analysis](https://eld.bl.uk/catalog/100152978253_0x000001)) | strong | Bring expressions back later, not at once |
 | LLM level ratings are unreliable without examples ([Finnish study](https://aclanthology.org/2025.aaas-1.2.pdf)) | high | The LLM never rates the level |
 
 Several sources were read as abstracts only. Verify a source before you cite it in a decision record.
-
-## Principles
-
-1. **The learner notices a conversation, not a test.** No scores or exercises in the dialogue.
-2. **The level is practice difficulty**, not a certified CEFR level. Say so in the interface.
-3. **Pure and replayable.** Same log, same result. No clock, no I/O in `app/learner`.
-4. **The configuration wins.** `LEVEL` or `MAX_WORDS` set means pinned: attempts are recorded, nothing
-   moves. Without them the difficulty moves by itself.
-5. **It never moves during a run.** Difficulty is computed when the profile loads.
-6. **In doubt, do not count.** Missing or unknown data is unscored.
-
-## Model
-
-**Attempt.** One record per first attempt at a practice sentence: run, outcome (correct or wrong),
-support (shown or cued), error category if wrong, and the rung at that time.
-
-Not scored: a repeat in the correction loop, an interaction in the mother tongue, an empty transcript,
-a malformed or failed answer, the category `likely-transcription`. An utterance that is not an attempt
-at the presented sentence but is the learner's own practice sentence counts as cued.
-
-**Ladder.** 18 rungs: six levels, three word caps each*.
-A1 4/5/6, A2 7/8/9, B1 10/11/12, B2 13/15/17, C1 18/20/22, C2 24/26/28.
-Without a stored level a learner starts at A1/6, as today. A stored pair that is not on the ladder maps
-to the nearest rung of its level.
-
-**Rate.** Only cued attempts count. Per attempt: `s = 0.97 s + y`, `f = 0.97 f + (1 - y)`,
-rate `m = (s + 3) / (s + f + 4)`*. `n` counts the cued attempts on the rung.
-
-**Moves.** Evaluate at the end of a run once 20* cued attempts have gathered since the last evaluation;
-shorter runs carry over. Up one rung: `m >= 0.85`* in two evaluations in a row and `n >= 40`*. Down one
-rung: `m <= 0.60`* in two in a row and `n >= 40`. After a move, or when the learner sets the level or
-cap by configuration, `s`, `f`, `n` and the streak start again.
-
-**Error categories** (the LLM picks one, only for a wrong verdict): `word-choice`, `missing-word`,
-`extra-word`, `word-order`, `agreement`, `verb-form`, `noun-form`, `function-word`, `meaning`,
-`likely-transcription`, `other`. They choose the focus; they never move the level.
-
-**Focus.** At most one category goes into the scenario request: the most frequent one among the last 30*
-wrong attempts, if it occurs at least 3* times. The tutor is asked to give the learner a natural reason
-to use it, without naming it.
-
-## Cue first
-
-The next practice sentence is **cued** when at least 80 %* of its words are known: the learner sees the
-mother-tongue side and says the sentence in the target language. Otherwise it is **shown**, as today.
-Every correct first attempt adds its words to the known ones, shown or cued, so new material becomes
-cued material.
-
-- The key that voices the sentence also reveals it, and the attempt then counts as shown.
-- A cued sentence is neither spoken nor shown in the target language before the attempt or the reveal.
-  This holds in every voice mode and in the event stream: an event must not carry the hidden text.
-- Another correct wording is correct. The LLM judges meaning and grammar, not equality with the cue.
-- After the attempt the target sentence becomes visible.
-- A sentence to repeat in the correction loop is always shown.
-
-## Slices
-
-Each slice is usable and green on its own.
-
-1. **Model.** Attempt, ladder, rate, moves and focus as pure functions in `app/learner`, with JSON
-   vectors: cold start, up, down, hold, carry-over of short runs, reset, shown attempts ignored,
-   unscored attempts ignored, pinned.
-2. **Record.** The answer of the LLM says whether the utterance was an attempt or an interaction, and
-   names the error category. Interactions stop being recorded as demonstrated words (record 7, OPEN).
-   The session records attempts, SQLite stores them (new migration, user and target language on every
-   row), and the difficulty comes from the log. Until slice 3 all attempts at a presented sentence are
-   shown, so nothing moves yet.
-3. **Cue first.** As above.
-4. **Focus and visibility.** The focus reaches the prompt. The panel explains the state in one line, for
-   example "31 of your last 40 free attempts were right; staying at A2, 7 words".
-
-Not in scope: spaced review of single words in the prompt (the learner took the vocabulary out of the
-prompt on purpose), a limit on the correction loop, and any change to the ä/e rule.
-
-## Open
-
-- The error rate of the LLM judge is unknown. In a toy simulation, 20 % wrong verdicts kept a learner
-  from moving up. The model then stays where it is; no smoothing repairs that.
-- Word caps suit languages with separated words only.
