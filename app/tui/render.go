@@ -60,6 +60,14 @@ func transcriptLines(e session.Event, width int) []string {
 	}
 }
 
+func partLines(parts []session.Part, width int) []string {
+	var out []string
+	for _, p := range parts {
+		out = append(out, glossLines(p.Text+" = "+p.Meaning, max(width, 4)-2)...)
+	}
+	return out
+}
+
 // WHY: one bar, then the text wrapped under it — the bar marks the speaker, the wrapped lines are
 // the speaker's words.
 func chatLines(bar string, style lipgloss.Style, text string, textW int) []string {

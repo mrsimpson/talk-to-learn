@@ -72,6 +72,7 @@ type Session struct {
 	// still matches the scenario answer that set it.
 	answerTarget      string
 	answerTranslation string
+	answerParts       []Part
 	// WHY: the capability model's state — the stored profile the evidence effect applies to, and
 	// the constraints derived from it. Loaded on the first scenario request: the adaptation loop
 	// checks every reply against the constraints, the LLM request carries their projection, and a
@@ -316,6 +317,7 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 		if answer.Translation.Full.Target != "" {
 			s.answerTarget = answer.Translation.Full.Target
 			s.answerTranslation = answer.Translation.Full.MotherTongue
+			s.answerParts = partsOf(answer.Translation.Parts)
 		}
 	}
 	return s.step(ctx, conversation.Input{
@@ -362,7 +364,7 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 
 func (s *Session) speak(ctx context.Context, text string, content conversation.SpeakContent, translation string) error {
 	practice := content == conversation.SpeakPractice
-	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation})
+	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Translation: translation, Parts: s.partsFor(text, practice)})
 	start := s.deps.Clock.Now()
 	// WHY: the practice layer is the language signal — the practice sentence is the target
 	// language, everything the tutor says around it is the mother tongue.
@@ -393,13 +395,33 @@ func (s *Session) speak(ctx context.Context, text string, content conversation.S
 // conversation state (lastSpoken and the history stay as they are): hearing the sentence is not
 // saying it, and the conductor must not mistake the two.
 func (s *Session) speakLastPractice(ctx context.Context) error {
-	s.publish(Event{Kind: KindTutorText, Text: s.lastPractice, Practice: true, Translation: s.lastPracticeTranslation})
+	s.publish(Event{Kind: KindTutorText, Text: s.lastPractice, Practice: true, Translation: s.lastPracticeTranslation, Parts: s.partsFor(s.lastPractice, true)})
 	start := s.deps.Clock.Now()
 	if err := s.deps.Speaker.Speak(ctx, voice.SpeakCommand{Text: s.lastPractice, Language: s.deps.Languages.TargetLanguageCode, Content: string(conversation.SpeakPractice)}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
 	s.publishTiming(StageSpeak, start)
 	return nil
+}
+
+// WHY: matched by sentence like the translation — the parts belong to the last answer's sentence
+// and to no other.
+func (s *Session) partsFor(text string, practice bool) []Part {
+	if !practice || text != s.answerTarget {
+		return nil
+	}
+	return s.answerParts
+}
+
+// WHY: a part without both sides explains nothing.
+func partsOf(texts []BilingualText) []Part {
+	var parts []Part
+	for _, t := range texts {
+		if t.Target != "" && t.MotherTongue != "" {
+			parts = append(parts, Part{Text: t.Target, Meaning: t.MotherTongue})
+		}
+	}
+	return parts
 }
 
 func (s *Session) publish(e Event) {
