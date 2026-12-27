@@ -71,13 +71,16 @@ type Model struct {
 	lines    []string
 	linesRev int
 	linesW   int
+	// WHY: which sentence shows its parts, by its place in the event stream. They are a help the
+	// learner asks for, so every new sentence starts without them.
+	partsOpen map[int]bool
 	// WHY: the last rendered body height, so pgup/pgdn move by a real page even before the first
 	// paint has set it.
 	lastBodyH int
 }
 
 func NewModel(shell *Shell) *Model {
-	return &Model{shell: shell, width: shell.Width()}
+	return &Model{shell: shell, width: shell.Width(), partsOpen: map[int]bool{}}
 }
 
 // WHY: the wiring injects the engine config once, before the first paint — the view reads it every
@@ -313,8 +316,11 @@ func (m *Model) transcript(w, h int) ([]string, bool) {
 // shows none). An empty conversation invites the first sentence.
 func (m *Model) layoutTranscript(w int) []string {
 	var out []string
-	for _, e := range m.shell.Events() {
+	for i, e := range m.shell.Events() {
 		out = append(out, transcriptLines(e, w)...)
+		if m.partsOpen[i] {
+			out = append(out, partLines(e.Parts, w)...)
+		}
 	}
 	if len(out) == 0 {
 		return []string{stFaint.Render("Speak, or type a sentence and press Enter.")}
@@ -343,9 +349,12 @@ func (m *Model) footer(w int) string {
 	hint := func(k, label string) string { return stKey.Render(k) + " " + stFaint.Render(label) }
 	hints := []string{
 		hint("r", "repeat"), hint("l", "listen"), hint("s", "speak"),
-		hint("v", "voice"), hint("m", "mute"), hint("↑↓", "scroll"), hint("?", "keys"), hint("q", "quit"),
+		hint("+", "parts"), hint("v", "voice"), hint("m", "mute"), hint("?", "keys"), hint("q", "quit"),
 	}
-	if !m.wide() {
+	// WHY: 80 columns do not hold every hint; scrolling is the one a learner finds without help.
+	if m.wide() {
+		hints = append(hints, hint("↑↓", "scroll"))
+	} else {
 		hints = append(hints, hint("tab", "panel"))
 	}
 	return " " + strings.Join(hints, "  ")
@@ -361,6 +370,7 @@ func (m *Model) helpBox() string {
 		row("r", "repeat the last practice sentence"),
 		row("l", "hear the last sentence again"),
 		row("s", "voice the last practice sentence"),
+		row("+", "show or hide the parts of the last sentence and their meaning"),
 		row("v", "cycle the voice mode: silent, conversation, hands-off"),
 		row("m", "mute or unmute the microphone"),
 		row("↑ ↓", "scroll the transcript"),
@@ -488,10 +498,28 @@ func (m *Model) press(key tea.Key) {
 		m.shell.KeyPress(KeyMute)
 	case "v":
 		m.shell.KeyPress(KeyVoiceMode)
+	case "+":
+		m.toggleParts()
 	case "?":
 		m.help = true
 	default:
 		m.shell.Type(key.Text)
+	}
+}
+
+// WHY: the newest practice sentence decides, even without parts — opening an older one would
+// explain a sentence the learner is no longer at. The layout cache does not see this change.
+func (m *Model) toggleParts() {
+	events := m.shell.Events()
+	for i := len(events) - 1; i >= 0; i-- {
+		if !events[i].Practice {
+			continue
+		}
+		if len(events[i].Parts) > 0 {
+			m.partsOpen[i] = !m.partsOpen[i]
+			m.linesRev = -1
+		}
+		return
 	}
 }
 

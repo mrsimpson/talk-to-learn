@@ -48,6 +48,9 @@ type Event struct {
 	// translation beside it. Empty on every other event, and on a practice sentence whose answer
 	// carried no translation.
 	Translation string `json:"translation,omitempty"`
+	// WHY: the building blocks of the practice sentence with their meaning, as the LLM cut them, so
+	// a client can offer them one step before the full translation. Omitted when there are none.
+	Parts []Part `json:"parts,omitempty"`
 	// WHY: the difficulty event's own fields — the current target the adaptation loop checks
 	// replies against. Meaningful only on a difficulty event; a reader switches on the kind first.
 	Level            string `json:"level,omitempty"`
@@ -58,6 +61,11 @@ type Event struct {
 	// panel renders it). Empty until a demonstration grows it, and an empty vocabulary omits the
 	// key, so the status-only readers see no change.
 	Words []string `json:"words,omitempty"`
+}
+
+type Part struct {
+	Text    string `json:"text"`
+	Meaning string `json:"meaning"`
 }
 
 // WHY: the session calls Publish synchronously — a listener that blocks for long stalls the
