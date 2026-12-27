@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-var Arc42CLI = []string{"npx", "-y", "@doctc/arc42@0.38.0"}
+var Arc42CLI = []string{"npx", "-y", "@doctc/arc42@0.39.0"}
 
 const ActorDir = "tests"
 

@@ -326,23 +326,27 @@ id: bb-voice-whitebox
 view: building-block
 notation: mermaid
 roots: bb-voice
-aliases: bb_voice=bb-voice, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts=bb-tts, bb_playback_mac=bb-playback-mac
+aliases: bb_voice=bb-voice, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts=bb-tts, bb_playback_mac=bb-playback-mac, bb_models=bb-models
 :::
 ```
 
 ```mermaid
 flowchart LR
-    bb_mic[Microphone]
-    bb_vad_silero[Voice activity]
-    bb_stt_whispercpp[Speech-to-text]
-    bb_voice[Voice]
-    bb_tts[Speech synthesis]
-    bb_playback_mac[Playback]
+    subgraph bb_voice [Voice]
+        bb_mic[Microphone]
+        bb_vad_silero[Voice activity]
+        bb_stt_whispercpp[Speech-to-text]
+        bb_tts[Speech synthesis]
+        bb_playback_mac[Playback]
+    end
+    bb_models[Model manager]
     bb_mic -.->|if-audio-in| bb_voice
     bb_vad_silero -.->|if-vad| bb_voice
     bb_stt_whispercpp -.->|if-stt| bb_voice
     bb_tts -.->|if-tts| bb_voice
     bb_playback_mac -.->|if-playback| bb_voice
+    bb_tts -->|if-models| bb_models
+    bb_voice -->|if-models| bb_models
 ```
 
 ### Audio Input Contract
@@ -532,19 +536,24 @@ id: bb-tts-whitebox
 view: building-block
 notation: mermaid
 roots: bb-tts
-aliases: bb_voice=bb-voice, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_models=bb-models
+aliases: bb_voice=bb-voice, bb_tts=bb-tts, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_models=bb-models
 :::
 ```
 
 ```mermaid
 flowchart LR
-    bb_tts_piper[Piper]
-    bb_tts_remote[Remote]
-    bb_voice[Voice]
+    subgraph bb_voice [Voice]
+        subgraph bb_tts [Speech synthesis]
+            bb_tts_piper[Piper]
+            bb_tts_remote[Remote]
+        end
+    end
     bb_models[Model manager]
     bb_tts_piper -.->|if-tts| bb_voice
     bb_tts_remote -.->|if-tts| bb_voice
+    bb_tts -.->|if-tts| bb_voice
     bb_tts_piper -->|if-models| bb_models
+    bb_tts -->|if-models| bb_models
     bb_voice -->|if-models| bb_models
 ```
 
@@ -641,12 +650,14 @@ x-realizes: if-llm
 ### Clients of the LLM Tutor
 
 ```arc42
+:::ignore W022 Prompting is shared functions inside the LLM tutor, not a contract, so it has no interface :::
+:::ignore W022 Prompting is shared functions inside the LLM tutor, not a contract, so it has no interface :::
 :::diagram
 id: bb-llm-tutor-whitebox
 view: building-block
 notation: mermaid
 roots: bb-llm-tutor
-aliases: bb_llm_tutor=bb-llm-tutor, bb_prompting=bb-prompting, bb_llm_openai=bb-llm-openai, bb_llm_anthropic=bb-llm-anthropic
+aliases: bb_llm_tutor=bb-llm-tutor, bb_prompting=bb-prompting, bb_llm_openai=bb-llm-openai, bb_llm_anthropic=bb-llm-anthropic, bb_session=bb-session
 :::
 ```
 
@@ -657,8 +668,13 @@ flowchart LR
         bb_llm_anthropic[Anthropic client]
         bb_prompting[Prompting]
     end
+    bb_session[Session]
     bb_llm_openai -->|prompts, schema, answer| bb_prompting
     bb_llm_anthropic -->|prompts, schema, answer| bb_prompting
+    bb_llm_openai -.->|if-llm| bb_session
+    bb_llm_anthropic -.->|if-llm| bb_session
+    bb_prompting -->|if-llm| bb_session
+    bb_llm_tutor -.->|if-llm| bb_session
 ```
 
 ### Prompting
