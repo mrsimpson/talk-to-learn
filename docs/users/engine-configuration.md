@@ -83,7 +83,7 @@ reaches the air. `VOICE_MODE` chooses how much the tutor says aloud:
 | Mode | Spoken aloud | On screen |
 |---|---|---|
 | `silent` (default) | nothing on its own — `s` voices the sentence to say and `l` the partner's line when you ask | everything |
-| `conversation` | the scenario, the partner's line and every sentence you can say | everything |
+| `conversation` | the scenario and the partner's line — your own sentence only when you press `s` | everything |
 | `hands-off` | everything — the feedback included | everything |
 
 ```

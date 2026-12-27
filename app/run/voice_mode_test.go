@@ -87,9 +87,9 @@ func (r *recordingVoice) Speak(_ context.Context, cmd voice.SpeakCommand) error 
 func TestModeVoiceFiltersByMode(t *testing.T) {
 	// WHY: the three layers of one turn — the feedback (the reaction), the scenario (the role)
 	// and the practice (the sentence to say) — plus an untagged text. The filter is the mode's
-	// whole policy: silent speaks nothing, conversation speaks everything but the feedback,
+	// whole policy: silent speaks nothing, conversation leaves out the feedback and the sentence to say,
 	// hands-off speaks everything. An untagged text is spoken wherever the mode speaks at all:
-	// the filter drops exactly the feedback in conversation mode and nothing else.
+	// the filter drops exactly these two in conversation mode and nothing else.
 	commands := []voice.SpeakCommand{
 		{Text: "Fast richtig.", Content: string(conversation.SpeakFeedback)},
 		{Text: "Du bist in der Bäckerei.", Content: string(conversation.SpeakScenario)},
@@ -102,7 +102,7 @@ func TestModeVoiceFiltersByMode(t *testing.T) {
 		want []string
 	}{
 		{VoiceModeSilent, nil},
-		{VoiceModeConversation, []string{"Du bist in der Bäckerei.", "Was darf es sein?", "Ich möchte ein Brot kaufen.", "Ohne Layer."}},
+		{VoiceModeConversation, []string{"Du bist in der Bäckerei.", "Was darf es sein?", "Ohne Layer."}},
 		{VoiceModeHandsOff, []string{"Fast richtig.", "Du bist in der Bäckerei.", "Was darf es sein?", "Ich möchte ein Brot kaufen.", "Ohne Layer."}},
 	}
 	for _, tc := range cases {

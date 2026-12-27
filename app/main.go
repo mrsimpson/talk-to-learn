@@ -39,7 +39,7 @@ func start() error {
 	llmEffort := flag.String("llm-reasoning-effort", "low", `reasoning effort for the LLM server (low, medium, high; the S2-lite probes measured "low" under the 3 s target with the schema and verdicts intact; an empty value sends nothing and defers to the server default — the escape for servers that reject the field)`)
 	levelFlag := flag.String("level", "", "starting CEFR level for the practice (A1-C2; overrides LEVEL; empty takes the stored level, A1 on the first run)")
 	maxWordsFlag := flag.Int("max-words", 0, "maximum words per practice sentence the tutor gives (overrides MAX_WORDS; 0 takes the six-word default)")
-	voiceMode := flag.String("voice-mode", "", "how much of the conversation the tutor speaks aloud: silent (text-first), conversation (role and the sentences to say) or hands-off (everything; overrides VOICE_MODE)")
+	voiceMode := flag.String("voice-mode", "", "how much of the conversation the tutor speaks aloud: silent (text-first), conversation (its role only) or hands-off (everything; overrides VOICE_MODE)")
 	dbPath := flag.String("db", "", "SQLite file holding the learned words and difficulty across runs (empty takes the app's data directory)")
 	flag.Parse()
 

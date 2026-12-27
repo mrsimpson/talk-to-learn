@@ -19,8 +19,8 @@ Italian, Spanish and Turkish (see [engine configuration](docs/users/engine-confi
    also get a sentence you can answer with, or you say something of your own. The tutor
    adapts to what you can do now: your CEFR level, the vocabulary you already know, the mistakes you
    keep making. Its sentences are slightly above your level, not far beyond it. You choose how much
-   it speaks aloud — its role only, or the feedback too — and one key switches the mode
-   mid-conversation.
+   it speaks aloud — its role only, with your sentence on request, or everything — and one key
+   switches the mode mid-conversation.
 3. **You answer in German, by voice.** Push a key to start; the end of your turn is detected
    automatically and tolerates the long pauses that learners need to think.
 4. **Your answer is transcribed and judged in the context of the conversation.** What counts is
