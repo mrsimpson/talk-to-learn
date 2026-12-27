@@ -73,6 +73,10 @@ type Session struct {
 	answerTarget      string
 	answerTranslation string
 	answerParts       []Part
+	// WHY: the log of expressions, loaded with the first use and grown in the run, so the list is
+	// never read from the store again.
+	expressions       []learner.Expression
+	expressionsLoaded bool
 	// WHY: the capability model's state — the stored profile the evidence effect applies to, and
 	// the constraints derived from it. Loaded on the first scenario request: the adaptation loop
 	// checks every reply against the constraints, the LLM request carries their projection, and a
@@ -138,6 +142,12 @@ func (s *Session) command(ctx context.Context, c Command) error {
 			return nil
 		}
 		return s.speakLastPractice(ctx)
+	case CommandListExpressions:
+		if err := s.loadExpressions(ctx); err != nil {
+			return err
+		}
+		s.publishExpressions()
+		return nil
 	default:
 		s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonUnknownCommand})
 		return nil
@@ -315,9 +325,16 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 		// this answer's batch produces. A judge answer carries no target and never replaces the
 		// scenario pair: the target re-spoken after a rejected repeat is the scenario's sentence.
 		if answer.Translation.Full.Target != "" {
+			repeated := answer.Translation.Full.Target == s.answerTarget
 			s.answerTarget = answer.Translation.Full.Target
 			s.answerTranslation = answer.Translation.Full.MotherTongue
 			s.answerParts = partsOf(answer.Translation.Parts)
+			// WHY: a partner who says the same line again, on request, is not a new meeting.
+			if !repeated {
+				if err := s.keepExpressions(ctx, s.answerParts); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return s.step(ctx, conversation.Input{
@@ -402,6 +419,45 @@ func (s *Session) speakLastPractice(ctx context.Context) error {
 	}
 	s.publishTiming(StageSpeak, start)
 	return nil
+}
+
+func (s *Session) loadExpressions(ctx context.Context) error {
+	if s.expressionsLoaded {
+		return nil
+	}
+	log, err := s.deps.Store.LoadExpressions(ctx, s.deps.User)
+	if err != nil {
+		return fmt.Errorf("load expressions: %w", err)
+	}
+	s.expressions, s.expressionsLoaded = log, true
+	return nil
+}
+
+func (s *Session) keepExpressions(ctx context.Context, parts []Part) error {
+	if len(parts) == 0 {
+		return nil
+	}
+	if err := s.loadExpressions(ctx); err != nil {
+		return err
+	}
+	met := make([]learner.Expression, 0, len(parts))
+	for _, p := range parts {
+		met = append(met, learner.Expression{Text: p.Text, Meaning: p.Meaning})
+	}
+	if err := s.deps.Store.SaveExpressions(ctx, s.deps.User, met); err != nil {
+		return err
+	}
+	s.expressions = append(s.expressions, met...)
+	s.publishExpressions()
+	return nil
+}
+
+func (s *Session) publishExpressions() {
+	var list []Part
+	for _, e := range learner.Collect(s.expressions) {
+		list = append(list, Part{Text: e.Text, Meaning: e.Meaning, Met: e.Met})
+	}
+	s.publish(Event{Kind: KindExpressions, Expressions: list})
 }
 
 // WHY: matched by sentence like the translation — the parts belong to the last answer's sentence

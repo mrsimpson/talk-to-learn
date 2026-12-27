@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -129,6 +130,7 @@ func (m *Model) engineLines(w int) []string {
 		}
 		add("tts", strings.Join(parts, " · "))
 	}
+	add("role", promptName(m.cfg.PromptFile))
 	add("lang", m.cfg.MotherTongue+" → "+m.cfg.TargetLanguage)
 	// WHY: the voice mode is runtime state, not config — the panel shows the mode the run is in
 	// right now, which 'v' changes; the keyboard-only runs have no mode and show no line.
@@ -141,6 +143,13 @@ func (m *Model) engineLines(w int) []string {
 		add("mic", "none (keyboard)")
 	}
 	return out
+}
+
+func promptName(file string) string {
+	if file == "" {
+		return "conversation partner (built-in)"
+	}
+	return "your prompt: " + filepath.Base(file)
 }
 
 func orDash(s string) string {

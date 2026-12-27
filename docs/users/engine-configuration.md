@@ -24,7 +24,7 @@ MOTHER_TONGUE     the language you speak — an ISO code (de) or a name (German)
 TARGET_LANGUAGE   the language you learn; with nothing set the pair is English → German
 VOICE_MODE        how much the tutor speaks aloud: silent | conversation | hands-off (default: silent)
 LEVEL             the CEFR level the practice is fixed at (A1-C2); empty resumes the stored level
-MAX_WORDS         the maximum words per practice sentence; empty resumes the stored cap (six by default)
+MAX_WORDS         the maximum words per sentence; empty resumes the stored cap (six by default)
 
 LLM_PROVIDER   omlx | litellm | openai | anthropic | local
 LLM_ENDPOINT   base URL of the server; the provider supplies the default
@@ -98,7 +98,7 @@ them with is a contradiction. The on-demand `s` key works in every mode.
 
 ## The difficulty you practise at
 
-The tutor practises at a CEFR level, A1 to C2, and keeps every practice sentence within a word cap.
+The tutor practises at a CEFR level, A1 to C2, and keeps every sentence within a word cap.
 Two variables fix them:
 
 ```
@@ -178,7 +178,8 @@ variable to set — the app never starts a session it cannot voice.
 ## Tuning the tutor's behaviour
 
 The conversation is driven by a set of instructions — the tutor's prompt — that the app ships with.
-If the tutor asks questions that don't suit or teaches in a way that misses the mark, you can
+The built-in prompt makes the tutor a person in the situation you choose, such as a receptionist: it
+speaks to you and you answer in your own words. If the tutor asks questions that don't suit or teaches in a way that misses the mark, you can
 rewrite those instructions yourself instead of waiting for a code change.
 
 Point `TUTOR_PROMPT_FILE` at a file holding the prompt you want; a leading `~` is expanded:
@@ -188,7 +189,8 @@ TUTOR_PROMPT_FILE=~/tutor.md
 ```
 
 The simplest start is to copy the app's own default — the very template it renders when you set
-nothing — and edit it:
+nothing — and edit it. A copy keeps its behaviour when the built-in prompt changes; the panel (Tab)
+shows whether your file or the built-in prompt is in use:
 
 ```
 cp app/llmtutor/shared/tutor.md ~/tutor.md

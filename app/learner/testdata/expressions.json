@@ -1,0 +1,36 @@
+[
+  {
+    "name": "an empty log gives an empty list",
+    "log": [],
+    "want": []
+  },
+  {
+    "name": "the newest comes first",
+    "log": [
+      { "text": "Guten Tag", "meaning": "good day" },
+      { "text": "einen Termin", "meaning": "an appointment" }
+    ],
+    "want": [
+      { "text": "einen Termin", "meaning": "an appointment", "met": 1 },
+      { "text": "Guten Tag", "meaning": "good day", "met": 1 }
+    ]
+  },
+  {
+    "name": "case and marks at the end do not make a new entry, the newest wording wins",
+    "log": [
+      { "text": "mit Milch", "meaning": "with milk" },
+      { "text": "Mit Milch?", "meaning": "with some milk" }
+    ],
+    "want": [
+      { "text": "Mit Milch", "meaning": "with some milk", "met": 2 }
+    ]
+  },
+  {
+    "name": "without a text or a meaning there is nothing to list",
+    "log": [
+      { "text": "?", "meaning": "question" },
+      { "text": "oder", "meaning": " " }
+    ],
+    "want": []
+  }
+]

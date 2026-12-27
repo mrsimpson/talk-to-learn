@@ -27,7 +27,8 @@ func TestDefaultTutorTemplateRendersTheBuiltInPrompt(t *testing.T) {
 	rejected := "Ich möchte heute ein ganz frisches Brot kaufen"
 	got := RenderScenario(defaultTutorTemplate, examplePair, session.Difficulty{Level: "A1", MaxSentenceWords: 6}, rejected)
 	for _, want := range []string{
-		"strict German tutor",
+		"conversation partner",
+		"never what the learner should say",
 		"mother tongue is English",
 		"whose en key",
 		"whose de key",

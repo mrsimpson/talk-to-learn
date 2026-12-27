@@ -1,6 +1,6 @@
 # Learner Progression
 
-Status: agreed with the product owner on 2026-12-27; nothing of it is built except the trial (step 1).
+Status: agreed with the product owner on 2026-12-27; step 1 is built, and of step 3 the list of expressions.
 It replaces the brief of 2026-12-26, in which the program moved the difficulty by itself. That version
 is on the branch `claude/learner-progression` and is not merged. Its proposed decision record is not
 taken over; a new one is written when step 2 is built.
@@ -11,9 +11,8 @@ Numbers marked * are judgement, not research.
 
 The learner understands what somebody says in a situation and answers in their own words.
 
-Today the program practises something else: the learner reads a sentence aloud, and everything around
-it is in the mother tongue. Nobody speaks the target language to them, and they never say something of
-their own.
+Before step 1 the program practised something else: the learner read a sentence aloud, and everything
+around it was in the mother tongue. Nobody spoke the target language to them.
 
 ## Principles
 
@@ -62,6 +61,10 @@ in, and whether with help or without. The LLM already sends such parts with ever
 - The LLM cuts sentences differently each time. So the program names the stored expressions and the LLM
   says which of them the learner used.
 
+Built: every part the partner's sentences bring is stored per user and target language, and the key `#`
+lists them with their meaning and how often they were met. Not built: the situation, the help marker,
+the mark to practise again, the return.
+
 ## Who does what
 
 | | |
@@ -72,30 +75,22 @@ in, and whether with help or without. The LLM already sends such parts with ever
 
 ## Steps
 
-1. **Trial.** A prompt file turns the tutor into a partner; the key `+` shows the parts. See below.
+1. **The partner.** The built-in prompt makes the tutor a person in the situation; the key `+` shows the
+   parts of their sentence. See the trial below.
 2. **Controls and suggestions.** Reuses from the unmerged branch: the record of attempts, the success
    rate as the trigger of a suggestion, the focus on a frequent error, the hidden sentence. Not reused:
    the automatic change of difficulty and the rule that 80 % known words hide a sentence.
-3. **Vocabulary** with expressions and their return.
+3. **Vocabulary**: help marker, situations and the return of expressions, on top of the list.
 
 ## The trial
 
-It answers three questions before anything else is built: does it feel like a conversation, does the
+It answers three questions before the controls are built: does it feel like a conversation, does the
 model stay in its role, and are the parts usable?
 
-1. In `.env.local`:
-
-   ```
-   TUTOR_PROMPT_FILE=.vibe/trials/conversation-partner.md
-   LEVEL=A1
-   MAX_WORDS=15
-   VOICE_MODE=conversation
-   ```
-
-   Without voices leave `VOICE_MODE` out. The path is relative to the folder you start the program in.
+1. Leave `TUTOR_PROMPT_FILE` empty. The panel (Tab) must show "conversation partner (built-in)".
 2. Start with a situation in your mother tongue ("I am in a café") and answer the partner freely.
 3. Press `+` with an empty input line to see the parts of the partner's sentence, and again to hide
-   them.
+   them. Press `#` for the list of all expressions, and again to return.
 4. Ask for help in your mother tongue ("what can I say?").
 
 Watch for: a partner who praises, explains or hands out sentences; corrections that do not appear in the

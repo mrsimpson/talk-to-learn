@@ -265,6 +265,14 @@ func (noOpStore) LoadProfile(ctx context.Context, user string) (learner.Profile,
 	return learner.NewProfile(), nil
 }
 
+func (noOpStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
+	return nil, nil
+}
+
+func (noOpStore) SaveExpressions(ctx context.Context, user string, expressions []learner.Expression) error {
+	return nil
+}
+
 func (noOpStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
 	return nil
 }

@@ -37,6 +37,18 @@
       "exceeds": false
     },
     {
+      "name": "two sentences are measured one by one",
+      "sentence": "Guten Tag! Haben Sie heute einen Termin?",
+      "max_sentence_words": 6,
+      "exceeds": false
+    },
+    {
+      "name": "the longest of two sentences decides",
+      "sentence": "Guten Tag! Haben Sie heute bei uns einen Termin?",
+      "max_sentence_words": 6,
+      "exceeds": true
+    },
+    {
       "name": "two words exceed a one-word cap",
       "sentence": "Hallo Welt",
       "max_sentence_words": 1,

@@ -1,7 +1,7 @@
 package openai_test
 
 // WHY: F1 — the learner names a situation or the situation emerges from the first utterance,
-// and the tutor conducts it from there on; a prompt that only judges isolated sentences cannot
+// and the tutor plays a person in it; a prompt that only judges isolated sentences cannot
 // lead a conversation. The system message must fix the practice scenario and keep the quote
 // escape rule the recorded live failure made necessary. The German pins stay in
 // prompt_language_test.go and are not repeated here.
@@ -41,6 +41,10 @@ func TestSystemMessageFixesAScenarioTheTutorConducts(t *testing.T) {
 	sys := got.Messages[0]
 	if sys.Role != "system" {
 		t.Fatalf("first message role = %q, want \"system\"", sys.Role)
+	}
+	// WHY: a live run gave the learner only their own lines, so nobody spoke to them.
+	if !strings.Contains(sys.Content, "what YOU say to the learner, never what the learner should say") {
+		t.Errorf("system message = %q, want the line to be the partner's own", sys.Content)
 	}
 	if !strings.Contains(sys.Content, "scenario") {
 		t.Errorf("system message = %q, want it to fix a practice scenario the tutor conducts (F1)", sys.Content)

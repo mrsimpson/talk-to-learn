@@ -14,6 +14,9 @@ const (
 	// WHY: the one-shot speech of the last practice sentence (live run 10) — a session command
 	// like the others, not a mode: the tutor is text-first, and 's voices the sentence to say once.
 	KeySpeech Key = "s"
+	// WHY: signs, not letters: a sentence typed on the empty line often starts with a letter.
+	KeyParts       Key = "+"
+	KeyExpressions Key = "#"
 	// WHY: the microphone mute (live run 10) — not a session command and not in Bindings: it
 	// toggles the wiring's mic mute in-process (the bridge drops transcripts while muted), so it
 	// never reaches the sink. Like ctrl+c the shell handles it itself.
@@ -40,6 +43,7 @@ var Bindings = []Binding{
 	{Key: KeyRepeatTarget, Command: session.CommandRepeatTarget},
 	{Key: KeyListenAgain, Command: session.CommandListenAgain},
 	{Key: KeySpeech, Command: session.CommandSpeakLast},
+	{Key: KeyExpressions, Command: session.CommandListExpressions},
 	{Key: KeyQuit, Quit: true},
 }
 
