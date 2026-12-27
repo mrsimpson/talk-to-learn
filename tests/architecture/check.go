@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -37,11 +38,15 @@ type Element struct {
 	Requires   []string       `json:"requires"`
 	Extensions map[string]any `json:"extensions"`
 	RealizedBy string         `json:"-"`
+	Realizes   []string       `json:"-"`
+	Internal   bool           `json:"-"`
+	Planned    bool           `json:"-"`
 }
 
 type Model struct {
 	Blocks     map[string]*Element
 	Interfaces map[string]*Element
+	Diagrams   []Diagram
 }
 
 func LoadModel(dir string) (*Model, error) {
@@ -65,6 +70,13 @@ func LoadModel(dir string) (*Model, error) {
 		if v, ok := e.Extensions["realized-by"].(string); ok {
 			e.RealizedBy = strings.TrimSpace(v)
 		}
+		if v, ok := e.Extensions["realizes"].(string); ok {
+			for _, id := range strings.Split(v, ",") {
+				e.Realizes = append(e.Realizes, strings.TrimSpace(id))
+			}
+		}
+		e.Internal = e.Extensions["visibility"] == "internal"
+		e.Planned = e.Extensions["status"] == "planned"
 		switch e.Kind {
 		case "building-block":
 			m.Blocks[e.ID] = e
@@ -72,12 +84,18 @@ func LoadModel(dir string) (*Model, error) {
 			m.Interfaces[e.ID] = e
 		}
 	}
+	if m.Diagrams, err = loadDiagrams(dir); err != nil {
+		return nil, err
+	}
 	return m, nil
 }
 
 type Package struct {
 	Path    string
 	Imports []string
+	// WHY: the imports that production code really uses. A blank import binds nothing, so it must
+	// not keep a relation of the model alive.
+	Used []string
 	// WHY: only non-test files are collected here — the purity rule judges these; test files may
 	// use the standard library freely, like the actors.
 	External []string
@@ -105,6 +123,8 @@ func LoadPackages(root string, tags []string) ([]Package, error) {
 			ImportPath   string
 			Dir          string
 			Module       *struct{ Path, Dir string }
+			GoFiles      []string
+			CgoFiles     []string
 			Imports      []string
 			TestImports  []string
 			XTestImports []string
@@ -134,6 +154,11 @@ func LoadPackages(root string, tags []string) ([]Package, error) {
 			}
 		}
 		sort.Strings(pkg.Imports)
+		used, err := usedImports(p.Dir, append(p.GoFiles, p.CgoFiles...), module)
+		if err != nil {
+			return nil, err
+		}
+		pkg.Used = used
 		for _, imp := range p.Imports {
 			if imp != module && !strings.HasPrefix(imp, module+"/") {
 				pkg.External = append(pkg.External, imp)
@@ -192,9 +217,14 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		case prov != nil && prov.Path != "" && !under(i.Path, prov.Path):
 			add("model", "interface %s: path %s is not inside the path %s of its provider %s",
 				i.ID, i.Path, prov.Path, prov.ID)
-		case prov != nil && i.Path != prov.Path && !strings.HasSuffix(i.Path, ".go"):
-			add("model", "interface %s: path %s is not a .go contract file: an interface is a file in the "+
-				"package of its provider, or the package of its provider itself", i.ID, i.Path)
+		case prov != nil && i.Path == prov.Path && !strings.Contains(prov.Technology, "(pure)") && i.RealizedBy == "":
+			add("model", "interface %s: path %s is the package of its provider, which is not pure: give the "+
+				"contract a package of its own", i.ID, i.Path)
+		case isContractPkg(m, i):
+			for _, problem := range contractProblems(filepath.Join(root, filepath.FromSlash(i.Path))) {
+				add("contract", "interface %s: %s: a contract package holds only interfaces, types and constants",
+					i.ID, problem)
+			}
 		}
 		if i.RealizedBy == "" {
 			continue
@@ -269,49 +299,21 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		owners[p.Path] = o
 	}
 
-	importsOf := map[string]map[string]bool{}
+	usedBy := map[string]map[string]bool{}
 	for _, p := range pkgs {
 		o := owners[p.Path]
 		if o.actor || o.block == "" {
 			continue
 		}
-		set, ok := importsOf[o.block]
-		if !ok {
-			set = map[string]bool{}
-			importsOf[o.block] = set
+		if usedBy[o.block] == nil {
+			usedBy[o.block] = map[string]bool{}
 		}
-		for _, q := range p.Imports {
-			set[q] = true
+		for _, q := range p.Used {
+			usedBy[o.block][q] = true
 		}
-	}
-	allowed := map[string]map[string]bool{}
-	for _, b := range m.Blocks {
-		set := map[string]bool{}
-		for pkg, o := range owners {
-			if o.block == b.ID {
-				set[pkg] = true
-			}
+		if m.Blocks[o.block].Planned && len(p.Used) > 0 {
+			add("planned", "building block %s is planned but its package %s has code: remove x-status", o.block, p.Path)
 		}
-		for _, r := range b.Requires {
-			if i := m.Interfaces[r]; i != nil && i.Path != "" {
-				if pkg := contractPkg(m, i); pkg != "." && pkg != "" {
-					set[pkg] = true
-				}
-			}
-			if c := m.Blocks[r]; c != nil && c.Path != "" {
-				set[c.Path] = true
-			}
-		}
-		for _, c := range m.Blocks {
-			if c.Parent == b.ID {
-				for pkg, o := range owners {
-					if o.block == c.ID {
-						set[pkg] = true // WHY: the parent wires its direct children (white box)
-					}
-				}
-			}
-		}
-		allowed[b.ID] = set
 	}
 
 	// WHY: a pure block imports no engine, I/O, cgo or UI package — outside the module only the
@@ -346,30 +348,44 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 			if !ok {
 				continue // WHY: reported as a package without owner
 			}
-			if msg := checkImport(m, op, oq, allowed[op.block][q]); msg != "" {
+			if msg := checkImport(m, op, oq, q); msg != "" {
 				add("import", "%s imports %s: %s", p.Path, q, msg)
 			}
 		}
 	}
 
 	for _, b := range sortedElements(m.Blocks) {
+		for _, id := range b.Realizes {
+			if m.Interfaces[id] == nil {
+				add("model", "building block %s: x-realizes %s is not an interface", b.ID, id)
+			} else if !slices.Contains(b.Requires, id) {
+				add("model", "building block %s realizes %s without requiring it: list it in requires too", b.ID, id)
+			}
+		}
 		for _, r := range b.Requires {
+			if msg := reach(m, b, r); msg != "" {
+				add("reach", "building block %s requires %s: %s", b.ID, r, msg)
+				continue
+			}
 			pkg := ""
 			switch {
 			case m.Interfaces[r] != nil:
-				pkg = contractPkg(m, m.Interfaces[r])
+				pkg = m.Interfaces[r].Path
 			case m.Blocks[r] != nil:
 				pkg = m.Blocks[r].Path
-			default:
-				continue // WHY: the arc42 validator reports unknown references
 			}
-			if pkg == "" || pkg == "." {
+			if pkg == "" || b.Planned {
 				continue
 			}
-			if !importsOf[b.ID][pkg] {
-				add("requires", "building block %s requires %s but does not import its package %s: "+
+			if !usedBy[b.ID][pkg] {
+				add("requires", "building block %s requires %s but does not use its package %s: "+
 					"remove it from requires, or use it", b.ID, r, pkg)
 			}
+		}
+	}
+	for _, d := range m.Diagrams {
+		for _, problem := range checkDiagram(m, d) {
+			add("diagram", "%s: %s", d.ID, problem)
 		}
 	}
 	return vs
@@ -390,34 +406,75 @@ func packageIsContract(m *Model, ids []string) bool {
 	return iface != nil && block != nil && iface.Provider == block.ID
 }
 
-func contractPkg(m *Model, i *Element) string {
-	if packageIsContract(m, []string{i.ID, i.Provider}) && m.Blocks[i.Provider] != nil &&
-		m.Blocks[i.Provider].Path == i.Path {
-		return i.Path
-	}
-	return filepath.Dir(i.Path)
+// WHY: a .go path marks the format of an outside partner, such as a wire format or the keys of the
+// terminal. It is documented for that partner and is no contract between blocks.
+func isContractPkg(m *Model, i *Element) bool {
+	prov := m.Blocks[i.Provider]
+	return prov != nil && i.Path != prov.Path && !strings.HasSuffix(i.Path, ".go")
 }
 
-func checkImport(m *Model, op, oq owner, allowed bool) string {
-	switch {
-	case op.actor:
-		return "" // WHY: an actor (tests) may use anything; the contracts live inside the packages
-	case oq.actor:
-		return "a building block depends on a test; remove the import"
-	case allowed:
+func ancestors(m *Model, id string) []string {
+	var ids []string
+	for b := m.Blocks[id]; b != nil && !slices.Contains(ids, b.ID); b = m.Blocks[b.Parent] {
+		ids = append(ids, b.ID)
+	}
+	return ids
+}
+
+// WHY: declaring a relation must not be a way around the encapsulation: a parent hides its children
+// from everybody outside it, however openly they name them in requires.
+func reach(m *Model, b *Element, r string) string {
+	outer := ancestors(m, b.ID)
+	if i := m.Interfaces[r]; i != nil {
+		prov := m.Blocks[i.Provider]
+		switch {
+		case prov == nil:
+			return ""
+		case strings.HasSuffix(i.Path, ".go"):
+			return "it is the format of an outside partner, not a contract between blocks"
+		case i.Internal && !slices.Contains(outer, prov.ID):
+			return "it is internal to " + prov.ID
+		case !slices.Contains(outer, prov.ID) && !slices.ContainsFunc(outer, func(id string) bool {
+			return m.Blocks[id].Parent == prov.Parent
+		}):
+			return prov.ID + " is encapsulated by " + prov.Parent
+		}
 		return ""
 	}
-	var names []string
+	if c := m.Blocks[r]; c != nil && c.Parent != b.Parent {
+		return c.ID + " is not a sibling: only its parent and its siblings may use a block"
+	}
+	return ""
+}
+
+func checkImport(m *Model, op, oq owner, q string) string {
+	switch {
+	case op.actor:
+		return "" // WHY: an actor (tests) may use anything; it stands outside the program
+	case oq.actor:
+		return "a building block depends on a test; remove the import"
+	case op.block == oq.block:
+		return ""
+	}
+	b, target := m.Blocks[op.block], m.Blocks[oq.block]
 	for _, i := range sortedElements(m.Interfaces) {
-		if i.Provider == oq.block {
-			names = append(names, i.ID)
+		if i.Path != q {
+			continue
 		}
+		switch {
+		case slices.Contains(b.Requires, i.ID):
+			return "" // WHY: whether the relation itself is allowed is judged once, in reach
+		case i.Internal:
+			return fmt.Sprintf("%s is internal to %s", i.ID, target.ID)
+		case target.Parent == b.ID:
+			return "" // WHY: the parent hands the parts of its children to each other
+		}
+		return fmt.Sprintf("%s uses %s without requiring it; add it to the requires of %s", op.block, i.ID, op.block)
 	}
-	hint := fmt.Sprintf("add %s to the requires of %s", strings.Join(names, " or "), op.block)
-	if len(names) == 0 {
-		hint = fmt.Sprintf("add %s to the requires of %s, or remove the import", oq.block, op.block)
+	if target.Parent == b.ID || slices.Contains(b.Requires, target.ID) {
+		return ""
 	}
-	return fmt.Sprintf("%s uses the inside of %s without requiring it; %s", op.block, oq.block, hint)
+	return fmt.Sprintf("%s uses the inside of %s; use one of its contracts, or remove the import", op.block, target.ID)
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }

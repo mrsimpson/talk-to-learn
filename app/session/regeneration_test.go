@@ -12,6 +12,8 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: the empty profile derives the A1 default — a six-word cap — so the test's sentences are
@@ -20,7 +22,7 @@ func TestSessionRegeneratesAnOverlongReplyAtMostOnce(t *testing.T) {
 	log := &callLog{}
 	clock := newFakeClock()
 	src := &fakeSource{log: log, clock: clock}
-	src.script = []inputStep{{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich möchte ein Brot kaufen"}}}
+	src.script = []inputStep{{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich möchte ein Brot kaufen"}}}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	// WHY: tooLong runs eight words — over the six-word cap the empty profile derives — so the
 	// difficulty check rejects it; fits runs five, within the cap, so the regenerated sentence is
@@ -28,15 +30,15 @@ func TestSessionRegeneratesAnOverlongReplyAtMostOnce(t *testing.T) {
 	tooLong := "Ich möchte heute ein ganz frisches Brot kaufen"
 	fits := "Ich möchte ein Brot kaufen"
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:     "wrong",
-			Guidance:    session.Guidance{Feedback: session.BilingualText{MotherTongue: "Noch einmal."}},
-			Translation: session.Translation{Full: session.BilingualText{Target: tooLong}},
+			Guidance:    llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Noch einmal."}},
+			Translation: llm.Translation{Full: llm.BilingualText{Target: tooLong}},
 		}},
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:     "wrong",
-			Guidance:    session.Guidance{Feedback: session.BilingualText{MotherTongue: "Noch einmal."}},
-			Translation: session.Translation{Full: session.BilingualText{Target: fits}},
+			Guidance:    llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Noch einmal."}},
+			Translation: llm.Translation{Full: llm.BilingualText{Target: fits}},
 		}},
 	}
 	s := session.New(session.Deps{
@@ -75,22 +77,22 @@ func TestSessionDoesNotRegenerateAStillOverlongReplyAgain(t *testing.T) {
 	log := &callLog{}
 	clock := newFakeClock()
 	src := &fakeSource{log: log, clock: clock}
-	src.script = []inputStep{{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich möchte ein Brot kaufen"}}}
+	src.script = []inputStep{{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich möchte ein Brot kaufen"}}}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	// WHY: first runs eight words (over the cap, so it triggers the one regeneration); still runs
 	// nine — over even after regeneration — proving the loop does not run a third time.
 	first := "Ich möchte heute ein ganz frisches Brot kaufen"
 	still := "Ich möchte heute ein ganz frisches Brot kaufen bitte"
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:     "wrong",
-			Guidance:    session.Guidance{Feedback: session.BilingualText{MotherTongue: "Noch einmal."}},
-			Translation: session.Translation{Full: session.BilingualText{Target: first}},
+			Guidance:    llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Noch einmal."}},
+			Translation: llm.Translation{Full: llm.BilingualText{Target: first}},
 		}},
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:     "wrong",
-			Guidance:    session.Guidance{Feedback: session.BilingualText{MotherTongue: "Noch einmal."}},
-			Translation: session.Translation{Full: session.BilingualText{Target: still}},
+			Guidance:    llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Noch einmal."}},
+			Translation: llm.Translation{Full: llm.BilingualText{Target: still}},
 		}},
 	}
 	s := session.New(session.Deps{
@@ -128,19 +130,19 @@ func TestJudgeReplyIsNeverRegenerated(t *testing.T) {
 	// judge. This run exercises the judge path under the adaptation loop — the judge's reply
 	// carries no practice sentence, so it must not add a call of its own.
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich gehe nach Hause bitte"}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich bin gehen nach Hause"}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich gehe nach Hause bitte"}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:     "wrong",
-			Guidance:    session.Guidance{Feedback: session.BilingualText{MotherTongue: "Fast."}},
-			Translation: session.Translation{Full: session.BilingualText{Target: "Ich gehe nach Hause"}},
+			Guidance:    llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Fast."}},
+			Translation: llm.Translation{Full: llm.BilingualText{Target: "Ich gehe nach Hause"}},
 		}},
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:  "correct",
-			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Gut gemacht, das war fast perfect auf Deutsch."}},
+			Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Gut gemacht, das war fast perfect auf Deutsch."}},
 		}},
 	}
 	s := session.New(session.Deps{

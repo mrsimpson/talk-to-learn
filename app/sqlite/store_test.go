@@ -10,12 +10,12 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/store"
 	"github.com/mrsimpson/talk-to-learn/app/sqlite"
 )
 
 // WHY: the store contract — the behaviour every Store implementation must provide, written against
-// the port (session.Store) alone so it is shared: a second implementation runs the same checks and
+// the port (store.Store) alone so it is shared: a second implementation runs the same checks and
 // the acceptance "profile survives a restart" is pinned here, not in SQLite-specific code.
 func TestStoreContract(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "store.db")
@@ -31,7 +31,7 @@ func TestStoreContract(t *testing.T) {
 	t.Run("a fresh store loads an empty vocabulary", func(t *testing.T) {
 		s := open()
 		defer s.Close()
-		p, err := s.LoadProfile(ctx, "fresh")
+		p, err := learned(ctx, s, "fresh")
 		if err != nil {
 			t.Fatalf("LoadProfile: %v", err)
 		}
@@ -78,7 +78,7 @@ func TestStoreContract(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SaveEvidence: %v", err)
 		}
-		p, err := s.LoadProfile(ctx, "demo")
+		p, err := learned(ctx, s, "demo")
 		if err != nil {
 			t.Fatalf("LoadProfile: %v", err)
 		}
@@ -94,7 +94,7 @@ func TestStoreContract(t *testing.T) {
 		if err := s.SaveEvidence(ctx, "alice", []learner.Evidence{{Word: "Hallo", Correct: true}}); err != nil {
 			t.Fatalf("SaveEvidence: %v", err)
 		}
-		p, err := s.LoadProfile(ctx, "bob")
+		p, err := learned(ctx, s, "bob")
 		if err != nil {
 			t.Fatalf("LoadProfile: %v", err)
 		}
@@ -115,7 +115,7 @@ func TestStoreContract(t *testing.T) {
 
 		second := open()
 		defer second.Close()
-		p, err := second.LoadProfile(ctx, "restart")
+		p, err := learned(ctx, second, "restart")
 		if err != nil {
 			t.Fatalf("LoadProfile after restart: %v", err)
 		}
@@ -137,7 +137,7 @@ func TestStoreKnobsPersistAndOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlite.New: %v", err)
 	}
-	p, err := seeded.LoadProfile(ctx, "learner-1")
+	p, err := learned(ctx, seeded, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestStoreKnobsPersistAndOverride(t *testing.T) {
 		t.Fatalf("sqlite.New: %v", err)
 	}
 	defer resumed.Close()
-	p, err = resumed.LoadProfile(ctx, "learner-1")
+	p, err = learned(ctx, resumed, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile after restart: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestStoreKnobsPersistAndOverride(t *testing.T) {
 		t.Fatalf("sqlite.New: %v", err)
 	}
 	defer override.Close()
-	p, err = override.LoadProfile(ctx, "learner-1")
+	p, err = learned(ctx, override, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile with an explicit level: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestStoreScopesByTargetLanguage(t *testing.T) {
 	}
 	es := open("es", learner.NewProfile())
 	defer es.Close()
-	p, err := es.LoadProfile(ctx, "learner-1")
+	p, err := learned(ctx, es, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile es: %v", err)
 	}
@@ -214,14 +214,14 @@ func TestStoreScopesByTargetLanguage(t *testing.T) {
 	if err := es.SaveEvidence(ctx, "learner-1", []learner.Evidence{{Word: "Pan", Correct: true}}); err != nil {
 		t.Fatalf("SaveEvidence es: %v", err)
 	}
-	p, err = es.LoadProfile(ctx, "learner-1")
+	p, err = learned(ctx, es, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile es after its evidence: %v", err)
 	}
 	if !reflect.DeepEqual(p.KnownVocabulary, []string{"Pan"}) {
 		t.Errorf("es vocabulary = %v, want [Pan]", p.KnownVocabulary)
 	}
-	p, err = de.LoadProfile(ctx, "learner-1")
+	p, err = learned(ctx, de, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile de after the es evidence: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestStoreScopesByTargetLanguage(t *testing.T) {
 	// its own level afterwards.
 	deB1 := open("de", learner.Profile{Level: "B1"})
 	defer deB1.Close()
-	if p, err = deB1.LoadProfile(ctx, "learner-1"); err != nil {
+	if p, err = learned(ctx, deB1, "learner-1"); err != nil {
 		t.Fatalf("LoadProfile de B1: %v", err)
 	}
 	if p.Level != "B1" {
@@ -242,7 +242,7 @@ func TestStoreScopesByTargetLanguage(t *testing.T) {
 	}
 	esA1 := open("es", learner.Profile{Level: "A1"})
 	defer esA1.Close()
-	if p, err = esA1.LoadProfile(ctx, "learner-1"); err != nil {
+	if p, err = learned(ctx, esA1, "learner-1"); err != nil {
 		t.Fatalf("LoadProfile es A1: %v", err)
 	}
 	if p.Level != "A1" {
@@ -250,7 +250,7 @@ func TestStoreScopesByTargetLanguage(t *testing.T) {
 	}
 	deBack := open("de", learner.NewProfile())
 	defer deBack.Close()
-	if p, err = deBack.LoadProfile(ctx, "learner-1"); err != nil {
+	if p, err = learned(ctx, deBack, "learner-1"); err != nil {
 		t.Fatalf("LoadProfile de resumed: %v", err)
 	}
 	if p.Level != "B1" {
@@ -300,7 +300,7 @@ func TestStoreMigrationScopesLegacyRowsToGerman(t *testing.T) {
 		t.Fatalf("sqlite.New de on the legacy db: %v", err)
 	}
 	defer de.Close()
-	p, err := de.LoadProfile(ctx, "learner-1")
+	p, err := learned(ctx, de, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile de on the legacy db: %v", err)
 	}
@@ -313,7 +313,7 @@ func TestStoreMigrationScopesLegacyRowsToGerman(t *testing.T) {
 		t.Fatalf("sqlite.New es on the legacy db: %v", err)
 	}
 	defer es.Close()
-	p, err = es.LoadProfile(ctx, "learner-1")
+	p, err = learned(ctx, es, "learner-1")
 	if err != nil {
 		t.Fatalf("LoadProfile es on the legacy db: %v", err)
 	}
@@ -347,4 +347,18 @@ func TestExpressionsBelongToTheirTargetLanguage(t *testing.T) {
 
 // WHY: the compile-time pin — the SQLite store satisfies the session's Store port, so the wiring
 // cannot drift from the contract the conductor depends on.
-var _ session.Store = (*sqlite.Store)(nil)
+var _ store.Store = (*sqlite.Store)(nil)
+
+// WHY: the store hands out the stored knobs and the raw evidence; the pins judge the profile the
+// session derives from the two, because that is what must survive a restart.
+func learned(ctx context.Context, s store.Store, user string) (learner.Profile, error) {
+	p, err := s.LoadProfile(ctx, user)
+	if err != nil {
+		return learner.Profile{}, err
+	}
+	evidence, err := s.LoadEvidence(ctx, user)
+	if err != nil {
+		return learner.Profile{}, err
+	}
+	return learner.Apply(p, evidence), nil
+}

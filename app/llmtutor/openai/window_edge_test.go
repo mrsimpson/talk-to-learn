@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestErrorExcerptRedactsAKeyFragmentAtTheWindowEdge(t *testing.T) {
@@ -29,7 +29,7 @@ func TestErrorExcerptRedactsAKeyFragmentAtTheWindowEdge(t *testing.T) {
 	shrink := len(key) - len("[redacted]")
 
 	readWindow := excerptCap + len(key) + 1
-	if !(secondStart < readWindow && secondStart+len(key) > readWindow) {
+	if secondStart >= readWindow || secondStart+len(key) <= readWindow {
 		t.Fatalf("geometry: the second key at bytes %d..%d must straddle the read window edge %d",
 			secondStart, secondStart+len(key)-1, readWindow)
 	}
@@ -44,7 +44,7 @@ func TestErrorExcerptRedactsAKeyFragmentAtTheWindowEdge(t *testing.T) {
 	cfg.APIKey = key
 	client := openai.New(cfg)
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, http.StatusBadGateway)
 	}
@@ -66,7 +66,7 @@ func TestErrorExcerptRedactsAKeyFragmentAtTheWindowEdge(t *testing.T) {
 			}
 		}
 	}
-	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, llm.Answer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }

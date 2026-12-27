@@ -3,29 +3,29 @@ package tui
 import (
 	"context"
 
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
 )
 
 // WHY: goroutine-free on purpose — every entry point runs in the single UI goroutine the wiring
 // chooses, so the shell needs no lock; the conductor's synchronous Publish calls are marshalled
-// into that goroutine by the wiring, never by the core. Only the Pump crosses goroutines.
+// into that goroutine by the wiring, never by the core. Only the sink crosses goroutines.
 type Shell struct {
 	ctx    context.Context
 	width  int
-	pump   *Pump
-	sink   session.CommandSink
+	sink   input.Sink
 	cancel context.CancelFunc
 
-	events []session.Event
+	events []events.Event
 	input  string
 
-	// WHY: the mic-mute toggle the wiring installs — 'm' flips the wiring's mute through it and
+	// WHY: the mic-mute toggle the wiring installs — 'm' flips the mute of the voice through it and
 	// the new state feeds the status bar. Nil (the keyboard-only runs, the tests) leaves 'm' inert
 	// and shows no mute, because there is no microphone to mute.
 	muteToggle func() bool
 	muted      bool
 
-	// WHY: the voice-mode toggle the wiring installs — 'v' cycles the wiring's voice mode
+	// WHY: the voice-mode toggle the wiring installs — 'v' cycles the mode of the voice
 	// through it (silent → conversation → hands-off) and the new mode feeds the status bar. Nil
 	// (the keyboard-only runs, the tests) leaves 'v' inert and shows no mode, because there is
 	// no voice to mode.
@@ -33,35 +33,36 @@ type Shell struct {
 	voiceMode       string
 }
 
-func NewShell(ctx context.Context, width int, pump *Pump, sink session.CommandSink, cancel context.CancelFunc) *Shell {
-	return &Shell{ctx: ctx, width: width, pump: pump, sink: sink, cancel: cancel}
+func NewShell(ctx context.Context, width int, sink input.Sink, cancel context.CancelFunc) *Shell {
+	return &Shell{ctx: ctx, width: width, sink: sink, cancel: cancel}
 }
 
-func (s *Shell) Publish(e session.Event) {
+func (s *Shell) Publish(e events.Event) {
 	s.events = append(s.events, e)
 }
 
-func (s *Shell) KeyPress(key Key) error {
+func (s *Shell) KeyPress(key Key) {
 	switch key {
 	case KeyCtrlC:
 		s.cancel()
-		return nil
+		return
 	case KeyMute:
-		// WHY: the mute is wiring, not a session command — it flips the mic mute in-process and
+		// WHY: the mute belongs to the voice and is no session command — it flips the mic mute in-process and
 		// never reaches the sink (the conductor never learns of it).
 		if s.muteToggle != nil {
 			s.muted = s.muteToggle()
 		}
-		return nil
+		return
 	case KeyVoiceMode:
-		// WHY: the mode is wiring, not a session command — it cycles the voice mode in-process
+		// WHY: the mode belongs to the voice and is no session command — it cycles the voice mode in-process
 		// and never reaches the sink (the conductor never learns of it).
 		if s.voiceModeToggle != nil {
 			s.voiceMode = s.voiceModeToggle()
 		}
-		return nil
+		return
 	}
-	return HandleKey(s.ctx, key, s.sink, s.cancel)
+	// WHY: the only error is a command after the end of the run, when nobody is left to act on it.
+	_ = HandleKey(s.ctx, key, s.sink, s.cancel)
 }
 
 // WHY: the wiring installs the toggle — the 'm' key flips the mic mute through it.
@@ -98,7 +99,7 @@ func (s *Shell) Submit() {
 	if s.input == "" {
 		return
 	}
-	s.pump.Push(session.Input{Kind: session.InputTurnEnd, Text: s.input})
+	s.sink.Push(input.Input{Kind: input.KindTurnEnd, Text: s.input})
 	s.input = ""
 }
 
@@ -134,6 +135,6 @@ func (s *Shell) Resize(width int) {
 // WHY: the events are the UI's whole truth, in stream order — the model's View renders them
 // (conversation, status bar, input line); the shell keeps them and the input line. The slice is
 // the shell's own: readers observe, never mutate.
-func (s *Shell) Events() []session.Event {
+func (s *Shell) Events() []events.Event {
 	return s.events
 }

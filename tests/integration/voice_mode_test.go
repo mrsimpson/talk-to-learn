@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"charm.land/bubbletea/v2"
-	"github.com/mrsimpson/talk-to-learn/app/run"
+
 	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
@@ -26,12 +26,12 @@ import (
 // hang into a failure naming the missing validation.
 func TestRunRejectsAnUnknownVoiceMode(t *testing.T) {
 	cfg := runConfig(t, "http://127.0.0.1:1/v1")
-	cfg.Voice.VoiceMode = "chatty"
+	cfg.Voice.Mode = "chatty"
 
 	done := startRun(cfg)
 	err := awaitRun(t, done, 2*time.Second)
 	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "voice mode") {
-		t.Errorf("run.Run with VoiceMode = %q returned %v, want a prompt error mentioning the voice mode", cfg.Voice.VoiceMode, err)
+		t.Errorf("run.Run with VoiceMode = %q returned %v, want a prompt error mentioning the voice mode", cfg.Voice.Mode, err)
 	}
 }
 
@@ -40,7 +40,7 @@ func TestRunRejectsAnUnknownVoiceMode(t *testing.T) {
 // against the configured expectation.
 func TestRunRejectsASpeakingModeWithoutVoices(t *testing.T) {
 	cfg := runConfig(t, "http://127.0.0.1:1/v1")
-	cfg.Voice.VoiceMode = "conversation"
+	cfg.Voice.Mode = "conversation"
 
 	done := startRun(cfg)
 	err := awaitRun(t, done, 2*time.Second)
@@ -63,7 +63,7 @@ func TestRunSpeaksNothingInSilentModeWithVoices(t *testing.T) {
 	srv := httptest.NewServer(llm.handler())
 	defer srv.Close()
 
-	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "whisper", "testdata", "brot.wav"))
+	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "voice", "whisper", "testdata", "brot.wav"))
 	if err != nil {
 		t.Fatalf("NewWAVSource = %v", err)
 	}
@@ -74,7 +74,7 @@ func TestRunSpeaksNothingInSilentModeWithVoices(t *testing.T) {
 	frames := &syncBuffer{}
 
 	cfg := runConfig(t, srv.URL)
-	cfg.Voice = run.VoiceConfig{
+	cfg.Voice = voice.Config{
 		AudioIn:     &paddedSource{in: wavSrc, pad: 150},
 		VAD:         &scriptedVAD{speechWindows: 0},
 		STT:         &fixedSTT{},
@@ -82,7 +82,7 @@ func TestRunSpeaksNothingInSilentModeWithVoices(t *testing.T) {
 		PiperBinary: "/bin/echo",
 		// WHY: afplay exists on macOS only; silent mode never runs the player, it only resolves it.
 		PlayerBinary: "/bin/echo",
-		VoiceMode:    "silent",
+		Mode:         "silent",
 	}
 
 	done := startRun(cfg,

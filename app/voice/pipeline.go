@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/mrsimpson/talk-to-learn/app/voice/audioin"
+	"github.com/mrsimpson/talk-to-learn/app/voice/stt"
+	"github.com/mrsimpson/talk-to-learn/app/voice/vad"
 )
 
 // WHY: the stage durations are measured, never guessed (design.md), and injected so the tests
-// run on scripted time — the pattern the session conductor uses. The voice block cannot import
-// the session (the dependency would cycle), so it owns this small contract; the composition
-// root wires the real clock.
+// run on scripted time — the pattern the session conductor uses. One method is not worth a contract
+// package that two blocks share, so each of them declares its own.
 type Clock interface {
 	Now() time.Time
 }
@@ -25,7 +28,7 @@ type Clock interface {
 // from EndedAt, which a dropped backlog would skew.
 type Event struct {
 	Kind         EventKind
-	Transcript   Transcript
+	Transcript   stt.Transcript
 	SpeechStart  time.Duration
 	SamplesStart time.Duration
 	SpeechEnd    time.Duration
@@ -44,9 +47,9 @@ const (
 // goroutine at a time, like the engines — the segmenter, the VAD and the STT all assume a
 // single caller.
 type Pipeline struct {
-	in        AudioIn
+	in        audioin.AudioIn
 	seg       *Segmenter
-	stt       STT
+	stt       stt.STT
 	clock     Clock
 	pending   []Event
 	heldErr   error
@@ -54,7 +57,7 @@ type Pipeline struct {
 	done      bool
 }
 
-func NewPipeline(in AudioIn, vad VAD, stt STT, cfg SegmenterConfig, clock Clock) *Pipeline {
+func NewPipeline(in audioin.AudioIn, vad vad.VAD, stt stt.STT, cfg SegmenterConfig, clock Clock) *Pipeline {
 	return &Pipeline{
 		in:    in,
 		stt:   stt,

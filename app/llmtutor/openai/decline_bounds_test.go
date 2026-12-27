@@ -14,21 +14,21 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: a minimal valid nested answer for the scan tests — the verdict present and the guidance and
 // translation layers populated just enough to decode into the role-based answer.
 const scanAnswer = `{"verdict":"wrong","guidance":{"feedback":{"en":"Fast.","de":"Schnell."},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"Almost.","de":"Fast."},"parts":[]}}`
 
-var scanAnswerValue = session.LLMAnswer{
+var scanAnswerValue = llm.Answer{
 	Verdict: "wrong",
-	Guidance: session.Guidance{
-		Feedback: session.BilingualText{MotherTongue: "Fast.", Target: "Schnell."},
+	Guidance: llm.Guidance{
+		Feedback: llm.BilingualText{MotherTongue: "Fast.", Target: "Schnell."},
 	},
-	Translation: session.Translation{
-		Full:  session.BilingualText{MotherTongue: "Almost.", Target: "Fast."},
-		Parts: []session.BilingualText{},
+	Translation: llm.Translation{
+		Full:  llm.BilingualText{MotherTongue: "Almost.", Target: "Fast."},
+		Parts: []llm.BilingualText{},
 	},
 }
 
@@ -39,7 +39,7 @@ func TestStrictReadsSurviveTrailingContent(t *testing.T) {
 	tests := []struct {
 		name    string
 		content string
-		want    session.LLMAnswer
+		want    llm.Answer
 	}{
 		{
 			name:    "two valid objects, the first one answers",
@@ -57,7 +57,7 @@ func TestStrictReadsSurviveTrailingContent(t *testing.T) {
 			srv := serve(t, http.StatusOK, chatResponseBody(t, tc.content, ""))
 			client := openai.New(testConfig(srv.URL))
 
-			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if err != nil {
 				t.Fatalf("Complete = %v, want the parsed answer: the valid object must survive whatever follows it", err)
 			}
@@ -76,11 +76,11 @@ func TestTruncatedAnswerIsAnError(t *testing.T) {
 	srv := serve(t, http.StatusOK, chatResponseBody(t, content, ""))
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatalf("Complete = %+v, nil: a truncated object must fail visibly, never masquerade as a successful answer", got)
 	}
-	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, llm.Answer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }

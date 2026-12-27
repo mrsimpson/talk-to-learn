@@ -62,23 +62,33 @@ func TestRulesCatchViolations(t *testing.T) {
 		got = append(got, v.String())
 	}
 	sort.Strings(got)
+	// WHY: two uses are NOT violations and must stay silent: tests/tests.go imports the inside of
+	// bb-alpha, because tests stand outside the program, and bb-omega uses its child bb-one.
 	want := []string{
-		"import: beta imports alpha/inner: bb-beta uses the inside of bb-alpha without requiring it",
-		"import: gamma imports alpha: bb-gamma uses the inside of bb-alpha without requiring it",
-		"import: omega/two imports omega/one: bb-two uses the inside of bb-one without requiring it",
-		"model: interface if-beta: path gamma is not inside the path beta of its provider bb-beta",
+		"contract: interface if-alpha-logic: logic.go declares a variable",
+		"contract: interface if-alpha-logic: logic.go declares the function Do",
+		`diagram: fixture-diagram: the arrow "bb-gamma implements bb-alpha if-alpha" is not in the model`,
+		`diagram: fixture-diagram: the arrow "bb-beta calls bb-alpha if-alpha-secret" is missing`,
+		`diagram: fixture-diagram: the arrow "bb-beta calls bb-alpha if-alpha-wire" is missing`,
+		"import: beta imports alpha/inner: bb-beta uses the inside of bb-alpha",
+		"import: gamma imports alpha/port: bb-gamma uses if-alpha without requiring it",
+		"import: gamma imports alpha/secret: if-alpha-secret is internal to bb-alpha",
+		"import: later imports alpha/port: bb-later uses if-alpha without requiring it",
+		"import: omega/two imports omega/one: bb-two uses the inside of bb-one",
+		"model: building block bb-beta realizes if-alpha-logic without requiring it",
 		"model: building block bb-delta has no path",
-		"owner: package stray belongs to no building block",
 		"model: interface if-bad: x-realized-by bb-alpha is not a direct child of the provider bb-omega",
-		"requires: building block bb-beta requires if-alpha but does not import its package alpha",
-		"model: path alpha/contract.go is shared by if-alpha and if-alpha-twin",
+		"model: interface if-beta: path gamma is not inside the path beta of its provider bb-beta",
+		"model: interface if-impure: path impure is the package of its provider, which is not pure",
+		"model: path alpha/port is shared by if-alpha and if-alpha-twin",
 		"model: path gamma is shared by bb-gamma and if-beta",
-		"model: interface if-dir: path pure/sub is not a .go contract file",
+		"owner: package stray belongs to no building block",
+		"planned: building block bb-later is planned but its package later has code",
 		"purity: building block bb-pure is pure but imports example.org/x",
-		// WHY: tests/tests.go imports the inside of bb-alpha on purpose and is NOT a violation —
-		// actors (tests) may use anything, the contracts live inside the packages of the blocks.
-		// WHY: if-bad lies on the path of its provider bb-omega, which IS allowed — an interface
-		// may be the package of its provider (the pure-core pattern); only its x-realized-by fails.
+		"reach: building block bb-beta requires bb-one: bb-one is not a sibling",
+		"reach: building block bb-beta requires if-alpha-secret: it is internal to bb-alpha",
+		"reach: building block bb-beta requires if-alpha-wire: it is the format of an outside partner",
+		"requires: building block bb-beta requires if-alpha but does not use its package alpha/port",
 	}
 	for _, w := range want {
 		found := false

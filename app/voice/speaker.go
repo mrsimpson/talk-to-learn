@@ -1,24 +1,30 @@
 package voice
 
-import "context"
+import (
+	"context"
+
+	"github.com/mrsimpson/talk-to-learn/app/session/speech"
+	"github.com/mrsimpson/talk-to-learn/app/voice/playback"
+	"github.com/mrsimpson/talk-to-learn/app/voice/tts"
+)
 
 // WHY: the speaker composes the sentence splitter with the TTS and playback ports so an utterance
 // starts playing with its first sentence (ADR 0003): sentence i+1 is synthesized while sentence i
 // plays, and a cancelled run stops everything — the synthesis and the sound.
 type Speaker struct {
-	tts    TTS
-	player Playback
+	tts    tts.TTS
+	player playback.Playback
 }
 
 // WHY: the compile pin — the speaker is the voice the conductor speaks through, or the tree fails
 // here and not at a call site.
-var _ Voice = (*Speaker)(nil)
+var _ speech.Speaker = (*Speaker)(nil)
 
-func NewSpeaker(tts TTS, player Playback) *Speaker {
+func NewSpeaker(tts tts.TTS, player playback.Playback) *Speaker {
 	return &Speaker{tts: tts, player: player}
 }
 
-func (s *Speaker) Speak(ctx context.Context, cmd SpeakCommand) error {
+func (s *Speaker) Speak(ctx context.Context, cmd speech.SpeakCommand) error {
 	sentences := SplitSentences(cmd.Text)
 	if len(sentences) == 0 {
 		return nil
@@ -32,7 +38,7 @@ func (s *Speaker) Speak(ctx context.Context, cmd SpeakCommand) error {
 		if err != nil {
 			return err
 		}
-		var next *synthesis
+		var next *pendingSynthesis
 		if i+1 < len(sentences) {
 			next = s.startSynthesis(ctx, sentences[i+1], cmd.Language)
 		}
@@ -52,17 +58,17 @@ func (s *Speaker) Speak(ctx context.Context, cmd SpeakCommand) error {
 // WHY: the synthesis runs on its own goroutine and reports through a buffered channel, so the
 // speaker can hold the next sentence in flight while the current one plays; the child context
 // ties the engine to the run — cancelling the run kills the work in flight.
-func (s *Speaker) startSynthesis(ctx context.Context, sentence, language string) *synthesis {
+func (s *Speaker) startSynthesis(ctx context.Context, sentence, language string) *pendingSynthesis {
 	synCtx, cancel := context.WithCancel(ctx)
 	result := make(chan synthResult, 1)
 	go func() {
-		audio, err := s.tts.Synthesize(synCtx, SynthesizeCommand{Text: sentence, Language: language})
+		audio, err := s.tts.Synthesize(synCtx, tts.SynthesizeCommand{Text: sentence, Language: language})
 		result <- synthResult{audio: audio, err: err}
 	}()
-	return &synthesis{result: result, cancel: cancel}
+	return &pendingSynthesis{result: result, cancel: cancel}
 }
 
-type synthesis struct {
+type pendingSynthesis struct {
 	result chan synthResult
 	cancel context.CancelFunc
 }
@@ -72,7 +78,7 @@ type synthResult struct {
 	err   error
 }
 
-func (s *synthesis) await(ctx context.Context) ([]byte, error) {
+func (s *pendingSynthesis) await(ctx context.Context) ([]byte, error) {
 	select {
 	case <-ctx.Done():
 		s.cancel()

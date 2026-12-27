@@ -10,7 +10,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/store"
 )
 
 // WHY: the first implementation of the store port — SQLite with a user and a target language on
@@ -18,7 +18,7 @@ import (
 // language) (ADR 0005). The repository owns all the SQL; the conductor only ever sees the port.
 // The known vocabulary and error patterns are derived from the evidence log on load, so the log
 // stays the single source of truth and a profile survives a restart by replay.
-var _ session.Store = (*Store)(nil)
+var _ store.Store = (*Store)(nil)
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -47,7 +47,7 @@ func New(dbPath string, seed learner.Profile, targetLanguage string) (*Store, er
 	// failing with "database is locked", which a local single-user run never needs more than one.
 	db.SetMaxOpenConns(1)
 	if err := migrate(db); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	return &Store{db: db, seed: seed, lang: targetLanguage}, nil
@@ -56,8 +56,8 @@ func New(dbPath string, seed learner.Profile, targetLanguage string) (*Store, er
 // WHY: Close releases the file; the run's shutdown calls it so the next run opens cleanly.
 func (s *Store) Close() error { return s.db.Close() }
 
-// WHY: the profile is the stored knobs plus the vocabulary and patterns derived from the user's
-// evidence in this language. A missing profile row is seeded from the configured knobs, so the
+// WHY: only the stored knobs: what the learner knows is derived from the evidence by the
+// learner model, not by a store. A missing profile row is seeded from the configured knobs, so the
 // first run in a language starts at the configured difficulty and every later run resumes it —
 // while the other languages keep their own.
 func (s *Store) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
@@ -76,11 +76,7 @@ func (s *Store) LoadProfile(ctx context.Context, user string) (learner.Profile, 
 		Scan(&level, &maxWords); err != nil {
 		return learner.Profile{}, fmt.Errorf("sqlite: load the profile of %s: %w", user, err)
 	}
-	evidence, err := s.loadEvidence(ctx, user)
-	if err != nil {
-		return learner.Profile{}, err
-	}
-	return learner.Apply(learner.Profile{Level: level, MaxSentenceWords: maxWords}, evidence), nil
+	return learner.Profile{Level: level, MaxSentenceWords: maxWords}, nil
 }
 
 // WHY: the evidence log is append-only — one row per demonstrated word, the user and the language
@@ -123,7 +119,7 @@ func (s *Store) applySeed(ctx context.Context, user string) error {
 	return nil
 }
 
-func (s *Store) loadEvidence(ctx context.Context, user string) ([]learner.Evidence, error) {
+func (s *Store) LoadEvidence(ctx context.Context, user string) ([]learner.Evidence, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT word, correct, error_pattern FROM evidence WHERE user_id = ? AND target_language = ? ORDER BY rowid`, user, s.lang)
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/voice/audioin"
 )
 
 // WHY: a minimal 16 kHz mono PCM16 RIFF/WAVE file — the shape the whole audio contract
@@ -76,11 +77,11 @@ func TestWAVSourceServesTwentyMsFrames(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Read frame %d = %v", frame, err)
 		}
-		if len(got) != voice.AudioFrameSamples {
-			t.Errorf("frame %d = %d samples, want %d", frame, len(got), voice.AudioFrameSamples)
+		if len(got) != audioin.AudioFrameSamples {
+			t.Errorf("frame %d = %d samples, want %d", frame, len(got), audioin.AudioFrameSamples)
 		}
 		for i, s := range got {
-			want := samples[frame*voice.AudioFrameSamples+i]
+			want := samples[frame*audioin.AudioFrameSamples+i]
 			if math.Abs(float64(s-want)) > 1e-6 {
 				t.Fatalf("frame %d sample %d = %v, want %v", frame, i, s, want)
 			}

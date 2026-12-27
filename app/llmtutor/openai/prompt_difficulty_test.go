@@ -3,7 +3,7 @@ package openai_test
 // WHY: M4 adaptation loop — the capability model's constraints must shape the reply before it
 // is generated, not only after: the scenario prompt carries the learner's level, the sentence
 // length cap and the known vocabulary, so the model writes within the difficulty target from
-// the start. The difficulty rides the request as session.Difficulty — the adapter reads it
+// the start. The difficulty rides the request as llm.Difficulty — the adapter reads it
 // without importing the learner package (the LLM adapters require if-llm only).
 
 import (
@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestSystemMessageCarriesTheDifficultyConstraints(t *testing.T) {
@@ -31,9 +31,9 @@ func TestSystemMessageCarriesTheDifficultyConstraints(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	req := session.LLMRequest{
+	req := llm.Request{
 		Transcript: transcript,
-		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+		Difficulty: llm.Difficulty{Level: "A1", MaxSentenceWords: 6},
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
@@ -65,9 +65,9 @@ func TestSystemMessageCarriesNoVocabularyList(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	req := session.LLMRequest{
+	req := llm.Request{
 		Transcript: transcript,
-		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+		Difficulty: llm.Difficulty{Level: "A1", MaxSentenceWords: 6},
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
@@ -91,7 +91,7 @@ func TestSystemMessageWithoutDifficultyCarriesNoConstraints(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 
@@ -117,10 +117,10 @@ func TestJudgePromptCarriesNoDifficulty(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	req := session.LLMRequest{
+	req := llm.Request{
 		Transcript: transcript,
 		Target:     "Ich möchte ein Brot kaufen.",
-		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+		Difficulty: llm.Difficulty{Level: "A1", MaxSentenceWords: 6},
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
@@ -149,9 +149,9 @@ func TestSystemMessageCarriesTheRegenerationHint(t *testing.T) {
 
 	client := openai.New(testConfig(srv.URL))
 	rejected := "Ich möchte heute ein ganz frisches Brot kaufen"
-	req := session.LLMRequest{
+	req := llm.Request{
 		Transcript:     transcript,
-		Difficulty:     session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+		Difficulty:     llm.Difficulty{Level: "A1", MaxSentenceWords: 6},
 		RejectedTarget: rejected,
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {
@@ -181,9 +181,9 @@ func TestSystemMessageWithoutRejectedTargetCarriesNoRegenerationHint(t *testing.
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	req := session.LLMRequest{
+	req := llm.Request{
 		Transcript: transcript,
-		Difficulty: session.Difficulty{Level: "A1", MaxSentenceWords: 6},
+		Difficulty: llm.Difficulty{Level: "A1", MaxSentenceWords: 6},
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)

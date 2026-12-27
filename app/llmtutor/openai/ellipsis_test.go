@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestErrorExcerptKeepsTheEllipsisWhenRedactionShrankTheWindow(t *testing.T) {
@@ -30,7 +30,7 @@ func TestErrorExcerptKeepsTheEllipsisWhenRedactionShrankTheWindow(t *testing.T) 
 	cfg.APIKey = key
 	client := openai.New(cfg)
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, http.StatusBadGateway)
 	}
@@ -52,7 +52,7 @@ func TestErrorExcerptKeepsTheEllipsisWhenRedactionShrankTheWindow(t *testing.T) 
 			}
 		}
 	}
-	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, llm.Answer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }

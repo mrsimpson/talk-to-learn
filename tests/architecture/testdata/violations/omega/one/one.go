@@ -1,2 +1,4 @@
-// WHY: bb-one realizes if-omega of its parent; the contract file lies in this package.
+// WHY: bb-one, encapsulated by bb-omega.
 package one
+
+type One struct{}

@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrsimpson/talk-to-learn/app/session/speech"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/voice/tts"
 )
 
 // WHY: ONE ordered event log both fakes append to — the pins compare positions within it.
@@ -72,7 +74,7 @@ type fakeTTS struct {
 	gates map[string]chan struct{}
 }
 
-func (f *fakeTTS) Synthesize(ctx context.Context, cmd voice.SynthesizeCommand) ([]byte, error) {
+func (f *fakeTTS) Synthesize(ctx context.Context, cmd tts.SynthesizeCommand) ([]byte, error) {
 	f.log.add("synthesize:" + cmd.Text + "|" + cmd.Language)
 	if gate, ok := f.gates[cmd.Text]; ok {
 		select {
@@ -129,7 +131,7 @@ func TestSpeakerPlaysTheFirstSentenceWhileTheRestIsSynthesized(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- speaker.Speak(context.Background(), voice.SpeakCommand{Text: threeSentences, Language: "de"})
+		done <- speaker.Speak(context.Background(), speech.SpeakCommand{Text: threeSentences, Language: "de"})
 	}()
 
 	awaitEvent(t, log, "play:wav", 2*time.Second)
@@ -145,7 +147,7 @@ func TestSpeakerPlaysTheFirstSentenceWhileTheRestIsSynthesized(t *testing.T) {
 	if iS1 < 0 || iS2 < 0 || iS3 < 0 {
 		t.Fatalf("not every sentence was synthesized: %q", events)
 	}
-	if !(iS1 < iS2 && iS2 < iS3) {
+	if iS1 >= iS2 || iS2 >= iS3 {
 		t.Errorf("synthesis order = %q, want the sentences in order", events)
 	}
 	var plays []int
@@ -157,7 +159,7 @@ func TestSpeakerPlaysTheFirstSentenceWhileTheRestIsSynthesized(t *testing.T) {
 	if len(plays) != 3 {
 		t.Fatalf("plays = %d, want 3: %q", len(plays), events)
 	}
-	if !(iS1 < plays[0] && iS2 < plays[1] && iS3 < plays[2]) {
+	if iS1 >= plays[0] || iS2 >= plays[1] || iS3 >= plays[2] {
 		t.Errorf("a sentence was played before it was synthesized: %q", events)
 	}
 	for _, e := range events {
@@ -172,7 +174,7 @@ func TestSpeakerPlaysTheFirstSentenceWhileTheRestIsSynthesized(t *testing.T) {
 func TestSpeakerSpeaksNothingForEmptyText(t *testing.T) {
 	log := &eventLog{}
 	speaker := voice.NewSpeaker(&fakeTTS{log: log, wav: []byte("wav")}, &fakePlayback{log: log})
-	if err := speaker.Speak(context.Background(), voice.SpeakCommand{Text: "   "}); err != nil {
+	if err := speaker.Speak(context.Background(), speech.SpeakCommand{Text: "   "}); err != nil {
 		t.Fatalf("Speak = %v, want nil", err)
 	}
 	if events := log.list(); len(events) != 0 {
@@ -188,7 +190,7 @@ func TestSpeakerStopsOnCancellation(t *testing.T) {
 	cancel()
 	speaker := voice.NewSpeaker(&fakeTTS{log: log, wav: []byte("wav")}, &fakePlayback{log: log})
 
-	err := speaker.Speak(ctx, voice.SpeakCommand{Text: threeSentences, Language: "de"})
+	err := speaker.Speak(ctx, speech.SpeakCommand{Text: threeSentences, Language: "de"})
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Speak = %v, want the context error: a cancelled run stops the speaker", err)
 	}
@@ -201,7 +203,7 @@ func TestSpeakerStopsOnSynthesisError(t *testing.T) {
 	boom := errors.New("engine died")
 	speaker := voice.NewSpeaker(&fakeTTS{log: log, err: boom}, &fakePlayback{log: log})
 
-	err := speaker.Speak(context.Background(), voice.SpeakCommand{Text: threeSentences, Language: "de"})
+	err := speaker.Speak(context.Background(), speech.SpeakCommand{Text: threeSentences, Language: "de"})
 	if !errors.Is(err, boom) {
 		t.Errorf("Speak = %v, want the synthesis error: a failed sentence ends the utterance", err)
 	}
@@ -214,7 +216,7 @@ func TestSpeakerStopsOnPlaybackError(t *testing.T) {
 	boom := errors.New("no sound card")
 	speaker := voice.NewSpeaker(&fakeTTS{log: log, wav: []byte("wav")}, &fakePlayback{log: log, playErr: boom})
 
-	err := speaker.Speak(context.Background(), voice.SpeakCommand{Text: threeSentences, Language: "de"})
+	err := speaker.Speak(context.Background(), speech.SpeakCommand{Text: threeSentences, Language: "de"})
 	if !errors.Is(err, boom) {
 		t.Errorf("Speak = %v, want the playback error: a failed utterance ends visibly", err)
 	}

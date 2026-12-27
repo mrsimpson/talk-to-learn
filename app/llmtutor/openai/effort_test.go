@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func captureServer(t *testing.T, body *map[string]any) *httptest.Server {
@@ -38,7 +38,7 @@ func TestCompleteSendsTheConfiguredReasoningEffort(t *testing.T) {
 	cfg.ReasoningEffort = "low"
 	client := openai.New(cfg)
 
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 	if got := body["reasoning_effort"]; got != "low" {
@@ -51,7 +51,7 @@ func TestCompleteOmitsTheReasoningEffortWhenUnset(t *testing.T) {
 	srv := captureServer(t, &body)
 	client := openai.New(testConfig(srv.URL))
 
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 	if v, ok := body["reasoning_effort"]; ok {

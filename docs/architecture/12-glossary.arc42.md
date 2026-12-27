@@ -156,7 +156,7 @@ Ports are the seams that make engines, devices and storage replaceable.
 :::glossary-term
 id: term-port
 title: Port
-definition: A contract defined by its consumer, in plain data, behind which an engine, device, storage or user interface sits; implemented by one or more adapters.
+definition: A contract defined by its consumer in a package of its own, in plain data, behind which an engine, device, storage or user interface sits; implemented by one or more adapters.
 :::
 ```
 

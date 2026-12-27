@@ -14,11 +14,12 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/voice/vad"
 )
 
 // WHY: the window the tests speak in — 512 samples at 16 kHz, 32 ms; every expected timestamp
 // below is a count of these.
-var windowDur = time.Duration(voice.VADWindowSamples) * time.Second / voice.SampleRate
+var windowDur = time.Duration(vad.VADWindowSamples) * time.Second / voice.SampleRate
 
 func segmenterTestConfig() voice.SegmenterConfig {
 	return voice.SegmenterConfig{
@@ -38,7 +39,7 @@ func segmenterTestConfig() voice.SegmenterConfig {
 func pushProbs(t *testing.T, f *fakeVAD, seg *voice.Segmenter, at *time.Duration, probs ...float32) []voice.Segment {
 	t.Helper()
 	f.script = append(f.script, probs...)
-	samples := make([]float32, len(probs)*voice.VADWindowSamples)
+	samples := make([]float32, len(probs)*vad.VADWindowSamples)
 	*at += time.Duration(len(probs)) * windowDur
 	got, err := seg.Push(samples, *at)
 	if err != nil {
@@ -47,7 +48,7 @@ func pushProbs(t *testing.T, f *fakeVAD, seg *voice.Segmenter, at *time.Duration
 	return got
 }
 
-func speech(n int) []float32 {
+func speechWindows(n int) []float32 {
 	probs := make([]float32, n)
 	for i := range probs {
 		probs[i] = 0.9
@@ -69,7 +70,7 @@ func silence(n int) []float32 {
 func TestSegmenterSentenceEndsAfterEndSilence(t *testing.T) {
 	// WHY: windows 0-3 are the pre-roll (128 ms), windows 4-13 the speech, windows 14-29 the
 	// silence; the cut fires at window 29 when the silence reaches 512 ms >= 500 ms.
-	probs := append(silence(4), append(speech(10), silence(16)...)...)
+	probs := append(silence(4), append(speechWindows(10), silence(16)...)...)
 	f := &fakeVAD{}
 	seg := voice.NewSegmenter(f, segmenterTestConfig())
 	at := time.Duration(0)
@@ -100,8 +101,8 @@ func TestSegmenterSentenceEndsAfterEndSilence(t *testing.T) {
 	if s.Speech != 10*windowDur {
 		t.Errorf("Speech = %v, want %v: the voiced windows only", s.Speech, 10*windowDur)
 	}
-	if len(s.Samples) != 30*voice.VADWindowSamples {
-		t.Errorf("Samples = %d samples, want %d: the pre-roll plus every window up to the cut", len(s.Samples), 30*voice.VADWindowSamples)
+	if len(s.Samples) != 30*vad.VADWindowSamples {
+		t.Errorf("Samples = %d samples, want %d: the pre-roll plus every window up to the cut", len(s.Samples), 30*vad.VADWindowSamples)
 	}
 	if f.resets != 1 {
 		t.Errorf("VAD resets = %d, want 1: the sentence ended, the model state must not leak into the next", f.resets)
@@ -119,7 +120,7 @@ func TestSegmenterLongPauseEndsTheSentenceButNotTheTurn(t *testing.T) {
 	// WHY: 10 speech windows (0-9), then 20 silence windows: the cut fires at window 25
 	// (512 ms of silence), the pause at the batch's end is 640 ms — past EndSilence, well
 	// short of TurnSilence.
-	got := pushProbs(t, f, seg, &at, append(speech(10), silence(20)...)...)
+	got := pushProbs(t, f, seg, &at, append(speechWindows(10), silence(20)...)...)
 	if len(got) != 1 {
 		t.Fatalf("segments = %+v, want exactly the sentence and no turn-end", got)
 	}
@@ -162,7 +163,7 @@ func TestSegmenterDropsShortSentences(t *testing.T) {
 	seg := voice.NewSegmenter(f, segmenterTestConfig())
 	at := time.Duration(0)
 
-	if got := pushProbs(t, f, seg, &at, append(speech(3), silence(16)...)...); len(got) != 0 {
+	if got := pushProbs(t, f, seg, &at, append(speechWindows(3), silence(16)...)...); len(got) != 0 {
 		t.Errorf("segments = %+v, want none: 96 ms of speech is below the 250 ms floor", got)
 	}
 	if f.resets != 1 {
@@ -192,12 +193,12 @@ func TestSegmenterBetweenThresholdsIsNeitherSpeechNorSilence(t *testing.T) {
 	}
 	// WHY: 10 speech windows, then 16 hover windows — longer than EndSilence, yet the silence
 	// clock must not run and no speech may accrue, so nothing cuts here.
-	if got := pushProbs(t, f, seg, &at, append(speech(10), hover...)...); len(got) != 0 {
+	if got := pushProbs(t, f, seg, &at, append(speechWindows(10), hover...)...); len(got) != 0 {
 		t.Errorf("segments during the hover = %+v, want none: a window between the thresholds is neither", got)
 	}
 	// WHY: 5 more speech windows, then the silence that cuts: one sentence of 15 voiced
 	// windows spanning the hover.
-	got := pushProbs(t, f, seg, &at, append(speech(5), silence(16)...)...)
+	got := pushProbs(t, f, seg, &at, append(speechWindows(5), silence(16)...)...)
 	if len(got) != 1 {
 		t.Fatalf("segments = %+v, want the one sentence after the hover", got)
 	}
@@ -205,8 +206,8 @@ func TestSegmenterBetweenThresholdsIsNeitherSpeechNorSilence(t *testing.T) {
 	if s.Speech != 15*windowDur {
 		t.Errorf("Speech = %v, want %v: the hover added neither speech nor silence", s.Speech, 15*windowDur)
 	}
-	if len(s.Samples) != 47*voice.VADWindowSamples {
-		t.Errorf("Samples = %d samples, want %d: every window from onset to the cut", len(s.Samples), 47*voice.VADWindowSamples)
+	if len(s.Samples) != 47*vad.VADWindowSamples {
+		t.Errorf("Samples = %d samples, want %d: every window from onset to the cut", len(s.Samples), 47*vad.VADWindowSamples)
 	}
 }
 
@@ -219,7 +220,7 @@ func TestSegmenterMaxSpeechCutsWhileTheSpeakerGoesOn(t *testing.T) {
 	seg := voice.NewSegmenter(f, cfg)
 	at := time.Duration(0)
 
-	got := pushProbs(t, f, seg, &at, speech(20)...)
+	got := pushProbs(t, f, seg, &at, speechWindows(20)...)
 	if len(got) != 2 {
 		t.Fatalf("segments = %+v, want the two pieces of the rambling sentence", got)
 	}
@@ -272,12 +273,12 @@ func TestSegmenterCarriesPartialWindows(t *testing.T) {
 	if got := push(412); len(got) != 0 || f.i != 1 {
 		t.Errorf("push(412 more) = %+v with %d windows processed, want the carried window processed once", got, f.i)
 	}
-	if got := push(voice.VADWindowSamples); len(got) != 0 || f.i != 2 {
+	if got := push(vad.VADWindowSamples); len(got) != 0 || f.i != 2 {
 		t.Errorf("push(512) = %+v with %d windows processed, want the second window", got, f.i)
 	}
 }
 
-// WHY: a failed window is visible and stops the batch — the pump logs and moves on instead of
+// WHY: a failed window is visible and stops the batch — the voice logs and moves on instead of
 // cutting on a guess.
 func TestSegmenterErrorsTravel(t *testing.T) {
 	f := &fakeVAD{script: []float32{0.9}, errs: []error{nil, errors.New("vad failed")}}
@@ -285,7 +286,7 @@ func TestSegmenterErrorsTravel(t *testing.T) {
 	at := time.Duration(0)
 
 	f.script = append(f.script, 0.9)
-	samples := make([]float32, 2*voice.VADWindowSamples)
+	samples := make([]float32, 2*vad.VADWindowSamples)
 	at += 2 * windowDur
 	_, err := seg.Push(samples, at)
 	if !errors.Is(err, f.errs[1]) {
@@ -301,24 +302,24 @@ func TestSegmenterErrorsTravel(t *testing.T) {
 // window of audio is harmless next to re-feeding.
 func TestSegmenterProcessesEachWindowOnceAcrossAnError(t *testing.T) {
 	f := &fakeVAD{
-		script: append(append(speech(6), speech(5)...), silence(16)...),
+		script: append(append(speechWindows(6), speechWindows(5)...), silence(16)...),
 		errs:   []error{nil, nil, nil, nil, nil, errors.New("vad failed")},
 	}
 	seg := voice.NewSegmenter(f, segmenterTestConfig())
 	at := time.Duration(0)
 	pushBatch := func(probs ...float32) ([]voice.Segment, error) {
-		samples := make([]float32, len(probs)*voice.VADWindowSamples)
+		samples := make([]float32, len(probs)*vad.VADWindowSamples)
 		at += time.Duration(len(probs)) * windowDur
 		return seg.Push(samples, at)
 	}
 
 	// WHY: window 6 fails after five voiced windows; the batch reports the error.
-	if _, err := pushBatch(speech(6)...); !errors.Is(err, f.errs[5]) {
+	if _, err := pushBatch(speechWindows(6)...); !errors.Is(err, f.errs[5]) {
 		t.Fatalf("first Push error = %v, want the VAD's failure on window 6", err)
 	}
 	// WHY: the stream recovers: five more voiced windows continue the sentence (the speech
 	// state survived the error), then the silence that cuts it.
-	if _, err := pushBatch(speech(5)...); err != nil {
+	if _, err := pushBatch(speechWindows(5)...); err != nil {
 		t.Fatalf("second Push = %v, want recovery after the error", err)
 	}
 	got, err := pushBatch(silence(16)...)
@@ -333,8 +334,8 @@ func TestSegmenterProcessesEachWindowOnceAcrossAnError(t *testing.T) {
 		t.Fatalf("segments = %+v, want the one sentence after the error", got)
 	}
 	s := got[0]
-	if len(s.Samples) != 26*voice.VADWindowSamples {
-		t.Errorf("Samples = %d samples, want %d: the failed window is dropped, the others counted once", len(s.Samples), 26*voice.VADWindowSamples)
+	if len(s.Samples) != 26*vad.VADWindowSamples {
+		t.Errorf("Samples = %d samples, want %d: the failed window is dropped, the others counted once", len(s.Samples), 26*vad.VADWindowSamples)
 	}
 	if s.Speech != 10*windowDur {
 		t.Errorf("Speech = %v, want %v: the ten voiced windows — the error adds no speech time", s.Speech, 10*windowDur)
@@ -348,7 +349,7 @@ func TestSegmenterFlushHandsTheOpenSentence(t *testing.T) {
 	seg := voice.NewSegmenter(f, segmenterTestConfig())
 	at := time.Duration(0)
 
-	pushProbs(t, f, seg, &at, speech(10)...)
+	pushProbs(t, f, seg, &at, speechWindows(10)...)
 	got := seg.Flush(at)
 	if len(got) != 1 {
 		t.Fatalf("Flush = %+v, want the open sentence", got)
@@ -364,7 +365,7 @@ func TestSegmenterFlushHandsTheOpenSentence(t *testing.T) {
 	short := &fakeVAD{}
 	shortSeg := voice.NewSegmenter(short, segmenterTestConfig())
 	shortAt := time.Duration(0)
-	pushProbs(t, short, shortSeg, &shortAt, speech(3)...)
+	pushProbs(t, short, shortSeg, &shortAt, speechWindows(3)...)
 	if got := shortSeg.Flush(shortAt); len(got) != 0 {
 		t.Errorf("Flush of a 96 ms sentence = %+v, want nothing: below the floor", got)
 	}
@@ -387,7 +388,7 @@ func TestSegmenterFlushAnchorsAtTheBufferStartNotTheSpeech(t *testing.T) {
 	seg := voice.NewSegmenter(f, segmenterTestConfig())
 	at := time.Duration(0)
 
-	pushProbs(t, f, seg, &at, append(silence(2), speech(10)...)...)
+	pushProbs(t, f, seg, &at, append(silence(2), speechWindows(10)...)...)
 	got := seg.Flush(at)
 	if len(got) != 1 {
 		t.Fatalf("Flush = %+v, want the open sentence", got)
@@ -415,10 +416,10 @@ func TestSegmenterFlushHandsTheSentenceBeforeTheMarker(t *testing.T) {
 
 	// WHY: speech, the cutting silence (sentence emitted, turn armed), then resumed speech —
 	// the open sentence at flush time.
-	if got := pushProbs(t, f, seg, &at, append(speech(10), silence(16)...)...); len(got) != 1 || got[0].TurnEnd {
+	if got := pushProbs(t, f, seg, &at, append(speechWindows(10), silence(16)...)...); len(got) != 1 || got[0].TurnEnd {
 		t.Fatalf("push = %+v, want the sentence", got)
 	}
-	pushProbs(t, f, seg, &at, speech(10)...)
+	pushProbs(t, f, seg, &at, speechWindows(10)...)
 
 	got := seg.Flush(at)
 	if len(got) != 2 {
@@ -445,13 +446,13 @@ func TestSegmenterDropsTheWholeBacklogOnAMidBatchError(t *testing.T) {
 	seg := voice.NewSegmenter(f, segmenterTestConfig())
 
 	// WHY: window 3 fails after two voiced windows; window 4 is in the batch after it.
-	samples := make([]float32, 4*voice.VADWindowSamples)
+	samples := make([]float32, 4*vad.VADWindowSamples)
 	if _, err := seg.Push(samples, 4*windowDur); !errors.Is(err, f.errs[2]) {
 		t.Fatalf("Push error = %v, want the failure on window 3", err)
 	}
 	// WHY: the next Push carries one silence window — the drop-whole-backlog decision
 	// processes exactly it; drop-only-the-failed would also re-feed window 4.
-	if _, err := seg.Push(make([]float32, voice.VADWindowSamples), 5*windowDur); err != nil {
+	if _, err := seg.Push(make([]float32, vad.VADWindowSamples), 5*windowDur); err != nil {
 		t.Fatalf("second Push = %v", err)
 	}
 	if f.i != 4 {
@@ -469,7 +470,7 @@ func TestSegmenterFlushEndsAnArmedTurn(t *testing.T) {
 
 	// WHY: the sentence cuts and is emitted by Push (the turn is armed); the stream ends
 	// before the TurnSilence fires — the flush must still deliver the marker.
-	if got := pushProbs(t, f, seg, &at, append(speech(10), silence(16)...)...); len(got) != 1 || got[0].TurnEnd {
+	if got := pushProbs(t, f, seg, &at, append(speechWindows(10), silence(16)...)...); len(got) != 1 || got[0].TurnEnd {
 		t.Fatalf("push = %+v, want the sentence", got)
 	}
 	markers := seg.Flush(at)
@@ -507,7 +508,7 @@ func TestSegmenterKeepsTheMarkerBehindTheSentence(t *testing.T) {
 	// WHY: the clamped 500 ms is already past since the last voiced window (320 ms) when the
 	// sentence cuts at window 25 (end 832 ms) — the marker fires in the same batch, behind
 	// the sentence.
-	got := pushProbs(t, f, seg, &at, append(speech(10), silence(16)...)...)
+	got := pushProbs(t, f, seg, &at, append(speechWindows(10), silence(16)...)...)
 	if len(got) != 2 {
 		t.Fatalf("segments = %+v, want the sentence and the clamped turn-end", got)
 	}

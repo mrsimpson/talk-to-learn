@@ -7,20 +7,22 @@ package llmtutor_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 const verdictJSON = `{"verdict":"correct","guidance":{"feedback":{"en":"Good.","de":"Gut."},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"","de":""},"parts":[]}}`
 
-func factoryConfig(provider, baseURL string) llmtutor.Config {
-	return llmtutor.Config{Provider: provider, BaseURL: baseURL, Model: "m", APIKey: "k", MotherTongue: "English", TargetLanguage: "German", MotherTongueCode: "en", TargetLanguageCode: "de"}
+func factoryConfig(protocol, baseURL string) llmtutor.Config {
+	return llmtutor.Config{Protocol: protocol, BaseURL: baseURL, Model: "m", APIKey: "k", MotherTongue: "English", TargetLanguage: "German", MotherTongueCode: "en", TargetLanguageCode: "de"}
 }
 
 // WHY: provider "anthropic" must reach the native Messages adapter, not a stub and not the
@@ -33,8 +35,8 @@ func TestNewBuildsTheNativeAnthropicAdapter(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	llm := llmtutor.New(factoryConfig("anthropic", srv.URL))
-	got, err := llm.Complete(context.Background(), session.LLMRequest{Transcript: "Hallo"})
+	client := llmtutor.New(factoryConfig("anthropic", srv.URL))
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: "Hallo"})
 	if err != nil {
 		t.Fatalf("Complete = %v, want the Anthropic adapter's parsed answer", err)
 	}
@@ -46,18 +48,18 @@ func TestNewBuildsTheNativeAnthropicAdapter(t *testing.T) {
 	}
 }
 
-// WHY: an unknown provider must keep failing visibly at the first call — a misconfiguration is
+// WHY: an unknown protocol must keep failing visibly at the first call — a misconfiguration is
 // never a silent fallback to another engine.
-func TestNewFailsVisiblyForAnUnknownProvider(t *testing.T) {
-	llm := llmtutor.New(factoryConfig("nope", "http://127.0.0.1:1"))
-	_, err := llm.Complete(context.Background(), session.LLMRequest{Transcript: "Hallo"})
-	if err == nil || !strings.Contains(err.Error(), `unknown provider "nope"`) {
-		t.Fatalf("Complete error = %v, want it to name the unknown provider", err)
+func TestNewFailsVisiblyForAnUnknownProtocol(t *testing.T) {
+	client := llmtutor.New(factoryConfig("nope", "http://127.0.0.1:1"))
+	_, err := client.Complete(context.Background(), llm.Request{Transcript: "Hallo"})
+	if err == nil || !strings.Contains(err.Error(), `unknown wire protocol "nope"`) {
+		t.Fatalf("Complete error = %v, want it to name the unknown protocol", err)
 	}
 }
 
 // WHY: the composition root validates the tuned prompt through this block (it may import the
-// parent, not the shared child), so the wrapper must pass the verdict of the shared validator
+// parent, not the prompting child), so the wrapper must pass the verdict of the validator
 // through untouched — a known-placeholder template is accepted, an unknown one is rejected.
 func TestValidateScenarioPromptAcceptsAndRejects(t *testing.T) {
 	if err := llmtutor.ValidateScenarioPrompt("A {{target_language}} tutor with {{difficulty}}."); err != nil {
@@ -88,14 +90,30 @@ func TestNewPassesTheScenarioPromptToTheAdapter(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	cfg := factoryConfig("openai", srv.URL)
+	cfg := factoryConfig("openai-compatible", srv.URL)
 	cfg.ScenarioPrompt = "Custom {{target_language}} tutor at {{mother_tongue_code}}."
-	llm := llmtutor.New(cfg)
-	if _, err := llm.Complete(context.Background(), session.LLMRequest{Transcript: "Hallo"}); err != nil {
+	client := llmtutor.New(cfg)
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: "Hallo"}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 	if want := "Custom German tutor at en."; system != want {
 		t.Errorf("system prompt = %q, want %q (the factory must pass the tuned template to the adapter)", system, want)
+	}
+}
+
+// WHY: a stalled server must end the request, not the turn's patience: the deadline is the
+// block's, so no caller has to remember it.
+func TestNewEndsAStalledRequestAtTheTimeout(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer srv.Close()
+	defer close(release)
+
+	cfg := factoryConfig("openai-compatible", srv.URL)
+	cfg.Timeout = 50 * time.Millisecond
+	_, err := llmtutor.New(cfg).Complete(context.Background(), llm.Request{Transcript: "Hallo"})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Complete = %v, want the deadline", err)
 	}
 }
 

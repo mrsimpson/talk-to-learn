@@ -7,7 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
 )
 
 // WHY: the transcript is a chat, not a log — each conversational event becomes one or more styled
@@ -19,15 +19,15 @@ import (
 // WHY: the learner's words get their own bar and colour, the practice sentence a bold green one
 // with the gloss on its own indented line (a second line reads cleaner than a mixed-style line and
 // survives wrapping), and the guidance a quiet bar — the three layers the eye learns at a glance.
-func transcriptLines(e session.Event, width int) []string {
+func transcriptLines(e events.Event, width int) []string {
 	if width < 4 {
 		width = 4
 	}
 	textW := width - 2
 	switch e.Kind {
-	case session.KindTranscript:
+	case events.KindTranscript:
 		return chatLines(stLearnerBar.Render("▎"), stLearner, e.Text, textW)
-	case session.KindTutorText:
+	case events.KindTutorText:
 		if e.Practice {
 			lines := chatLines(stPractice.Render("▎"), stPractice, e.Text, textW)
 			if e.Translation != "" {
@@ -39,7 +39,7 @@ func transcriptLines(e session.Event, width int) []string {
 			return chatLines(stTutorBar.Render("▎"), stPartner, e.Text, textW)
 		}
 		return chatLines(stTutorBar.Render("▎"), lipgloss.NewStyle(), e.Text, textW)
-	case session.KindDropped:
+	case events.KindDropped:
 		line := "! dropped"
 		if e.Text != "" {
 			line += " " + e.Text
@@ -48,9 +48,9 @@ func transcriptLines(e session.Event, width int) []string {
 			line += " (" + e.Reason + ")"
 		}
 		return []string{stDropped.Render(line)}
-	case session.KindFailure:
+	case events.KindFailure:
 		return []string{stFailure.Render(fmt.Sprintf("! %s: %s", e.Stage, e.Text))}
-	case session.KindState:
+	case events.KindState:
 		// WHY: the machine's step is part of the conversation's story — a faint line, not a
 		// banner, so the learner watches the tutor think (awaiting-llm), judge (judging) and
 		// settle (listening) without the lines shouting over what was said.
@@ -66,7 +66,7 @@ func transcriptLines(e session.Event, width int) []string {
 // WHY: the machine's name for the correction loop, as the state event carries it.
 const modeCorrecting = "correcting"
 
-func expressionLine(p session.Part, w int) string {
+func expressionLine(p events.Part, w int) string {
 	line := stWord.Render(p.Text) + stFaint.Render(" = "+p.Meaning)
 	if p.Met > 1 {
 		line += stFaint.Render(fmt.Sprintf(" · %d×", p.Met))
@@ -74,7 +74,7 @@ func expressionLine(p session.Part, w int) string {
 	return ansi.Truncate(line, w, "…")
 }
 
-func partLines(parts []session.Part, width int) []string {
+func partLines(parts []events.Part, width int) []string {
 	var out []string
 	for _, p := range parts {
 		out = append(out, glossLines(p.Text+" = "+p.Meaning, max(width, 4)-2)...)

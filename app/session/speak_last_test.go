@@ -13,6 +13,9 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestSpeakLastVoicesTheLastPracticeSentence(t *testing.T) {
@@ -22,16 +25,16 @@ func TestSpeakLastVoicesTheLastPracticeSentence(t *testing.T) {
 	// WHY: a wrong verdict presents the target as the practice sentence; the 's' command that
 	// follows must voice exactly that sentence — and through the Speaker, the on-demand voice.
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandSpeakLast}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich bin gehen nach Hause"}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandSpeakLast}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:  "wrong",
-			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Fast richtig."}},
-			Translation: session.Translation{
-				Full: session.BilingualText{Target: "Ich gehe nach Hause.", MotherTongue: "I am going home."},
+			Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Fast richtig."}},
+			Translation: llm.Translation{
+				Full: llm.BilingualText{Target: "Ich gehe nach Hause.", MotherTongue: "I am going home."},
 			},
 		}},
 	}
@@ -74,7 +77,7 @@ func TestSpeakLastDropsVisiblyWithoutAPracticeSentence(t *testing.T) {
 	// WHY: no turn has happened, so there is no practice sentence — 's must drop visibly, not
 	// speak nothing or invent a sentence.
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandSpeakLast}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandSpeakLast}},
 	}
 	speaker := &fakeVoice{t: t, log: log, clock: clock}
 	listener := &recordingListener{}
@@ -99,7 +102,7 @@ func TestSpeakLastDropsVisiblyWithoutAPracticeSentence(t *testing.T) {
 	}
 	dropped := false
 	for _, e := range listener.events {
-		if e.Kind == session.KindDropped && e.Reason == session.ReasonNothingSpoken {
+		if e.Kind == events.KindDropped && e.Reason == events.ReasonNothingSpoken {
 			dropped = true
 		}
 	}

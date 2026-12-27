@@ -193,7 +193,7 @@ nothing — and edit it. A copy keeps its behaviour when the built-in prompt cha
 shows whether your file or the built-in prompt is in use:
 
 ```
-cp app/llmtutor/shared/tutor.md ~/tutor.md
+cp app/llmtutor/prompting/tutor.md ~/tutor.md
 ```
 
 **The file is the whole prompt.** What you write — after placeholders are filled — is exactly what
@@ -212,7 +212,7 @@ the grammar; what the tutor *says* and *does* is yours to shape.
 
 The learned vocabulary is not among them. It used to ride `{{difficulty}}` ("prefer these words…")
 and grew without bound; the app now writes it to a file beside the database instead — regenerated
-on every run and after every demonstrated repeat — so `{{difficulty}}` carries the level and the
+with the first turn of a run and after every demonstrated repeat — so `{{difficulty}}` carries the level and the
 cap only. The file is **per target language** (`vocabulary-de.md`, `vocabulary-es.md`, …), because
 the words you demonstrate in one language are not the words you know in another: switching the pair
 never overwrites the other language's list, and each language's vocabulary and difficulty start

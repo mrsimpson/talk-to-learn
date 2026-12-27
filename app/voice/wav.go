@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/mrsimpson/talk-to-learn/app/voice/audioin"
 )
 
 // WHY: the WAV file source for if-audio-in — the plan's M3 acceptance ("WAV-driven tests
@@ -39,7 +41,7 @@ func (w *WAVSource) Read(_ context.Context) ([]float32, error) {
 	if w.i >= len(w.samples) {
 		return nil, io.EOF
 	}
-	end := min(w.i+AudioFrameSamples, len(w.samples))
+	end := min(w.i+audioin.AudioFrameSamples, len(w.samples))
 	frame := w.samples[w.i:end]
 	w.i = end
 	return frame, nil

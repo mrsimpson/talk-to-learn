@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
 )
 
 // WHY: a client must never have to guess — a timing event ALWAYS carries duration_ms on the
@@ -27,9 +27,9 @@ func TestTimingEventAlwaysCarriesDurationOnTheWire(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			raw, err := json.Marshal(session.Event{
-				Kind:       session.KindTiming,
-				Stage:      session.StageListen,
+			raw, err := json.Marshal(events.Event{
+				Kind:       events.KindTiming,
+				Stage:      events.StageListen,
 				DurationMS: tc.durationMS,
 			})
 			if err != nil {

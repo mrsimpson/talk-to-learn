@@ -1,6 +1,8 @@
 package anthropic
 
-import "github.com/mrsimpson/talk-to-learn/app/llmtutor/shared"
+import (
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor/prompting"
+)
 
 type message struct {
 	Role    string `json:"role"`
@@ -27,8 +29,8 @@ type outputConfig struct {
 }
 
 type outputFormat struct {
-	Type   string             `json:"type"`
-	Schema *shared.SchemaNode `json:"schema"`
+	Type   string                `json:"type"`
+	Schema *prompting.SchemaNode `json:"schema"`
 }
 
 // WHY: only the fields this contract reads are declared; ids, usage and vendor extras ride along

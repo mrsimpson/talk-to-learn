@@ -16,6 +16,9 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/voice/audioin"
+	"github.com/mrsimpson/talk-to-learn/app/voice/stt"
+	"github.com/mrsimpson/talk-to-learn/app/voice/vad"
 )
 
 // WHY: a scripted clock — the pipeline measures stage durations on it, so the tests pin those
@@ -39,11 +42,11 @@ func (c *fakeClock) Now() time.Time {
 func TestPipelineTurnsFramesIntoEvents(t *testing.T) {
 	frames := make([][]float32, 96)
 	for i := range frames {
-		frames[i] = make([]float32, voice.AudioFrameSamples)
+		frames[i] = make([]float32, audioin.AudioFrameSamples)
 	}
 	src := &scriptSource{frames: frames}
-	f := &fakeVAD{script: append(speech(10), silence(50)...)}
-	stt := &fakeSTT{result: voice.Transcript{Text: "Hallo Welt", Words: []voice.Word{{Text: "Hallo", Start: 0, End: 500 * time.Millisecond, Confidence: 0.9}}}}
+	f := &fakeVAD{script: append(speechWindows(10), silence(50)...)}
+	stt := &fakeSTT{result: stt.Transcript{Text: "Hallo Welt", Words: []stt.Word{{Text: "Hallo", Start: 0, End: 500 * time.Millisecond, Confidence: 0.9}}}}
 	clock := &fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(250 * time.Millisecond)}}
 	p := voice.NewPipeline(src, f, stt, segmenterTestConfig(), clock)
 
@@ -66,8 +69,8 @@ func TestPipelineTurnsFramesIntoEvents(t *testing.T) {
 	if ev.Took != 250*time.Millisecond {
 		t.Errorf("Took = %v, want 250 ms: the stage duration measured on the injected clock", ev.Took)
 	}
-	if len(stt.last) != 26*voice.VADWindowSamples {
-		t.Errorf("STT received %d samples, want %d: the sentence from the pre-roll through the cut", len(stt.last), 26*voice.VADWindowSamples)
+	if len(stt.last) != 26*vad.VADWindowSamples {
+		t.Errorf("STT received %d samples, want %d: the sentence from the pre-roll through the cut", len(stt.last), 26*vad.VADWindowSamples)
 	}
 
 	ev, err = p.Next(context.Background())
@@ -91,13 +94,13 @@ func TestPipelineTurnsFramesIntoEvents(t *testing.T) {
 // file's own tail is silence too — so the sentence cuts at window 45 and the transcript event
 // carries the STT's text.
 func TestPipelineWAVDrivenProducesSentenceEvents(t *testing.T) {
-	src, err := voice.NewWAVSource(filepath.Join("..", "whisper", "testdata", "brot.wav"))
+	src, err := voice.NewWAVSource(filepath.Join("whisper", "testdata", "brot.wav"))
 	if err != nil {
 		t.Fatalf("NewWAVSource = %v", err)
 	}
 	defer src.Close()
-	f := &fakeVAD{script: speech(30)}
-	stt := &fakeSTT{result: voice.Transcript{Text: "Ich möchte ein Brot kaufen."}}
+	f := &fakeVAD{script: speechWindows(30)}
+	stt := &fakeSTT{result: stt.Transcript{Text: "Ich möchte ein Brot kaufen."}}
 	clock := &fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(100 * time.Millisecond)}}
 	p := voice.NewPipeline(src, f, stt, segmenterTestConfig(), clock)
 
@@ -114,8 +117,8 @@ func TestPipelineWAVDrivenProducesSentenceEvents(t *testing.T) {
 	if ev.SpeechEnd != 30*windowDur || ev.EndedAt != 46*windowDur {
 		t.Errorf("event = SpeechEnd %v (want %v), EndedAt %v (want %v)", ev.SpeechEnd, 30*windowDur, ev.EndedAt, 46*windowDur)
 	}
-	if len(stt.last) != 46*voice.VADWindowSamples {
-		t.Errorf("STT received %d samples, want %d", len(stt.last), 46*voice.VADWindowSamples)
+	if len(stt.last) != 46*vad.VADWindowSamples {
+		t.Errorf("STT received %d samples, want %d", len(stt.last), 46*vad.VADWindowSamples)
 	}
 	// WHY: the file's silence tail is shorter than the turn silence, so the turn is still
 	// armed when the stream ends — and stream end IS turn end: the flush hands the marker
@@ -157,12 +160,12 @@ func TestPipelineKeepsSegmentsAlongsideAnError(t *testing.T) {
 	}
 	// WHY: windows 0-10 speech, 11-26 silence — the cut fires at window 26 (512 ms of
 	// silence); window 27 fails. The script's last value is never read (the error fires).
-	script := append(speech(11), silence(16)...)
+	script := append(speechWindows(11), silence(16)...)
 	script = append(script, 0.1)
 	errs := make([]error, 28)
 	errs[27] = errors.New("vad boom")
 	f := &fakeVAD{script: script, errs: errs}
-	stt := &fakeSTT{result: voice.Transcript{Text: "Ein Satz"}}
+	stt := &fakeSTT{result: stt.Transcript{Text: "Ein Satz"}}
 	clock := &fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(250 * time.Millisecond)}}
 	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, segmenterTestConfig(), clock)
 
@@ -176,8 +179,8 @@ func TestPipelineKeepsSegmentsAlongsideAnError(t *testing.T) {
 	if ev.SpeechEnd != 11*windowDur || ev.EndedAt != 27*windowDur {
 		t.Errorf("event = SpeechEnd %v (want %v), EndedAt %v (want %v)", ev.SpeechEnd, 11*windowDur, ev.EndedAt, 27*windowDur)
 	}
-	if len(stt.last) != 27*voice.VADWindowSamples {
-		t.Errorf("STT received %d samples, want %d", len(stt.last), 27*voice.VADWindowSamples)
+	if len(stt.last) != 27*vad.VADWindowSamples {
+		t.Errorf("STT received %d samples, want %d", len(stt.last), 27*vad.VADWindowSamples)
 	}
 	// WHY: the error follows the events its batch produced — returned once, visibly.
 	got, err := p.Next(context.Background())
@@ -195,9 +198,9 @@ func TestPipelineKeepsSegmentsAlongsideAnError(t *testing.T) {
 func TestPipelineSurvivesAnSTTFailureAndStillEndsTheTurn(t *testing.T) {
 	frames := make([][]float32, 42)
 	for i := range frames {
-		frames[i] = make([]float32, voice.AudioFrameSamples)
+		frames[i] = make([]float32, audioin.AudioFrameSamples)
 	}
-	f := &fakeVAD{script: append(speech(10), silence(16)...)}
+	f := &fakeVAD{script: append(speechWindows(10), silence(16)...)}
 	stt := &fakeSTT{err: errors.New("stt boom")}
 	cfg := segmenterTestConfig()
 	cfg.TurnSilence = cfg.EndSilence
@@ -227,9 +230,9 @@ func TestPipelineSurvivesAnSTTFailureAndStillEndsTheTurn(t *testing.T) {
 // WHY: the M3.5a judge's P3 — a cancelled context must stop the pipeline at the top of the
 // loop, before the next frame is read, even when the source never blocks (the WAV source).
 func TestPipelineStopsOnCancelledContext(t *testing.T) {
-	frames := [][]float32{make([]float32, voice.AudioFrameSamples)}
+	frames := [][]float32{make([]float32, audioin.AudioFrameSamples)}
 	p := voice.NewPipeline(&scriptSource{frames: frames}, &fakeVAD{script: []float32{0.9}},
-		&fakeSTT{result: voice.Transcript{Text: "x"}}, segmenterTestConfig(), &fakeClock{times: []time.Time{time.Time{}}})
+		&fakeSTT{result: stt.Transcript{Text: "x"}}, segmenterTestConfig(), &fakeClock{times: []time.Time{time.Time{}}})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -243,12 +246,12 @@ func TestPipelineStopsOnCancelledContext(t *testing.T) {
 }
 
 // WHY: a failed VAD window is visible — the error is returned once, after the events the
-// failing batch produced, and the pipeline can continue; the pump logs and moves on instead of
+// failing batch produced, and the pipeline can continue; the voice logs and moves on instead of
 // cutting on a guess.
 func TestPipelineErrorsTravel(t *testing.T) {
 	frames := make([][]float32, 2)
 	for i := range frames {
-		frames[i] = make([]float32, voice.AudioFrameSamples)
+		frames[i] = make([]float32, audioin.AudioFrameSamples)
 	}
 	vadF := &fakeVAD{script: []float32{0.9}, errs: []error{errors.New("vad failed")}}
 	p := voice.NewPipeline(&scriptSource{frames: frames}, vadF, &fakeSTT{}, segmenterTestConfig(), &fakeClock{times: []time.Time{time.Time{}}})
@@ -258,10 +261,10 @@ func TestPipelineErrorsTravel(t *testing.T) {
 
 	// WHY: a failed transcription drops that sentence — its event cannot be built — and the
 	// error is returned once, after the batch's remaining events.
-	cut := append(speech(10), silence(16)...)
+	cut := append(speechWindows(10), silence(16)...)
 	frames = make([][]float32, 42)
 	for i := range frames {
-		frames[i] = make([]float32, voice.AudioFrameSamples)
+		frames[i] = make([]float32, audioin.AudioFrameSamples)
 	}
 	sttF := &fakeSTT{err: errors.New("model failed")}
 	p = voice.NewPipeline(&scriptSource{frames: frames}, &fakeVAD{script: cut}, sttF, segmenterTestConfig(), &fakeClock{times: []time.Time{time.Time{}}})
@@ -283,16 +286,16 @@ func TestPipelineContinuesAfterAnError(t *testing.T) {
 	for i := range frames {
 		frames[i] = make([]float32, 2048)
 	}
-	script := append(speech(10), silence(16)...)
+	script := append(speechWindows(10), silence(16)...)
 	// WHY: window 26 is silence (preroll after the cut), window 27 the failure — its script
 	// value is never read, because the error fires first.
 	script = append(script, 0.1, 0.1)
-	script = append(script, speech(9)...)
+	script = append(script, speechWindows(9)...)
 	script = append(script, silence(39)...)
 	errs := make([]error, len(script))
 	errs[27] = errors.New("vad boom")
 	f := &fakeVAD{script: script, errs: errs}
-	stt := &fakeSTT{result: voice.Transcript{Text: "Zwei Sätze"}}
+	stt := &fakeSTT{result: stt.Transcript{Text: "Zwei Sätze"}}
 	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, segmenterTestConfig(),
 		&fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(100 * time.Millisecond)}})
 
@@ -348,10 +351,10 @@ func TestPipelineCancelledContextWithPendingEvents(t *testing.T) {
 	// two-event queue exists when the context is cancelled after the first event.
 	frames := make([][]float32, 42)
 	for i := range frames {
-		frames[i] = make([]float32, voice.AudioFrameSamples)
+		frames[i] = make([]float32, audioin.AudioFrameSamples)
 	}
-	f := &fakeVAD{script: append(speech(10), silence(16)...)}
-	stt := &fakeSTT{result: voice.Transcript{Text: "Ein Satz"}}
+	f := &fakeVAD{script: append(speechWindows(10), silence(16)...)}
+	stt := &fakeSTT{result: stt.Transcript{Text: "Ein Satz"}}
 	cfg := segmenterTestConfig()
 	cfg.TurnSilence = cfg.EndSilence
 	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, cfg, &fakeClock{times: []time.Time{time.Time{}}})
@@ -386,7 +389,7 @@ func TestPipelineJoinsErrorsFromOneBatch(t *testing.T) {
 	for i := range frames {
 		frames[i] = make([]float32, 2048)
 	}
-	script := append(speech(10), silence(16)...)
+	script := append(speechWindows(10), silence(16)...)
 	script = append(script, 0.1, 0.1)
 	errs := make([]error, len(script))
 	errs[27] = errors.New("vad boom")
@@ -413,10 +416,10 @@ func TestPipelineEventsCarryTheSpeechAndSamplesAnchors(t *testing.T) {
 	// window 29.
 	frames := make([][]float32, 48)
 	for i := range frames {
-		frames[i] = make([]float32, voice.AudioFrameSamples)
+		frames[i] = make([]float32, audioin.AudioFrameSamples)
 	}
-	f := &fakeVAD{script: append(silence(4), append(speech(10), silence(16)...)...)}
-	stt := &fakeSTT{result: voice.Transcript{Text: "Ein Satz"}}
+	f := &fakeVAD{script: append(silence(4), append(speechWindows(10), silence(16)...)...)}
+	stt := &fakeSTT{result: stt.Transcript{Text: "Ein Satz"}}
 	p := voice.NewPipeline(&scriptSource{frames: frames}, f, stt, segmenterTestConfig(),
 		&fakeClock{times: []time.Time{time.Time{}, time.Time{}.Add(50 * time.Millisecond)}})
 

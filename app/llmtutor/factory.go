@@ -3,20 +3,29 @@ package llmtutor
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/anthropic"
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/llmtutor/shared"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor/prompting"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
+)
+
+const (
+	ProtocolOpenAICompatible = "openai-compatible"
+	ProtocolAnthropic        = "anthropic"
 )
 
 type Config struct {
-	// WHY: the provider picks the wire protocol; openai, omlx and litellm all speak the
-	// OpenAI-compatible chat completions API, anthropic its own Messages API.
-	Provider string
-	BaseURL  string
-	Model    string
-	APIKey   string
+	// WHY: the protocol, not the provider: many providers speak one protocol, and which provider
+	// speaks which is configuration (dec-provider-profiles).
+	Protocol string
+	// WHY: the deadline of one request; without it a stalled server would hang the turn forever.
+	// Zero sets none.
+	Timeout time.Duration
+	BaseURL string
+	Model   string
+	APIKey  string
 	// WHY: the S2-lite probes showed reasoning volume dominates the turn's latency; the effort
 	// knob is passed through verbatim and left empty to defer to the server's default.
 	ReasoningEffort string
@@ -31,19 +40,27 @@ type Config struct {
 	ScenarioPrompt string
 }
 
-// WHY: the composition root may import this block but not the shared child, so the template
+// WHY: the composition root may import this block but not the prompting child, so the template
 // validation it must run at startup is exposed here — a typo'd placeholder fails the run before a
 // program starts instead of reaching the model as literal braces.
 func ValidateScenarioPrompt(raw string) error {
-	return shared.ValidateScenarioTemplate(raw)
+	return prompting.ValidateScenarioTemplate(raw)
 }
 
-// WHY: an unknown provider answers with a port whose every call fails visibly,
+// WHY: an unknown protocol answers with a port whose every call fails visibly,
 // so a misconfiguration surfaces as a failure event in the TUI at the first turn, never as a
 // silent fallback to another provider (engines are chosen by configuration only).
-func New(cfg Config) session.LLM {
-	switch cfg.Provider {
-	case "openai", "omlx", "litellm":
+func New(cfg Config) llm.LLM {
+	client := newClient(cfg)
+	if cfg.Timeout <= 0 {
+		return client
+	}
+	return withTimeout{inner: client, timeout: cfg.Timeout}
+}
+
+func newClient(cfg Config) llm.LLM {
+	switch cfg.Protocol {
+	case ProtocolOpenAICompatible:
 		return openai.New(openai.Config{
 			BaseURL:            cfg.BaseURL,
 			Model:              cfg.Model,
@@ -55,7 +72,7 @@ func New(cfg Config) session.LLM {
 			TargetLanguageCode: cfg.TargetLanguageCode,
 			ScenarioPrompt:     cfg.ScenarioPrompt,
 		})
-	case "anthropic":
+	case ProtocolAnthropic:
 		return anthropic.New(anthropic.Config{
 			BaseURL:            cfg.BaseURL,
 			Model:              cfg.Model,
@@ -68,12 +85,23 @@ func New(cfg Config) session.LLM {
 			ScenarioPrompt:     cfg.ScenarioPrompt,
 		})
 	default:
-		return unavailable{err: fmt.Errorf("llm: unknown provider %q", cfg.Provider)}
+		return unavailable{err: fmt.Errorf("llm: unknown wire protocol %q", cfg.Protocol)}
 	}
 }
 
 type unavailable struct{ err error }
 
-func (u unavailable) Complete(context.Context, session.LLMRequest) (session.LLMAnswer, error) {
-	return session.LLMAnswer{}, u.err
+func (u unavailable) Complete(context.Context, llm.Request) (llm.Answer, error) {
+	return llm.Answer{}, u.err
+}
+
+type withTimeout struct {
+	inner   llm.LLM
+	timeout time.Duration
+}
+
+func (t withTimeout) Complete(ctx context.Context, req llm.Request) (llm.Answer, error) {
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	defer cancel()
+	return t.inner.Complete(ctx, req)
 }

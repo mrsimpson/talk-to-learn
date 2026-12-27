@@ -23,3 +23,4 @@ scripts
 # part of the modeled system, and the harness carries its own go.mod so the architecture test
 # never sees it as a package of this module.
 spikes
+.golangci.yml

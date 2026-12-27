@@ -1,8 +1,12 @@
-// WHY: violation fixture — bb-gamma uses alpha's package without requiring it; the contract
-// package of the if-omega it requires is allowed.
+// WHY: violation fixture — bb-gamma uses a contract that it does not require, and an internal one.
 package gamma
 
 import (
-	_ "example.com/violations/alpha"
-	_ "example.com/violations/omega/one"
+	"example.com/violations/alpha/port"
+	"example.com/violations/alpha/secret"
 )
+
+type Gamma struct {
+	port.Port
+	secret.Secret
+}

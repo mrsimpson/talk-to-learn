@@ -8,7 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
 )
 
 var _ tea.Model = (*Model)(nil)
@@ -46,7 +46,7 @@ type Config struct {
 // UI goroutine — Shell.Publish is an unlocked append, so the wiring marshals every event through
 // Update instead of calling Publish across goroutines.
 type EventMsg struct {
-	Event session.Event
+	Event events.Event
 }
 
 // WHY: the model is the wiring's adapter around the shell core — it owns the key policy (what a
@@ -260,10 +260,10 @@ func (m *Model) voiceTag() string {
 // WHY: the newest state event is the current mode; the transcript no longer carries it, so the
 // header is where the learner watches the machine step.
 func (m *Model) latestMode() string {
-	events := m.shell.Events()
-	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].Kind == session.KindState {
-			return events[i].Mode
+	seen := m.shell.Events()
+	for i := len(seen) - 1; i >= 0; i-- {
+		if seen[i].Kind == events.KindState {
+			return seen[i].Mode
 		}
 	}
 	return ""
@@ -338,7 +338,7 @@ func (m *Model) layoutTranscript(w int) []string {
 	var out []string
 	mode := ""
 	for i, e := range m.shell.Events() {
-		if e.Kind == session.KindState {
+		if e.Kind == events.KindState {
 			mode = e.Mode
 		}
 		// WHY: the label names whose sentence follows; only the machine's mode tells a suggestion
@@ -558,15 +558,15 @@ func (m *Model) toggleList() {
 	// WHY: the session sends the list by itself once it was sent or grew, so only the first look
 	// has to ask.
 	if m.expressions() == nil {
-		_ = m.shell.KeyPress(KeyExpressions)
+		m.shell.KeyPress(KeyExpressions)
 	}
 }
 
-func (m *Model) expressions() *session.Event {
-	events := m.shell.Events()
-	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].Kind == session.KindExpressions {
-			return &events[i]
+func (m *Model) expressions() *events.Event {
+	seen := m.shell.Events()
+	for i := len(seen) - 1; i >= 0; i-- {
+		if seen[i].Kind == events.KindExpressions {
+			return &seen[i]
 		}
 	}
 	return nil
@@ -619,13 +619,13 @@ func (m *Model) scrollList(code rune) bool {
 // newest line of the partner its meaning. An older sentence never opens instead, because the
 // learner is no longer at it. The layout cache does not see this change.
 func (m *Model) toggleParts() {
-	events := m.shell.Events()
+	seen := m.shell.Events()
 	practice, partner := -1, -1
-	for i := len(events) - 1; i >= 0 && events[i].Kind != session.KindTranscript; i-- {
-		if practice < 0 && events[i].Practice {
+	for i := len(seen) - 1; i >= 0 && seen[i].Kind != events.KindTranscript; i-- {
+		if practice < 0 && seen[i].Practice {
 			practice = i
 		}
-		if partner < 0 && events[i].Partner {
+		if partner < 0 && seen[i].Partner {
 			partner = i
 		}
 	}

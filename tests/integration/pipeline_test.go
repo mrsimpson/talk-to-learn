@@ -16,16 +16,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mrsimpson/talk-to-learn/app/silero"
 	"github.com/mrsimpson/talk-to-learn/app/voice"
-	"github.com/mrsimpson/talk-to-learn/app/whisper"
+	"github.com/mrsimpson/talk-to-learn/app/voice/audioin"
+	"github.com/mrsimpson/talk-to-learn/app/voice/silero"
+	"github.com/mrsimpson/talk-to-learn/app/voice/whisper"
 )
 
 // WHY: the silence after the sentence is what lets the cut and the turn rules fire, and a
 // real microphone never stops — the source keeps serving zero frames after its inner source
 // is done, then ends.
 type paddedSource struct {
-	in     voice.AudioIn
+	in     audioin.AudioIn
 	pad    int
 	served int
 	done   bool
@@ -46,7 +47,7 @@ func (s *paddedSource) Read(ctx context.Context) ([]float32, error) {
 		return nil, io.EOF
 	}
 	s.served++
-	return make([]float32, voice.AudioFrameSamples), nil
+	return make([]float32, audioin.AudioFrameSamples), nil
 }
 
 // WHY: the same config the voice block's own tests pin — the thresholds and silence rules the
@@ -77,7 +78,7 @@ func TestPipelineRealModelProducesTheSentenceAndTheTurn(t *testing.T) {
 	}
 	defer stt.Close()
 
-	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "whisper", "testdata", "brot.wav"))
+	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "voice", "whisper", "testdata", "brot.wav"))
 	if err != nil {
 		t.Fatalf("NewWAVSource = %v", err)
 	}

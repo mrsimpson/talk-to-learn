@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestCompleteSendsHistoryBetweenSystemAndTranscript(t *testing.T) {
@@ -29,11 +29,11 @@ func TestCompleteSendsHistoryBetweenSystemAndTranscript(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	req := session.LLMRequest{
+	req := llm.Request{
 		Transcript: "Wie geht es dir?",
-		History: []session.Message{
-			{Role: session.RoleUser, Content: "Hallo"},
-			{Role: session.RoleAssistant, Content: "Hallo! Wie geht es dir?"},
+		History: []llm.Message{
+			{Role: llm.RoleUser, Content: "Hallo"},
+			{Role: llm.RoleAssistant, Content: "Hallo! Wie geht es dir?"},
 		},
 	}
 	if _, err := client.Complete(context.Background(), req); err != nil {

@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: the history lives in the requests the LLM port receives, so the fake records whole
@@ -28,22 +30,22 @@ type recordingLLM struct {
 	clock    *fakeClock
 	source   *fakeSource
 	script   []fakeLLMStep
-	requests []session.LLMRequest
+	requests []llm.Request
 }
 
-func (l *recordingLLM) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
+func (l *recordingLLM) Complete(ctx context.Context, req llm.Request) (llm.Answer, error) {
 	l.log.add("llm.complete")
 	l.requests = append(l.requests, req)
 	if len(l.script) == 0 {
 		l.t.Errorf("unscripted LLM request for %q", req.Transcript)
-		return session.LLMAnswer{}, errors.New("unscripted request")
+		return llm.Answer{}, errors.New("unscripted request")
 	}
 	step := l.script[0]
 	l.script = l.script[1:]
 	l.clock.advance(step.advanceMS)
 	l.source.queue = append(l.source.queue, step.arrivals...)
 	if step.err != nil {
-		return session.LLMAnswer{}, step.err
+		return llm.Answer{}, step.err
 	}
 	return step.answer, nil
 }
@@ -51,7 +53,7 @@ func (l *recordingLLM) Complete(ctx context.Context, req session.LLMRequest) (se
 // WHY: the conductor is wired by hand because these tests assert the recorded requests and the
 // event stream, not a vector's expectations; the clock and voice fakes keep every measured
 // duration deterministic, as the scripted harness does.
-func newHistorySession(t *testing.T, inputs []session.Input, llmScript []fakeLLMStep) (*session.Session, *recordingLLM, *recordingListener) {
+func newHistorySession(t *testing.T, inputs []input.Input, llmScript []fakeLLMStep) (*session.Session, *recordingLLM, *recordingListener) {
 	t.Helper()
 	log := &callLog{}
 	clock := newFakeClock()
@@ -59,18 +61,18 @@ func newHistorySession(t *testing.T, inputs []session.Input, llmScript []fakeLLM
 	for _, in := range inputs {
 		src.script = append(src.script, inputStep{advanceMS: 100, input: in})
 	}
-	llm := &recordingLLM{t: t, log: log, clock: clock, source: src, script: llmScript}
+	model := &recordingLLM{t: t, log: log, clock: clock, source: src, script: llmScript}
 	listener := &recordingListener{}
 	s := session.New(session.Deps{
 		User:     "learner-1",
 		Inputs:   src,
 		Voice:    &fakeVoice{t: t, log: log, clock: clock, speakMS: 100},
-		LLM:      llm,
+		LLM:      model,
 		Store:    &fakeStore{log: log},
 		Clock:    clock,
 		Listener: listener,
 	})
-	return s, llm, listener
+	return s, model, listener
 }
 
 // WHY: the watchdog only turns a hang into a test failure — Run itself is synchronous and
@@ -85,36 +87,36 @@ func runToCompletion(t *testing.T, s *session.Session) {
 }
 
 func TestConductorFeedsHistoryToTheLLM(t *testing.T) {
-	s, llm, _ := newHistorySession(t,
-		[]session.Input{
-			{Kind: session.InputTurnEnd, Text: "Hallo"},
-			{Kind: session.InputTurnEnd, Text: "Mir geht es gut, danke."},
+	s, model, _ := newHistorySession(t,
+		[]input.Input{
+			{Kind: input.KindTurnEnd, Text: "Hallo"},
+			{Kind: input.KindTurnEnd, Text: "Mir geht es gut, danke."},
 		},
 		[]fakeLLMStep{
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Hallo! Wie geht es dir?"}}}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Schön zu hören."}}}},
+			{advanceMS: 100, answer: llm.Answer{Verdict: "correct", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Hallo! Wie geht es dir?"}}}},
+			{advanceMS: 100, answer: llm.Answer{Verdict: "correct", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Schön zu hören."}}}},
 		})
 	runToCompletion(t, s)
 
-	if len(llm.requests) != 2 {
-		t.Fatalf("LLM requests = %d, want 2: two stepped transcripts", len(llm.requests))
+	if len(model.requests) != 2 {
+		t.Fatalf("LLM requests = %d, want 2: two stepped transcripts", len(model.requests))
 	}
-	if got := llm.requests[0].Transcript; got != "Hallo" {
+	if got := model.requests[0].Transcript; got != "Hallo" {
 		t.Errorf("first request transcript = %q, want %q", got, "Hallo")
 	}
 	// WHY: the first request has no prior exchanges — the current utterance stays in the
 	// transcript, never duplicated into the history.
-	if got := llm.requests[0].History; len(got) != 0 {
+	if got := model.requests[0].History; len(got) != 0 {
 		t.Errorf("first request history = %+v, want none: there are no prior exchanges yet", got)
 	}
-	want := []session.Message{
-		{Role: session.RoleUser, Content: "Hallo"},
-		{Role: session.RoleAssistant, Content: "Hallo! Wie geht es dir?"},
+	want := []llm.Message{
+		{Role: llm.RoleUser, Content: "Hallo"},
+		{Role: llm.RoleAssistant, Content: "Hallo! Wie geht es dir?"},
 	}
-	if !reflect.DeepEqual(llm.requests[1].History, want) {
-		t.Errorf("second request history:\n got  %+v\n want %+v", llm.requests[1].History, want)
+	if !reflect.DeepEqual(model.requests[1].History, want) {
+		t.Errorf("second request history:\n got  %+v\n want %+v", model.requests[1].History, want)
 	}
-	if got := llm.requests[1].Transcript; got != "Mir geht es gut, danke." {
+	if got := model.requests[1].Transcript; got != "Mir geht es gut, danke." {
 		t.Errorf("second request transcript = %q, want %q: the current utterance stays in the transcript", got, "Mir geht es gut, danke.")
 	}
 }
@@ -127,47 +129,47 @@ func TestConductorFeedsHistoryToTheLLM(t *testing.T) {
 // before the next turn's request. The repeat is pinned verbatim (punctuation included): the log
 // carries the raw transcript, never the normalized one.
 func TestHistoryRecordsCorrectionLoopSpeech(t *testing.T) {
-	s, llm, _ := newHistorySession(t,
-		[]session.Input{
-			{Kind: session.InputTurnEnd, Text: "Ich möchte ein Brot kaufen"},
-			{Kind: session.InputTurnEnd, Text: "Ich möchte ein Brot kaufen."},
-			{Kind: session.InputTurnEnd, Text: "Ich möchte einen Kaffee bestellen."},
+	s, model, _ := newHistorySession(t,
+		[]input.Input{
+			{Kind: input.KindTurnEnd, Text: "Ich möchte ein Brot kaufen"},
+			{Kind: input.KindTurnEnd, Text: "Ich möchte ein Brot kaufen."},
+			{Kind: input.KindTurnEnd, Text: "Ich möchte einen Kaffee bestellen."},
 		},
 		[]fakeLLMStep{
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "wrong", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Fast richtig."}}, Translation: session.Translation{Full: session.BilingualText{Target: "Ich möchte ein Brot kaufen."}}}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Sehr gut! Genau so."}}}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: ""}}}},
+			{advanceMS: 100, answer: llm.Answer{Verdict: "wrong", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Fast richtig."}}, Translation: llm.Translation{Full: llm.BilingualText{Target: "Ich möchte ein Brot kaufen."}}}},
+			{advanceMS: 100, answer: llm.Answer{Verdict: "correct", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Sehr gut! Genau so."}}}},
+			{advanceMS: 100, answer: llm.Answer{Verdict: "correct", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: ""}}}},
 		})
 	runToCompletion(t, s)
 
-	if len(llm.requests) != 3 {
-		t.Fatalf("LLM requests = %d, want 3: the match-triggered request continues the conversation, while the match itself is never decided by the LLM", len(llm.requests))
+	if len(model.requests) != 3 {
+		t.Fatalf("LLM requests = %d, want 3: the match-triggered request continues the conversation, while the match itself is never decided by the LLM", len(model.requests))
 	}
-	if got := llm.requests[1].Transcript; got != "Ich möchte ein Brot kaufen." {
+	if got := model.requests[1].Transcript; got != "Ich möchte ein Brot kaufen." {
 		t.Errorf("match-triggered request transcript = %q, want the repeat verbatim", got)
 	}
 	// WHY: the snapshot precedes the repeat — the current utterance travels in the transcript,
 	// never duplicated into the history.
-	wantSnapshot := []session.Message{
-		{Role: session.RoleUser, Content: "Ich möchte ein Brot kaufen"},
-		{Role: session.RoleAssistant, Content: "Fast richtig. Ich möchte ein Brot kaufen."},
+	wantSnapshot := []llm.Message{
+		{Role: llm.RoleUser, Content: "Ich möchte ein Brot kaufen"},
+		{Role: llm.RoleAssistant, Content: "Fast richtig. Ich möchte ein Brot kaufen."},
 	}
-	if !reflect.DeepEqual(llm.requests[1].History, wantSnapshot) {
-		t.Errorf("match-triggered request history:\n got  %+v\n want %+v", llm.requests[1].History, wantSnapshot)
+	if !reflect.DeepEqual(model.requests[1].History, wantSnapshot) {
+		t.Errorf("match-triggered request history:\n got  %+v\n want %+v", model.requests[1].History, wantSnapshot)
 	}
-	if got := llm.requests[2].Transcript; got != "Ich möchte einen Kaffee bestellen." {
+	if got := model.requests[2].Transcript; got != "Ich möchte einen Kaffee bestellen." {
 		t.Errorf("next turn transcript = %q, want %q", got, "Ich möchte einen Kaffee bestellen.")
 	}
 	// WHY: the reaction's assistant message is in the next turn's history — the loop's last
 	// exchange is remembered like every other one.
-	wantNext := []session.Message{
-		{Role: session.RoleUser, Content: "Ich möchte ein Brot kaufen"},
-		{Role: session.RoleAssistant, Content: "Fast richtig. Ich möchte ein Brot kaufen."},
-		{Role: session.RoleUser, Content: "Ich möchte ein Brot kaufen."},
-		{Role: session.RoleAssistant, Content: "Sehr gut! Genau so."},
+	wantNext := []llm.Message{
+		{Role: llm.RoleUser, Content: "Ich möchte ein Brot kaufen"},
+		{Role: llm.RoleAssistant, Content: "Fast richtig. Ich möchte ein Brot kaufen."},
+		{Role: llm.RoleUser, Content: "Ich möchte ein Brot kaufen."},
+		{Role: llm.RoleAssistant, Content: "Sehr gut! Genau so."},
 	}
-	if !reflect.DeepEqual(llm.requests[2].History, wantNext) {
-		t.Errorf("next turn history:\n got  %+v\n want %+v", llm.requests[2].History, wantNext)
+	if !reflect.DeepEqual(model.requests[2].History, wantNext) {
+		t.Errorf("next turn history:\n got  %+v\n want %+v", model.requests[2].History, wantNext)
 	}
 }
 
@@ -176,47 +178,47 @@ func TestHistoryRecordsCorrectionLoopSpeech(t *testing.T) {
 // sees the exchange in arrival order. The retired M2 drain dropped it, which would make the log
 // lie about what was said; queue-and-process keeps the log honest.
 func TestBargeInIsProcessedAndLogged(t *testing.T) {
-	s, llm, _ := newHistorySession(t,
-		[]session.Input{
-			{Kind: session.InputTurnEnd, Text: "Hallo"},
-			{Kind: session.InputTurnEnd, Text: "Wie geht es dir?"},
+	s, model, _ := newHistorySession(t,
+		[]input.Input{
+			{Kind: input.KindTurnEnd, Text: "Hallo"},
+			{Kind: input.KindTurnEnd, Text: "Wie geht es dir?"},
 		},
 		[]fakeLLMStep{
 			{
 				advanceMS: 100,
-				arrivals:  []session.Input{{Kind: session.InputTurnEnd, Text: "Moment, ich meine ein Brötchen"}},
-				answer:    session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Gern, ein Brot."}}},
+				arrivals:  []input.Input{{Kind: input.KindTurnEnd, Text: "Moment, ich meine ein Brötchen"}},
+				answer:    llm.Answer{Verdict: "correct", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Gern, ein Brot."}}},
 			},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Kein Problem."}}}},
-			{advanceMS: 100, answer: session.LLMAnswer{Verdict: "correct", Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: ""}}}},
+			{advanceMS: 100, answer: llm.Answer{Verdict: "correct", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Kein Problem."}}}},
+			{advanceMS: 100, answer: llm.Answer{Verdict: "correct", Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: ""}}}},
 		})
 	runToCompletion(t, s)
 
-	if len(llm.requests) != 3 {
-		t.Fatalf("LLM requests = %d, want 3: the barge-in is processed as its own turn, between the two scripted inputs", len(llm.requests))
+	if len(model.requests) != 3 {
+		t.Fatalf("LLM requests = %d, want 3: the barge-in is processed as its own turn, between the two scripted inputs", len(model.requests))
 	}
-	if got := llm.requests[1].Transcript; got != "Moment, ich meine ein Brötchen" {
+	if got := model.requests[1].Transcript; got != "Moment, ich meine ein Brötchen" {
 		t.Errorf("barge-in request transcript = %q, want the barge-in verbatim", got)
 	}
-	wantMid := []session.Message{
-		{Role: session.RoleUser, Content: "Hallo"},
-		{Role: session.RoleAssistant, Content: "Gern, ein Brot."},
+	wantMid := []llm.Message{
+		{Role: llm.RoleUser, Content: "Hallo"},
+		{Role: llm.RoleAssistant, Content: "Gern, ein Brot."},
 	}
-	if !reflect.DeepEqual(llm.requests[1].History, wantMid) {
-		t.Errorf("barge-in request history:\n got  %+v\n want %+v", llm.requests[1].History, wantMid)
+	if !reflect.DeepEqual(model.requests[1].History, wantMid) {
+		t.Errorf("barge-in request history:\n got  %+v\n want %+v", model.requests[1].History, wantMid)
 	}
 	// WHY: the barge-in's exchange is in the next turn's history — a delayed turn is still a
 	// turn, and the model must see it in arrival order.
-	if got := llm.requests[2].Transcript; got != "Wie geht es dir?" {
+	if got := model.requests[2].Transcript; got != "Wie geht es dir?" {
 		t.Errorf("third request transcript = %q, want the scripted second input", got)
 	}
-	wantLast := []session.Message{
-		{Role: session.RoleUser, Content: "Hallo"},
-		{Role: session.RoleAssistant, Content: "Gern, ein Brot."},
-		{Role: session.RoleUser, Content: "Moment, ich meine ein Brötchen"},
-		{Role: session.RoleAssistant, Content: "Kein Problem."},
+	wantLast := []llm.Message{
+		{Role: llm.RoleUser, Content: "Hallo"},
+		{Role: llm.RoleAssistant, Content: "Gern, ein Brot."},
+		{Role: llm.RoleUser, Content: "Moment, ich meine ein Brötchen"},
+		{Role: llm.RoleAssistant, Content: "Kein Problem."},
 	}
-	if !reflect.DeepEqual(llm.requests[2].History, wantLast) {
-		t.Errorf("third request history:\n got  %+v\n want %+v", llm.requests[2].History, wantLast)
+	if !reflect.DeepEqual(model.requests[2].History, wantLast) {
+		t.Errorf("third request history:\n got  %+v\n want %+v", model.requests[2].History, wantLast)
 	}
 }

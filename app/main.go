@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/run"
+	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
 // WHY: the real version is injected at build time; "dev" is only the fallback.
@@ -114,7 +115,7 @@ func start() error {
 	// tests cannot diverge on it.
 	return run.Run(run.Config{
 		User:             "learner-1",
-		LLMProvider:      llm.Adapter,
+		LLMProtocol:      llm.Protocol,
 		LLMProviderName:  llm.Provider,
 		BaseURL:          llm.Endpoint,
 		Model:            llm.Model,
@@ -141,17 +142,17 @@ func start() error {
 		// guidance in the mother tongue and the practice sentence in the target); M9's language
 		// pack will feed the pair from data. MIC_COMMAND reaches the recorder through its own
 		// environment read.
-		Voice: run.VoiceConfig{
+		ModelDir: settings.ModelsDir,
+		Voice: voice.Config{
 			WhisperModel: "whisper-small",
 			SileroModel:  "silero-v6.2.0",
-			ModelDir:     settings.ModelsDir,
 			TTSVoices:    tts.Voices,
 			PiperBinary:  tts.Command,
 			TTSProvider:  tts.Provider,
 			TTSKey:       tts.Key,
 			// WHY: the voice mode — how much of the conversation the tutor speaks aloud; the
 			// flag beats the environment, empty takes silent and the wiring validates the rest.
-			VoiceMode: mode,
+			Mode: mode,
 		},
 	})
 }

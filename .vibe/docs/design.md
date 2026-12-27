@@ -40,21 +40,26 @@ Terse rules for what is not followed naturally. Features are in the development 
 
 **Structure**
 - Chapter 5 is the map of the code: every building block has a `path` and every interface has a
-  `path` (the contract file, or the package itself for the pure core), every Go package belongs to
+  `path` (its contract package, or the package itself for the pure core), every Go package belongs to
   exactly one building block, and imports follow the declared `requires`. The architecture test
-  (from agentic-office) fails otherwise. Write chapter 5 before the package.
+  (from agentic-office) fails otherwise, also for an arrow in a diagram that is not true. Write chapter 5 before the package.
 - Packages are named semantically, by what they are: no `api`, `adapter` or `common` names, no
   `util`, `common` or `helpers` packages. A concept owns one package.
-- A port is an arc42 interface defined as a file inside the package of its provider, or — for the
-  pure core (learner, conversation) — the package itself; its exported API is the contract. Plain
-  data types and functions only. The consuming block (voice, session) provides the port contracts;
-  engines implement them. Only the composition root imports both. The learner and the conversation
-  import no engine, I/O, cgo or UI package.
+- A contract has its own package. It holds interfaces, types and constants, no functions and no
+  variables. Whoever implements or calls it imports that package and nothing else of the block
+  behind it. One package per port.
+- The consumer owns the contract. A service with several consumers owns its own.
+- The pure core (learner, conversation) needs no contract package: its exported API is the
+  interface. Contracts may use its data types.
+- A parent encapsulates its children. It alone constructs them, and the composition root constructs
+  only blocks of the first level. A contract that only the children implement is
+  `x-visibility: internal`.
+- In chapter 5 `requires` names every contract a block depends on, `x-realizes` those it implements,
+  and `x-status: planned` a block without code. A blank import does not fulfil a `requires`.
 - No engine types, channels or callbacks in a port contract.
 - The architecture test enforces the purity of the core with a stdlib allowlist: the pure blocks
   (learner, conversation) import no engine, I/O, cgo or third-party package. Extending the
-  allowlist is a deliberate architecture change. Because Go cannot import a single file, requiring
-  one interface of a block permits its whole package; that granularity is an accepted trade-off.
+  allowlist is a deliberate architecture change.
 - No global state, singletons or side effects in `init`. Pass configuration and dependencies explicitly.
 
 **Ports and engines**

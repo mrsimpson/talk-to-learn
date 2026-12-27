@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
 )
 
 // WHY: the input is plain data with a language-neutral encoding (no engine types in a port
@@ -12,22 +13,22 @@ import (
 func TestInputEncodingAndCommandVocabularyAreStable(t *testing.T) {
 	cases := []struct {
 		name  string
-		input session.Input
+		input input.Input
 		want  string
 	}{
 		{
 			"turn-end",
-			session.Input{Kind: session.InputTurnEnd, Text: "Ich möchte ein Brot kaufen"},
+			input.Input{Kind: input.KindTurnEnd, Text: "Ich möchte ein Brot kaufen"},
 			`{"kind":"turn-end","text":"Ich möchte ein Brot kaufen"}`,
 		},
 		{
 			"repeat-target",
-			session.Input{Kind: session.InputCommand, Command: session.CommandRepeatTarget},
+			input.Input{Kind: input.KindCommand, Command: input.CommandRepeatTarget},
 			`{"kind":"command","command":"repeat-target"}`,
 		},
 		{
 			"listen-again",
-			session.Input{Kind: session.InputCommand, Command: session.CommandListenAgain},
+			input.Input{Kind: input.KindCommand, Command: input.CommandListenAgain},
 			`{"kind":"command","command":"listen-again"}`,
 		},
 	}
@@ -47,10 +48,10 @@ func TestInputEncodingAndCommandVocabularyAreStable(t *testing.T) {
 // WHY: the drop reasons are part of the same wire contract — a client may switch on them; this
 // pins the exported constants against the vectors.
 func TestDropReasonsAreStable(t *testing.T) {
-	if session.ReasonUnknownCommand != "unknown-command" {
-		t.Errorf("ReasonUnknownCommand = %q, want unknown-command", session.ReasonUnknownCommand)
+	if events.ReasonUnknownCommand != "unknown-command" {
+		t.Errorf("ReasonUnknownCommand = %q, want unknown-command", events.ReasonUnknownCommand)
 	}
-	if session.ReasonNothingSpoken != "nothing-spoken" {
-		t.Errorf("ReasonNothingSpoken = %q, want nothing-spoken", session.ReasonNothingSpoken)
+	if events.ReasonNothingSpoken != "nothing-spoken" {
+		t.Errorf("ReasonNothingSpoken = %q, want nothing-spoken", events.ReasonNothingSpoken)
 	}
 }

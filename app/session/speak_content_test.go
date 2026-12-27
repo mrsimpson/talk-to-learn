@@ -14,6 +14,8 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestSessionTagsTheSpokenLayer(t *testing.T) {
@@ -23,18 +25,18 @@ func TestSessionTagsTheSpokenLayer(t *testing.T) {
 	// WHY: a wrong verdict with full guidance speaks three texts — the feedback, the scenario
 	// and the target as the practice sentence — and the port must see all three layers.
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich bin gehen nach Hause"}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict: "wrong",
-			Guidance: session.Guidance{
-				Feedback: session.BilingualText{MotherTongue: "Fast richtig."},
-				Scenario: session.BilingualText{MotherTongue: "Du bist in der Bäckerei."},
+			Guidance: llm.Guidance{
+				Feedback: llm.BilingualText{MotherTongue: "Fast richtig."},
+				Scenario: llm.BilingualText{MotherTongue: "Du bist in der Bäckerei."},
 			},
-			Translation: session.Translation{
-				Full: session.BilingualText{Target: "Ich gehe nach Hause."},
+			Translation: llm.Translation{
+				Full: llm.BilingualText{Target: "Ich gehe nach Hause."},
 			},
 		}},
 	}
@@ -76,16 +78,16 @@ func TestSpeakLastCarriesThePracticeLayer(t *testing.T) {
 	// WHY: the 's' one-shot voices the last practice sentence — the port must see it tagged
 	// practice, the layer the modes speak even in conversation mode.
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandSpeakLast}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich bin gehen nach Hause"}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandSpeakLast}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:  "wrong",
-			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Fast richtig."}},
-			Translation: session.Translation{
-				Full: session.BilingualText{Target: "Ich gehe nach Hause."},
+			Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Fast richtig."}},
+			Translation: llm.Translation{
+				Full: llm.BilingualText{Target: "Ich gehe nach Hause."},
 			},
 		}},
 	}
@@ -124,16 +126,16 @@ func TestListenAgainCarriesTheLastLayer(t *testing.T) {
 	// scenario — so the last spoken text is the scenario; 'l' replays it and the port must
 	// see the scenario's layer again, not a bare language tag.
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich möchte ein Brot kaufen"}},
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandListenAgain}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich möchte ein Brot kaufen"}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandListenAgain}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict: "correct",
-			Guidance: session.Guidance{
-				Feedback: session.BilingualText{MotherTongue: "Sehr gut."},
-				Scenario: session.BilingualText{MotherTongue: "Die Theke rechts bietet alles an."},
+			Guidance: llm.Guidance{
+				Feedback: llm.BilingualText{MotherTongue: "Sehr gut."},
+				Scenario: llm.BilingualText{MotherTongue: "Die Theke rechts bietet alles an."},
 			},
 		}},
 	}
