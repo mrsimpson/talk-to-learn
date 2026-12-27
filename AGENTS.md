@@ -1,7 +1,7 @@
 # Instructions for agents
 
 talk-to-learn is a conversational language tutor for the terminal, written in Go. It is in its
-architecture and early code phase. Read `README.md` for what it does and `docs/architecture/` for
+early code phase. Read `README.md` for what it does and `docs/architecture/` for
 how it is built.
 
 ## Where things are

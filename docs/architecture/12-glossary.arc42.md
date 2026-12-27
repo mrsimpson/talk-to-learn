@@ -76,6 +76,18 @@ definition: The pure model of what the learner can do: proficiency per skill, re
 :::
 ```
 
+## Expression
+
+Expressions are the vocabulary the learner can look at; the capability model does not judge them.
+
+```arc42
+:::glossary-term
+id: term-expression
+title: Expression
+definition: A meaningful part of a sentence the learner can say, with its meaning in the mother tongue, kept per learner and target language.
+:::
+```
+
 ## Evidence
 
 Evidence is the only thing that may change the capability model.

@@ -18,10 +18,12 @@ confirmed end of the learner's turn to the first tutor audio must stay below 3 s
    which answers with effects.
 4. The session executes the request effect through the LLM port, with constraints from the learner
    model, and feeds the structured answer back to the conversation.
-5. The conversation asks for the reply to be spoken. The voice synthesizes it sentence by sentence,
+5. The conversation asks for the reply to be spoken: the partner's line, then the sentence the learner
+   can answer with. The voice synthesizes it sentence by sentence,
    finds word timings and plays it. Playback position and timing events reach the user interface
    through the event stream.
-6. The session records the evidence and the updated capabilities through the store port.
+6. The session records the evidence, the updated capabilities and the expressions of the learner's
+   sentence through the store port.
 
 ```arc42
 :::runtime-scenario
