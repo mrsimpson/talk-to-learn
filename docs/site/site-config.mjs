@@ -10,4 +10,4 @@ export const branch = "main";
 export const architecturePath = "architecture";
 
 // Same version as in the Makefile and in tests/architecture/check.go.
-export const arc42 = ["-y", "@doctc/arc42@0.39.0"];
+export const arc42 = ["-y", "@doctc/arc42@0.40.0"];

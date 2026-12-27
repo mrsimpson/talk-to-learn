@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-var Arc42CLI = []string{"npx", "-y", "@doctc/arc42@0.39.0"}
+var Arc42CLI = []string{"npx", "-y", "@doctc/arc42@0.40.0"}
 
 const ActorDir = "tests"
 
@@ -37,8 +37,7 @@ type Element struct {
 	Technology string         `json:"technology"`
 	Requires   []string       `json:"requires"`
 	Extensions map[string]any `json:"extensions"`
-	RealizedBy string         `json:"-"`
-	Realizes   []string       `json:"-"`
+	Realizes   []string       `json:"realizes"`
 	Internal   bool           `json:"-"`
 	Planned    bool           `json:"-"`
 	UsedBy     []string       `json:"-"`
@@ -68,14 +67,6 @@ func LoadModel(dir string) (*Model, error) {
 	m := &Model{Blocks: map[string]*Element{}, Interfaces: map[string]*Element{}}
 	for _, e := range doc.Elements {
 		e.Path = strings.Trim(filepath.ToSlash(e.Path), "/")
-		if v, ok := e.Extensions["realized-by"].(string); ok {
-			e.RealizedBy = strings.TrimSpace(v)
-		}
-		if v, ok := e.Extensions["realizes"].(string); ok {
-			for _, id := range strings.Split(v, ",") {
-				e.Realizes = append(e.Realizes, strings.TrimSpace(id))
-			}
-		}
 		if v, ok := e.Extensions["used-by"].(string); ok {
 			for _, id := range strings.Split(v, ",") {
 				e.UsedBy = append(e.UsedBy, strings.TrimSpace(id))
@@ -223,7 +214,7 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 		case prov != nil && prov.Path != "" && !under(i.Path, prov.Path):
 			add("model", "interface %s: path %s is not inside the path %s of its provider %s",
 				i.ID, i.Path, prov.Path, prov.ID)
-		case prov != nil && i.Path == prov.Path && !strings.Contains(prov.Technology, "(pure)") && i.RealizedBy == "":
+		case prov != nil && i.Path == prov.Path && !strings.Contains(prov.Technology, "(pure)"):
 			add("model", "interface %s: path %s is the package of its provider, which is not pure: give the "+
 				"contract a package of its own", i.ID, i.Path)
 		case isContractPkg(m, i):
@@ -231,20 +222,6 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 				add("contract", "interface %s: %s: a contract package holds only interfaces, types and constants",
 					i.ID, problem)
 			}
-		}
-		if i.RealizedBy == "" {
-			continue
-		}
-		real := m.Blocks[i.RealizedBy]
-		switch {
-		case real == nil:
-			add("model", "interface %s: x-realized-by %s is not a building block", i.ID, i.RealizedBy)
-		case real.Parent != i.Provider:
-			add("model", "interface %s: x-realized-by %s is not a direct child of the provider %s",
-				i.ID, i.RealizedBy, i.Provider)
-		case real.Path != "" && i.Path != "" && !under(i.Path, real.Path):
-			add("model", "interface %s: path %s is not inside the path %s of %s, which realizes it",
-				i.ID, i.Path, real.Path, real.ID)
 		}
 	}
 
@@ -361,31 +338,33 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 	}
 
 	for _, b := range sortedElements(m.Blocks) {
-		for _, id := range b.Realizes {
-			if m.Interfaces[id] == nil {
-				add("model", "building block %s: x-realizes %s is not an interface", b.ID, id)
-			} else if !slices.Contains(b.Requires, id) {
-				add("model", "building block %s realizes %s without requiring it: list it in requires too", b.ID, id)
-			}
-		}
-		for _, r := range b.Requires {
-			if msg := reach(m, b, r); msg != "" {
-				add("reach", "building block %s requires %s: %s", b.ID, r, msg)
-				continue
-			}
-			pkg := ""
-			switch {
-			case m.Interfaces[r] != nil:
-				pkg = m.Interfaces[r].Path
-			case m.Blocks[r] != nil:
-				pkg = m.Blocks[r].Path
-			}
-			if pkg == "" || b.Planned {
-				continue
-			}
-			if !usedBy[b.ID][pkg] {
-				add("requires", "building block %s requires %s but does not use its package %s: "+
-					"remove it from requires, or use it", b.ID, r, pkg)
+		for _, relation := range []struct {
+			name string
+			ids  []string
+		}{{"requires", b.Requires}, {"realizes", b.Realizes}} {
+			for _, r := range relation.ids {
+				if relation.name == "realizes" && slices.Contains(b.Requires, r) {
+					add("model", "building block %s both requires and realizes %s: realizing includes using it, "+
+						"keep only realizes", b.ID, r)
+				}
+				if relation.name == "realizes" && isPartnerFormat(m.Interfaces[r]) {
+					continue // WHY: a format is no package, so there is nothing to reach or to import
+				}
+				if msg := reach(m, b, r); msg != "" {
+					add("reach", "building block %s %s %s: %s", b.ID, relation.name, r, msg)
+					continue
+				}
+				pkg := ""
+				switch {
+				case m.Interfaces[r] != nil:
+					pkg = m.Interfaces[r].Path
+				case m.Blocks[r] != nil:
+					pkg = m.Blocks[r].Path
+				}
+				if pkg != "" && !b.Planned && !usedBy[b.ID][pkg] {
+					add(relation.name, "building block %s %s %s but does not use its package %s: "+
+						"remove it from %s, or use it", b.ID, relation.name, r, pkg, relation.name)
+				}
 			}
 		}
 	}
@@ -419,9 +398,13 @@ func packageIsContract(m *Model, ids []string) bool {
 
 // WHY: a .go path marks the format of an outside partner, such as a wire format or the keys of the
 // terminal. It is documented for that partner and is no contract between blocks.
+func isPartnerFormat(i *Element) bool {
+	return i != nil && strings.HasSuffix(i.Path, ".go")
+}
+
 func isContractPkg(m *Model, i *Element) bool {
 	prov := m.Blocks[i.Provider]
-	return prov != nil && i.Path != prov.Path && !strings.HasSuffix(i.Path, ".go")
+	return prov != nil && i.Path != prov.Path && !isPartnerFormat(i)
 }
 
 // WHY: a helper is used across the borders of blocks without a contract, which nothing else may be. It
@@ -463,7 +446,7 @@ func reach(m *Model, b *Element, r string) string {
 		switch {
 		case prov == nil:
 			return ""
-		case strings.HasSuffix(i.Path, ".go"):
+		case isPartnerFormat(i):
 			return "it is the format of an outside partner, not a contract between blocks"
 		case i.Internal && !slices.Contains(outer, prov.ID):
 			return "it is internal to " + prov.ID
@@ -504,7 +487,7 @@ func checkImport(m *Model, op, oq owner, q string) string {
 			continue
 		}
 		switch {
-		case slices.Contains(b.Requires, i.ID):
+		case slices.Contains(b.Requires, i.ID), slices.Contains(b.Realizes, i.ID):
 			return "" // WHY: whether the relation itself is allowed is judged once, in reach
 		case i.Internal:
 			return fmt.Sprintf("%s is internal to %s", i.ID, target.ID)

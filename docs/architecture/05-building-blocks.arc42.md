@@ -31,8 +31,8 @@ path: app
 - **A parent encapsulates its children.** Only the parent constructs a nested block, and nothing outside
   the parent knows it. A contract marked `x-visibility: internal` is for its owner and the owner's
   children.
-- **Calling and implementing are different relations.** `requires` names every contract a block
-  depends on; `x-realizes` names those among them that it implements. The diagrams draw them as
+- **Calling and implementing are different relations.** `requires` names a contract that a
+  block uses, `realizes` one that it implements for the block that owns it. The diagrams draw them as
   solid and dotted arrows; the legend is below the first diagram.
 - **A helper names its users.** Pure functions that blocks of different parents need are a block without
   a contract. Its `x-used-by` lists the only blocks that may use it. It depends on nothing.
@@ -55,7 +55,6 @@ title: Terminal Interface
 provider: bb-app
 protocol: Terminal, keyboard
 path: app/tui/keys.go
-x-realized-by: bb-tui
 :::
 ```
 
@@ -112,6 +111,10 @@ How to read the arrows, here and in the detail diagrams:
 
 Every arrow points to the block that owns the contract. It shows the dependency in the code, not the
 direction of the call: along a dotted arrow the call runs against the arrow.
+
+A part drawn inside the frame of a block often implements a contract of that block, such as the
+microphone for the voice. The frame says so already, so there is no arrow; the section of the part
+names the contract.
 
 ## Learner
 
@@ -321,10 +324,10 @@ id: bb-voice
 title: Voice
 parent: bb-app
 technology: Go
-requires: if-speech, if-input, if-models
+requires: if-input, if-models
+realizes: if-speech
 implements: concept-turn-pipeline
 path: app/voice
-x-realizes: if-speech
 :::
 ```
 
@@ -353,11 +356,6 @@ flowchart TB
         bb_playback_mac[Playback]
     end
     bb_models[Model manager]
-    bb_mic -.->|if-audio-in| bb_voice
-    bb_vad_silero -.->|if-vad| bb_voice
-    bb_stt_whispercpp -.->|if-stt| bb_voice
-    bb_tts -.->|if-tts| bb_voice
-    bb_playback_mac -.->|if-playback| bb_voice
     bb_tts -->|if-models| bb_models
     bb_voice -->|if-models| bb_models
 ```
@@ -444,7 +442,6 @@ x-visibility: internal
 Will find word timings for given audio and text when the synthesis delivers none. Still empty.
 
 ```arc42
-:::ignore H011 Planned: no scenario uses it yet :::
 :::interface
 id: if-timing
 title: Word Timing Contract
@@ -467,9 +464,8 @@ id: bb-mic
 title: Microphone
 parent: bb-voice
 technology: Go, macOS recorder program
-requires: if-audio-in
+realizes: if-audio-in
 path: app/voice/mic
-x-realizes: if-audio-in
 :::
 ```
 
@@ -484,9 +480,8 @@ id: bb-vad-silero
 title: Voice Activity (Silero)
 parent: bb-voice
 technology: Go, whisper.cpp (cgo)
-requires: if-vad
+realizes: if-vad
 path: app/voice/silero
-x-realizes: if-vad
 :::
 ```
 
@@ -501,9 +496,8 @@ id: bb-stt-whispercpp
 title: Speech-to-Text (whisper.cpp)
 parent: bb-voice
 technology: Go, whisper.cpp (cgo, Metal)
-requires: if-stt
+realizes: if-stt
 path: app/voice/whisper
-x-realizes: if-stt
 :::
 ```
 
@@ -518,9 +512,8 @@ id: bb-playback-mac
 title: Playback (macOS)
 parent: bb-voice
 technology: Go, macOS audio output
-requires: if-playback
+realizes: if-playback
 path: app/voice/coreaudio
-x-realizes: if-playback
 :::
 ```
 
@@ -537,9 +530,9 @@ id: bb-tts
 title: Speech Synthesis
 parent: bb-voice
 technology: Go
-requires: if-tts, if-models
+requires: if-models
+realizes: if-tts
 path: app/voice/synthesis
-x-realizes: if-tts
 :::
 ```
 
@@ -562,9 +555,6 @@ flowchart TB
         end
     end
     bb_models[Model manager]
-    bb_tts_piper -.->|if-tts| bb_voice
-    bb_tts_remote -.->|if-tts| bb_voice
-    bb_tts -.->|if-tts| bb_voice
     bb_tts_piper -->|if-models| bb_models
     bb_tts -->|if-models| bb_models
     bb_voice -->|if-models| bb_models
@@ -582,9 +572,9 @@ id: bb-tts-piper
 title: Speech Synthesis (Piper)
 parent: bb-tts
 technology: Go, Piper (ONNX)
-requires: if-tts, if-models
+requires: if-models
+realizes: if-tts
 path: app/voice/synthesis/piper
-x-realizes: if-tts
 :::
 ```
 
@@ -602,9 +592,9 @@ id: bb-tts-remote
 title: Speech Synthesis (Remote)
 parent: bb-tts
 technology: Go, HTTP
-requires: if-tts, bb-redaction
+requires: bb-redaction
+realizes: if-tts
 path: app/voice/synthesis/remote
-x-realizes: if-tts
 :::
 ```
 
@@ -635,9 +625,8 @@ id: bb-timing-whisper
 title: Word Timing (Whisper)
 parent: bb-voice
 technology: Go, whisper.cpp (cgo)
-requires: if-timing
+realizes: if-timing
 path: app/voice/wordtiming
-x-realizes: if-timing
 x-status: planned
 :::
 ```
@@ -654,9 +643,8 @@ id: bb-llm-tutor
 title: LLM Tutor
 parent: bb-app
 technology: Go
-requires: if-llm
+realizes: if-llm
 path: app/llmtutor
-x-realizes: if-llm
 :::
 ```
 
@@ -719,9 +707,9 @@ id: bb-llm-openai
 title: LLM Client (OpenAI-compatible HTTP)
 parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm, bb-prompting, bb-redaction
+requires: bb-prompting, bb-redaction
+realizes: if-llm
 path: app/llmtutor/openai
-x-realizes: if-llm
 :::
 ```
 
@@ -751,9 +739,9 @@ id: bb-llm-anthropic
 title: LLM Client (Anthropic Messages)
 parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm, bb-prompting, bb-redaction
+requires: bb-prompting, bb-redaction
+realizes: if-llm
 path: app/llmtutor/anthropic
-x-realizes: if-llm
 :::
 ```
 
@@ -784,9 +772,8 @@ id: bb-llm-embedded
 title: LLM (Embedded)
 parent: bb-llm-tutor
 technology: Go, llama.cpp
-requires: if-llm
+realizes: if-llm
 path: app/llmtutor/llama
-x-realizes: if-llm
 x-status: planned
 :::
 ```
@@ -852,9 +839,9 @@ id: bb-store-sqlite
 title: Store (SQLite)
 parent: bb-app
 technology: Go, SQLite
-requires: if-store, if-learner
+requires: if-learner
+realizes: if-store
 path: app/sqlite
-x-realizes: if-store
 :::
 ```
 
@@ -869,9 +856,8 @@ id: bb-vocabulary-file
 title: Vocabulary File
 parent: bb-app
 technology: Go
-requires: if-events
+realizes: if-events
 path: app/vocabularyfile
-x-realizes: if-events
 :::
 ```
 
@@ -886,8 +872,8 @@ id: bb-tui
 title: Terminal UI
 parent: bb-app
 technology: Go, Bubble Tea v2, Lip Gloss v2
-requires: if-events, if-input
+requires: if-input
+realizes: if-events, if-terminal
 path: app/tui
-x-realizes: if-events
 :::
 ```

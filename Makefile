@@ -4,7 +4,7 @@ BIN := $(abspath bin)
 VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 # The arc42 CLI is pinned: the architecture documents and the architecture test use this version.
-ARC42 ?= npx -y @doctc/arc42@0.39.0
+ARC42 ?= npx -y @doctc/arc42@0.40.0
 # golangci-lint is pinned too, so that CI and every computer report the same (.golangci.yml).
 GOLANGCI_VERSION ?= v2.14.0
 
