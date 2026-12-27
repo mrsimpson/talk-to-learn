@@ -223,7 +223,7 @@ rewrite those instructions yourself instead of waiting for a code change.</p>
 <p>The simplest start is to copy the app’s own default — the very template it renders when you set
 nothing — and edit it. A copy keeps its behaviour when the built-in prompt changes; the panel (Tab)
 shows whether your file or the built-in prompt is in use:</p>
-<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">cp app/llmtutor/shared/tutor.md ~/tutor.md</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="cp app/llmtutor/shared/tutor.md ~/tutor.md"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="plaintext"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">cp app/llmtutor/prompting/tutor.md ~/tutor.md</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="cp app/llmtutor/prompting/tutor.md ~/tutor.md"><div></div></button></div></figure></div>
 <p><strong>The file is the whole prompt.</strong> What you write — after placeholders are filled — is exactly what
 the model sees. No hidden instructions are appended and nothing is silently repaired. Your answer is
 still guaranteed to be a valid, machine-readable verdict, because the response format is enforced by
@@ -257,7 +257,7 @@ the grammar; what the tutor <em>says</em> and <em>does</em> is yours to shape.</
 </table>
 <p>The learned vocabulary is not among them. It used to ride <code dir="auto">{{difficulty}}</code> (“prefer these words…”)
 and grew without bound; the app now writes it to a file beside the database instead — regenerated
-on every run and after every demonstrated repeat — so <code dir="auto">{{difficulty}}</code> carries the level and the
+with the first turn of a run and after every demonstrated repeat — so <code dir="auto">{{difficulty}}</code> carries the level and the
 cap only. The file is <strong>per target language</strong> (<code dir="auto">vocabulary-de.md</code>, <code dir="auto">vocabulary-es.md</code>, …), because
 the words you demonstrate in one language are not the words you know in another: switching the pair
 never overwrites the other language’s list, and each language’s vocabulary and difficulty start
