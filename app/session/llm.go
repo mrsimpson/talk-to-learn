@@ -79,8 +79,10 @@ type Translation struct {
 // keys already resolved into roles. Anything but "correct" or "wrong" as the verdict is malformed
 // and the machine falls back; the adapter never judges it.
 type LLMAnswer struct {
-	Verdict     string
-	Guidance    Guidance
+	Verdict  string
+	Guidance Guidance
+	// WHY: what the tutor says in its role; Translation holds the learner's own sentence.
+	Partner     BilingualText
 	Translation Translation
 }
 

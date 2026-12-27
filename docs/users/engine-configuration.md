@@ -82,8 +82,8 @@ reaches the air. `VOICE_MODE` chooses how much the tutor says aloud:
 
 | Mode | Spoken aloud | On screen |
 |---|---|---|
-| `silent` (default) | nothing on its own — `s` voices the sentence to say when you ask | everything |
-| `conversation` | the role (the scenario narration) and every sentence you shall say | everything |
+| `silent` (default) | nothing on its own — `s` voices the sentence to say and `l` the partner's line when you ask | everything |
+| `conversation` | the scenario, the partner's line and every sentence you can say | everything |
 | `hands-off` | everything — the feedback included | everything |
 
 ```
@@ -94,7 +94,7 @@ VOICE_MODE=conversation
 one, so you can settle into a conversation or put the screen away without restarting. The mode is
 configuration like the pair: an unknown value fails the run at startup and lists the known ones,
 and a speaking mode with no voices fails too — the modes speak, and a run with nothing to voice
-them with is a contradiction. The on-demand `s` key works in every mode.
+them with is a contradiction. The on-demand keys `s` and `l` work in every mode.
 
 ## The difficulty you practise at
 
@@ -179,7 +179,7 @@ variable to set — the app never starts a session it cannot voice.
 
 The conversation is driven by a set of instructions — the tutor's prompt — that the app ships with.
 The built-in prompt makes the tutor a person in the situation you choose, such as a receptionist: it
-speaks to you and you answer in your own words. If the tutor asks questions that don't suit or teaches in a way that misses the mark, you can
+speaks to you, and below its line you find a sentence you can answer with. You may say something else. If the tutor asks questions that don't suit or teaches in a way that misses the mark, you can
 rewrite those instructions yourself instead of waiting for a code change.
 
 Point `TUTOR_PROMPT_FILE` at a file holding the prompt you want; a leading `~` is expanded:
@@ -218,8 +218,9 @@ the words you demonstrate in one language are not the words you know in another:
 never overwrites the other language's list, and each language's vocabulary and difficulty start
 clean and persist on their own.
 
-Keep the example's descriptions of `verdict`, `guidance` and `translation`: the machine reads those
-fields, and the example shows where each belongs.
+Keep the example's descriptions of `verdict`, `guidance`, `partner` and `translation`: the machine
+reads those fields, and the example shows where each belongs. `partner` is what the tutor says to you,
+`translation` the sentence for you.
 
 **A typo'd placeholder fails the run** — the app names the unknown token and lists the known set at
 startup rather than send literal braces to the model. With `TUTOR_PROMPT_FILE` empty or unset, the

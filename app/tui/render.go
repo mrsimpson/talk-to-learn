@@ -35,6 +35,9 @@ func transcriptLines(e session.Event, width int) []string {
 			}
 			return lines
 		}
+		if e.Partner {
+			return chatLines(stTutorBar.Render("▎"), stPartner, e.Text, textW)
+		}
 		return chatLines(stTutorBar.Render("▎"), lipgloss.NewStyle(), e.Text, textW)
 	case session.KindDropped:
 		line := "! dropped"

@@ -47,9 +47,11 @@ type Event struct {
 	// must say — so a client can surface it as the distinct "say this" line. Guidance text
 	// leaves it false.
 	Practice bool `json:"practice,omitempty"`
-	// WHY: the mother-tongue gloss of the practice sentence — the live test asked for the full
-	// translation beside it. Empty on every other event, and on a practice sentence whose answer
-	// carried no translation.
+	// WHY: set on a tutor-text event that is the partner's line: target language like the practice
+	// sentence, but said to the learner, not by them.
+	Partner bool `json:"partner,omitempty"`
+	// WHY: the mother-tongue meaning of the practice sentence or of the partner's line, empty when
+	// the answer carried none. The partner's one is help: a client shows it on request.
 	Translation string `json:"translation,omitempty"`
 	// WHY: the building blocks of the practice sentence with their meaning, as the LLM cut them, so
 	// a client can offer them one step before the full translation. Omitted when there are none.

@@ -147,3 +147,52 @@ func TestTheListHoldsEarlierRunsAndCountsARepeatedLineOnce(t *testing.T) {
 		t.Errorf("stored = %v, want one new meeting", store.stored)
 	}
 }
+
+func TestThePartnersLineAndTheLearnersSentenceStayApart(t *testing.T) {
+	log := &callLog{}
+	clock := newFakeClock()
+	src := &fakeSource{log: log, clock: clock}
+	src.script = []inputStep{
+		{input: session.Input{Kind: session.InputTurnEnd, Text: "I want to see a doctor"}},
+		{input: session.Input{Kind: session.InputCommand, Command: session.CommandListenAgain}},
+		{input: session.Input{Kind: session.InputCommand, Command: session.CommandSpeakLast}},
+		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ja, um zehn."}},
+	}
+	llm := &recordingLLM{t: t, log: log, clock: clock, source: src}
+	llm.script = []fakeLLMStep{{answer: session.LLMAnswer{
+		Verdict: "correct",
+		Partner: session.BilingualText{Target: "Haben Sie einen Termin?", MotherTongue: "Do you have an appointment?"},
+		Translation: session.Translation{
+			Full:  session.BilingualText{Target: "Ja, um zehn Uhr.", MotherTongue: "Yes, at ten."},
+			Parts: []session.BilingualText{{Target: "um zehn Uhr", MotherTongue: "at ten"}},
+		},
+	}}, {answer: session.LLMAnswer{Verdict: "correct"}}}
+	listener := &recordingListener{}
+	s := session.New(session.Deps{
+		User: "learner-1", Inputs: src,
+		Voice: &fakeVoice{t: t, log: log, clock: clock}, Speaker: &fakeVoice{t: t, log: log, clock: clock},
+		LLM: llm, Store: &recordingStore{log: log, profile: learner.NewProfile()}, Clock: clock, Listener: listener,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := awaitRun(t, startRun(s, ctx)); err != nil {
+		t.Fatalf("Run = %v, want nil", err)
+	}
+
+	partner := session.Event{Kind: session.KindTutorText, Text: "Haben Sie einen Termin?", Partner: true, Translation: "Do you have an appointment?"}
+	own := session.Event{Kind: session.KindTutorText, Text: "Ja, um zehn Uhr.", Practice: true, Translation: "Yes, at ten.", Parts: []session.Part{{Text: "um zehn Uhr", Meaning: "at ten"}}}
+	var got []session.Event
+	for _, e := range listener.events {
+		if e.Kind == session.KindTutorText {
+			got = append(got, e)
+		}
+	}
+	// WHY: the turn, then listen-again (the partner), then speak-last (the learner's sentence).
+	if want := []session.Event{partner, own, partner, own}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tutor texts:\n got  %+v\n want %+v", got, want)
+	}
+	history := llm.requests[1].History
+	if want := "Haben Sie einen Termin? [suggested to the learner: Ja, um zehn Uhr.]"; len(history) != 2 || history[1].Content != want {
+		t.Errorf("history = %+v, want the suggestion marked: %q", history, want)
+	}
+}

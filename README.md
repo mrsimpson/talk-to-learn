@@ -15,7 +15,8 @@ Italian, Spanish and Turkish (see [engine configuration](docs/users/engine-confi
 1. **You choose where to go, by speaking.** In English, or simply by starting to speak German, you
    say which situation you want to practise: ordering food, a job interview, small talk. You can
    change direction at any time, again by speaking. There is no menu of lessons.
-2. **The tutor plays a person in that situation and speaks German to you.** It
+2. **The tutor plays a person in that situation and speaks German to you.** You
+   also get a sentence you can answer with, or you say something of your own. The tutor
    adapts to what you can do now: your CEFR level, the vocabulary you already know, the mistakes you
    keep making. Its sentences are slightly above your level, not far beyond it. You choose how much
    it speaks aloud — its role only, or the feedback too — and one key switches the mode
@@ -30,7 +31,7 @@ Italian, Spanish and Turkish (see [engine configuration](docs/users/engine-confi
    the target decides this, not the tutor's goodwill. Keys let you say it again or listen again.
 6. **Your capabilities are remembered.** Level, recurring errors and vocabulary persist between
    sessions and shape the next conversation. The expressions you met are kept too: `+` explains the
-   last sentence, `#` lists them all.
+   current sentences, `#` lists them all.
 7. **Everything is visible.** Tutor and learner speech are shown on screen, with the current word
    highlighted. Syllable-level highlighting is planned.
 

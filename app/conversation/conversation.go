@@ -56,6 +56,9 @@ type Answer struct {
 	Target   string  `json:"target"`
 	Feedback string  `json:"feedback"`
 	Scenario string  `json:"scenario"`
+	// WHY: what the tutor says in its role, in the target language. It is not the Target: that one
+	// is the learner's own sentence, the answer they can give to this line.
+	Partner string `json:"partner"`
 }
 
 type Input struct {
@@ -80,7 +83,8 @@ const (
 
 // WHY: the layer of a spoken text — the machine's own vocabulary for what it speaks: the
 // feedback (the reaction to the learner's last utterance), the scenario (the situation
-// narration) or the practice (the sentence the learner must say). The conductor tags the
+// narration), the partner (the line of the role the tutor plays) or the practice (the sentence
+// the learner can or must say). The conductor tags the
 // voice command with it and the voice mode picks what to speak from it; the machine itself
 // stays language-blind and never weighs the choice.
 type SpeakContent string
@@ -88,6 +92,7 @@ type SpeakContent string
 const (
 	SpeakFeedback SpeakContent = "feedback"
 	SpeakScenario SpeakContent = "scenario"
+	SpeakPartner  SpeakContent = "partner"
 	SpeakPractice SpeakContent = "practice"
 )
 
@@ -208,13 +213,18 @@ func endRequestCycle(a Answer) (State, []Effect) {
 	return New(), effects
 }
 
-// WHY: a correct verdict ends the request cycle in listening, speaking the guidance and then the
-// practice sentence — on a correct verdict the target is the NEXT sentence the learner should say
+// WHY: a correct verdict ends the request cycle in listening, speaking the guidance, the partner's
+// line and then the practice sentence — on a correct verdict the target is the NEXT sentence the learner should say
 // (the scenario continuation), not a correction to repeat, so it is spoken but marked practice and
 // no expected is set: the learner's attempt is a fresh turn, judged on its own. An empty target (a
 // pure interaction) leaves nothing to say, so the cycle ends on the guidance alone.
 func endRequestCycleWithTarget(a Answer) (State, []Effect) {
 	effects := guidanceEffects(a)
+	// WHY: only here — on a wrong verdict a new line of the partner would compete with the sentence
+	// to repeat, and a malformed answer is not trusted beyond its guidance.
+	if a.Partner != "" {
+		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Partner, Content: SpeakPartner})
+	}
 	if a.Target != "" {
 		effects = append(effects, Effect{Kind: EffectSpeak, Text: a.Target, Content: SpeakPractice})
 	}
