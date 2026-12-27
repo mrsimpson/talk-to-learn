@@ -25,7 +25,7 @@ const ActorDir = "tests"
 // change, not a convenience.
 var pureStdlib = map[string]bool{
 	"cmp": true, "errors": true, "fmt": true, "maps": true, "math": true,
-	"slices": true, "sort": true, "strings": true, "unicode": true,
+	"slices": true, "sort": true, "strings": true, "unicode": true, "unicode/utf8": true,
 }
 
 type Element struct {
@@ -41,6 +41,7 @@ type Element struct {
 	Realizes   []string       `json:"-"`
 	Internal   bool           `json:"-"`
 	Planned    bool           `json:"-"`
+	UsedBy     []string       `json:"-"`
 }
 
 type Model struct {
@@ -73,6 +74,11 @@ func LoadModel(dir string) (*Model, error) {
 		if v, ok := e.Extensions["realizes"].(string); ok {
 			for _, id := range strings.Split(v, ",") {
 				e.Realizes = append(e.Realizes, strings.TrimSpace(id))
+			}
+		}
+		if v, ok := e.Extensions["used-by"].(string); ok {
+			for _, id := range strings.Split(v, ",") {
+				e.UsedBy = append(e.UsedBy, strings.TrimSpace(id))
 			}
 		}
 		e.Internal = e.Extensions["visibility"] == "internal"
@@ -383,6 +389,11 @@ func Check(root string, m *Model, pkgs []Package) []Violation {
 			}
 		}
 	}
+	for _, b := range sortedElements(m.Blocks) {
+		for _, problem := range helperProblems(m, b) {
+			add("helper", "building block %s: %s", b.ID, problem)
+		}
+	}
 	for _, d := range m.Diagrams {
 		for _, problem := range checkDiagram(m, d) {
 			add("diagram", "%s: %s", d.ID, problem)
@@ -413,6 +424,28 @@ func isContractPkg(m *Model, i *Element) bool {
 	return prov != nil && i.Path != prov.Path && !strings.HasSuffix(i.Path, ".go")
 }
 
+// WHY: a helper is used across the borders of blocks without a contract, which nothing else may be. It
+// stays harmless only while it is pure, depends on nothing and names its users itself, so that a new
+// user is a decision about the helper and not only about the user.
+func helperProblems(m *Model, b *Element) []string {
+	if b.UsedBy == nil {
+		return nil
+	}
+	var problems []string
+	if !strings.Contains(b.Technology, "(pure)") {
+		problems = append(problems, "a helper with x-used-by must be pure")
+	}
+	if len(b.Requires) > 0 {
+		problems = append(problems, "a helper with x-used-by must not require anything")
+	}
+	for _, id := range b.UsedBy {
+		if user := m.Blocks[id]; user == nil || !slices.Contains(user.Requires, b.ID) {
+			problems = append(problems, fmt.Sprintf("x-used-by names %s, which does not require it", id))
+		}
+	}
+	return problems
+}
+
 func ancestors(m *Model, id string) []string {
 	var ids []string
 	for b := m.Blocks[id]; b != nil && !slices.Contains(ids, b.ID); b = m.Blocks[b.Parent] {
@@ -441,6 +474,12 @@ func reach(m *Model, b *Element, r string) string {
 		}
 		return ""
 	}
+	if c := m.Blocks[r]; c != nil && c.UsedBy != nil {
+		if !slices.Contains(c.UsedBy, b.ID) {
+			return c.ID + " does not name it in x-used-by"
+		}
+		return ""
+	}
 	if c := m.Blocks[r]; c != nil && c.Parent != b.Parent {
 		return c.ID + " is not a sibling: only its parent and its siblings may use a block"
 	}
@@ -457,6 +496,9 @@ func checkImport(m *Model, op, oq owner, q string) string {
 		return ""
 	}
 	b, target := m.Blocks[op.block], m.Blocks[oq.block]
+	if target.UsedBy != nil && !slices.Contains(target.UsedBy, b.ID) {
+		return fmt.Sprintf("%s may be used only by %s", target.ID, strings.Join(target.UsedBy, ", "))
+	}
 	for _, i := range sortedElements(m.Interfaces) {
 		if i.Path != q {
 			continue

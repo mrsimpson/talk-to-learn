@@ -34,12 +34,14 @@ path: app
 - **Calling and implementing are different relations.** `requires` names every contract a block
   depends on; `x-realizes` names those among them that it implements. In the diagrams a dashed arrow
   implements a contract, and a solid arrow calls it.
+- **A helper names its users.** Pure functions that blocks of different parents need are a block without
+  a contract. Its `x-used-by` lists the only blocks that may use it. It depends on nothing.
 - **The pure core needs no contract package.** The learner model and the conversation do no I/O and have
   one implementation, so their exported API is the interface.
 
 Packages are named by what they are (`learner`, `whisper`, `sqlite`); there are no `api`, `adapter`,
 `ports` or `common` packages. A block with `x-status: planned` has a place but no code yet. It is not in
-the diagrams.
+the diagrams, and neither is a helper.
 
 ## Terminal Interface of the Program
 
@@ -65,6 +67,7 @@ frame: it constructs every block inside it.
 ```arc42
 :::ignore H015 Planned: it has no code, so the diagrams leave it out :::
 :::ignore H015 Planned: it has no code, so the diagrams leave it out :::
+:::ignore H015 A helper of single functions; its arrows would say nothing about the structure :::
 :::diagram
 id: bb-app-whitebox
 view: building-block
@@ -589,7 +592,7 @@ id: bb-tts-remote
 title: Speech Synthesis (Remote)
 parent: bb-tts
 technology: Go, HTTP
-requires: if-tts
+requires: if-tts, bb-redaction
 path: app/voice/synthesis/remote
 x-realizes: if-tts
 :::
@@ -680,8 +683,7 @@ flowchart LR
 ### Prompting
 
 What is said to the model and how its answer is read, independent of a wire protocol: the texts of the
-tutor and judge prompts, the schema of the answer, the extraction of the answer from the model's text and
-the redaction of the key from an error. It does no I/O.
+tutor and judge prompts, the schema of the answer and the extraction of the answer from the model's text. It does no I/O.
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
@@ -707,7 +709,7 @@ id: bb-llm-openai
 title: LLM Client (OpenAI-compatible HTTP)
 parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm, bb-prompting
+requires: if-llm, bb-prompting, bb-redaction
 path: app/llmtutor/openai
 x-realizes: if-llm
 :::
@@ -739,7 +741,7 @@ id: bb-llm-anthropic
 title: LLM Client (Anthropic Messages)
 parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm, bb-prompting
+requires: if-llm, bb-prompting, bb-redaction
 path: app/llmtutor/anthropic
 x-realizes: if-llm
 :::
@@ -808,6 +810,24 @@ title: Model Catalogue Contract
 provider: bb-models
 protocol: In-process Go API; HTTPS download
 path: app/models/catalog
+:::
+```
+
+## Redaction
+
+Makes the error text of a remote partner safe to show: it removes the API key, shortens the text and
+drops the characters that would control the terminal. The clients that send a key use it, and nobody
+else. It is one block, so that a leak is closed in one place.
+
+```arc42
+:::ignore W002 A helper has no contract; it names its users instead :::
+:::building-block
+id: bb-redaction
+title: Redaction
+parent: bb-app
+technology: Go (pure)
+path: app/redaction
+x-used-by: bb-llm-openai, bb-llm-anthropic, bb-tts-remote
 :::
 ```
 

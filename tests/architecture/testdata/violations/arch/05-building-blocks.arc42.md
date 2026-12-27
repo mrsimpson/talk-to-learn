@@ -249,3 +249,44 @@ path: pure
 technology: Go (pure)
 :::
 ```
+
+## Helper
+
+Names two users: friend, which is fine, and gamma, which does not require it. It is not pure and it
+requires something. Three violations.
+
+```arc42
+:::building-block
+id: bb-helper
+title: Helper
+path: helper
+requires: bb-pure
+x-used-by: bb-friend, bb-gamma
+:::
+```
+
+## Friend
+
+The named user.
+
+```arc42
+:::building-block
+id: bb-friend
+title: Friend
+path: friend
+requires: bb-helper
+:::
+```
+
+## Stranger
+
+Requires and uses the helper without being named. Two violations.
+
+```arc42
+:::building-block
+id: bb-stranger
+title: Stranger
+path: stranger
+requires: bb-helper
+:::
+```

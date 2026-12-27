@@ -62,14 +62,21 @@ func TestRulesCatchViolations(t *testing.T) {
 		got = append(got, v.String())
 	}
 	sort.Strings(got)
-	// WHY: two uses are NOT violations and must stay silent: tests/tests.go imports the inside of
-	// bb-alpha, because tests stand outside the program, and bb-omega uses its child bb-one.
+	// WHY: three uses are NOT violations and must stay silent: tests/tests.go imports the inside of
+	// bb-alpha, because tests stand outside the program, bb-omega uses its child bb-one,
+	// and bb-friend uses the helper that names it.
 	want := []string{
 		"contract: interface if-alpha-logic: logic.go declares a variable",
 		"contract: interface if-alpha-logic: logic.go declares the function Do",
 		`diagram: fixture-diagram: the arrow "bb-gamma implements bb-alpha if-alpha" is not in the model`,
 		`diagram: fixture-diagram: the arrow "bb-beta calls bb-alpha if-alpha-secret" is missing`,
 		`diagram: fixture-diagram: the arrow "bb-beta calls bb-alpha if-alpha-wire" is missing`,
+		"helper: building block bb-helper: a helper with x-used-by must be pure",
+		"helper: building block bb-helper: a helper with x-used-by must not require anything",
+		"helper: building block bb-helper: x-used-by names bb-gamma, which does not require it",
+		"import: stranger imports helper: bb-helper may be used only by bb-friend, bb-gamma",
+		"reach: building block bb-stranger requires bb-helper: bb-helper does not name it in x-used-by",
+		"requires: building block bb-helper requires bb-pure but does not use its package pure",
 		"import: beta imports alpha/inner: bb-beta uses the inside of bb-alpha",
 		"import: gamma imports alpha/port: bb-gamma uses if-alpha without requiring it",
 		"import: gamma imports alpha/secret: if-alpha-secret is internal to bb-alpha",
