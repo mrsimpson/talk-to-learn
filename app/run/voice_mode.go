@@ -22,8 +22,8 @@ const (
 	// WHY: silent — nothing is spoken on its own; the 's' key still voices the last practice
 	// sentence on request, through the Speaker the mode never touches.
 	VoiceModeSilent VoiceMode = "silent"
-	// WHY: conversation — the tutor speaks the role (the scenario narration) and every
-	// sentence the learner shall speak; the feedback stays on screen.
+	// WHY: conversation — the tutor speaks its role: the scenario and the partner's line.
+	// The learner's own sentence stays on screen, so they can answer before they hear it ('s').
 	VoiceModeConversation VoiceMode = "conversation"
 	// WHY: hands-off — the whole tutoring is spoken: the feedback included, so the learner can
 	// follow without reading.
@@ -90,16 +90,15 @@ func (s *voiceModeState) Cycle() VoiceMode {
 }
 
 // WHY: speaks is the mode's whole policy, one question per spoken text: silent voices nothing
-// on its own, conversation voices everything but the feedback (the reaction to the learner's
-// last utterance stays on screen, the role and the sentence to say are spoken), hands-off
-// voices everything. An untagged text is spoken wherever the mode speaks at all — the filter
-// drops exactly the feedback in conversation mode and nothing else it cannot place.
+// on its own, conversation voices everything but the feedback and the learner's own sentence,
+// hands-off voices everything. An untagged text is spoken wherever the mode speaks at all — the filter
+// drops exactly these two in conversation mode and nothing else it cannot place.
 func (s *voiceModeState) speaks(content string) bool {
 	switch s.Get() {
 	case VoiceModeSilent:
 		return false
 	case VoiceModeConversation:
-		return content != string(conversation.SpeakFeedback)
+		return content != string(conversation.SpeakFeedback) && content != string(conversation.SpeakPractice)
 	default:
 		return true
 	}
