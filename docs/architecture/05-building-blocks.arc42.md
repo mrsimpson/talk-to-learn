@@ -334,7 +334,7 @@ aliases: bb_voice=bb-voice, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_w
 ```
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph bb_voice [Voice]
         bb_mic[Microphone]
         bb_vad_silero[Voice activity]
@@ -544,7 +544,7 @@ aliases: bb_voice=bb-voice, bb_tts=bb-tts, bb_tts_piper=bb-tts-piper, bb_tts_rem
 ```
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph bb_voice [Voice]
         subgraph bb_tts [Speech synthesis]
             bb_tts_piper[Piper]
