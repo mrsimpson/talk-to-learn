@@ -1,12 +1,10 @@
 package openai_test
 
-// WHY: the user's live test surfaced two tutor behaviors the prompts left open. First: the
+// WHY: the user's live test surfaced a tutor behavior the prompts left open: the
 // transcript comes from speech recognition, which sets letter case and punctuation artificially
 // — words exist in two cases ("Zahlen" the digits, "zahlen" to pay) and the recognizer cannot
 // hear which was meant — so case and punctuation are never something to correct or mark wrong.
-// Second: the learner sometimes voices a line that belongs to the other character in the scenario
-// (what the waitress said) instead of their own part; the tutor must explain the perspective
-// shift and give that other person's sentence as the practice sentence to repeat. This file pins
+// This file pins
 // only these rules; the scenario, language and correction pins stay in their own files.
 
 import (
@@ -62,21 +60,6 @@ func TestScenarioPromptTreatsCaseAndPunctuationAsTranscriptArtifacts(t *testing.
 	} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("system message = %q, want it to contain %q: case and punctuation are artifacts of the transcription, never errors", sys, want)
-		}
-	}
-}
-
-// WHY: the perspective shift is a role mix-up, not a language error — but the learner must still
-// end up repeating the other person's sentence, which only the wrong-verdict path (feedback plus
-// the target to repeat) delivers.
-func TestScenarioPromptExplainsAPerspectiveShiftWhenTheLearnerVoicesTheOtherCharacter(t *testing.T) {
-	sys := systemMessageOf(t, session.LLMRequest{Transcript: transcript})
-	for _, want := range []string{
-		"belongs to the other character",
-		"the practice sentence the learner repeats",
-	} {
-		if !strings.Contains(sys, want) {
-			t.Errorf("system message = %q, want it to contain %q: the tutor explains the shift and gives the other person's sentence to repeat", sys, want)
 		}
 	}
 }

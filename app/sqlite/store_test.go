@@ -40,6 +40,33 @@ func TestStoreContract(t *testing.T) {
 		}
 	})
 
+	t.Run("expressions survive a restart, in order and for their user only", func(t *testing.T) {
+		want := []learner.Expression{
+			{Text: "mit Milch", Meaning: "with milk"},
+			{Text: "Zitrone", Meaning: "lemon"},
+			{Text: "mit Milch", Meaning: "with milk"},
+		}
+		s := open()
+		if err := s.SaveExpressions(ctx, "met", want); err != nil {
+			t.Fatalf("SaveExpressions: %v", err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		s = open()
+		defer func() { _ = s.Close() }()
+		got, err := s.LoadExpressions(ctx, "met")
+		if err != nil {
+			t.Fatalf("LoadExpressions: %v", err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("expressions = %v, want %v", got, want)
+		}
+		if other, err := s.LoadExpressions(ctx, "somebody-else"); err != nil || len(other) != 0 {
+			t.Errorf("expressions of another user = %v, %v, want none", other, err)
+		}
+	})
+
 	t.Run("demonstrated words become the known vocabulary", func(t *testing.T) {
 		s := open()
 		defer s.Close()
@@ -295,6 +322,26 @@ func TestStoreMigrationScopesLegacyRowsToGerman(t *testing.T) {
 	}
 	if p.Level == "B1" {
 		t.Errorf("es level = %q, want not the legacy German B1", p.Level)
+	}
+}
+
+func TestExpressionsBelongToTheirTargetLanguage(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "store.db")
+	ctx := context.Background()
+	for _, lang := range []string{"de", "fr"} {
+		s, err := sqlite.New(dbPath, learner.NewProfile(), lang)
+		if err != nil {
+			t.Fatalf("sqlite.New %s: %v", lang, err)
+		}
+		if got, err := s.LoadExpressions(ctx, "learner-1"); err != nil || len(got) != 0 {
+			t.Errorf("%s starts with %v, %v, want none", lang, got, err)
+		}
+		if err := s.SaveExpressions(ctx, "learner-1", []learner.Expression{{Text: lang, Meaning: "x"}}); err != nil {
+			t.Fatalf("SaveExpressions %s: %v", lang, err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
 	}
 }
 

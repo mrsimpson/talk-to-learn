@@ -296,6 +296,7 @@ func Run(cfg Config, progOpts ...tea.ProgramOption) error {
 		TTSVoices:      cfg.Voice.TTSVoices,
 		MotherTongue:   motherTongue,
 		TargetLanguage: targetLanguage,
+		PromptFile:     cfg.ScenarioPromptFile,
 	})
 	program := tea.NewProgram(model, progOpts...)
 	listener := &programListener{program: program, done: make(chan struct{})}

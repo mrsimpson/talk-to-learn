@@ -252,6 +252,14 @@ func (s *fakeStore) LoadProfile(ctx context.Context, user string) (learner.Profi
 	return learner.NewProfile(), nil
 }
 
+func (s *fakeStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
+	return nil, nil
+}
+
+func (s *fakeStore) SaveExpressions(ctx context.Context, user string, expressions []learner.Expression) error {
+	return nil
+}
+
 func (s *fakeStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
 	s.log.add("store.save-evidence")
 	return nil

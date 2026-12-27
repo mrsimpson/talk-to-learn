@@ -30,6 +30,14 @@ func (s *profileStore) LoadProfile(ctx context.Context, user string) (learner.Pr
 	return s.profile, nil
 }
 
+func (s *profileStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
+	return nil, nil
+}
+
+func (s *profileStore) SaveExpressions(ctx context.Context, user string, expressions []learner.Expression) error {
+	return nil
+}
+
 func (s *profileStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
 	s.log.add("store.save-evidence")
 	return nil

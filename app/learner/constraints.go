@@ -9,14 +9,27 @@ const (
 	defaultMaxSentenceWords = 6
 )
 
+// WHY: a sentence ends where a pause follows the mark, so "3.50" and "z.B." stay whole.
+func longestSentence(text string) int {
+	longest, words := 0, 0
+	for _, w := range strings.Fields(text) {
+		words++
+		longest = max(longest, words)
+		if strings.ContainsAny(w[len(w)-1:], ".!?") {
+			words = 0
+		}
+	}
+	return longest
+}
+
 // WHY: the adaptation loop's length trigger lives with the capability model, because the
-// difficulty target is the model's: a sentence exceeds the target exactly when its word count is
-// above the derived max. The cap is inclusive (a sentence AT the max fits) and an empty sentence
+// difficulty target is the model's: a text exceeds the target exactly when its longest sentence
+// is above the derived max: a partner may greet and then ask. The cap is inclusive (a sentence AT the max fits) and an empty sentence
 // never exceeds — nothing to say is not too hard. Vocabulary is deliberately not part of this
 // check: an empty profile would make every word unknown and regenerate every reply (the
 // cold-start death spiral), so vocabulary steers the prompt, never this gate.
-func ExceedsDifficultyTarget(sentence string, c Constraints) bool {
-	return len(strings.Fields(sentence)) > c.MaxSentenceWords
+func ExceedsDifficultyTarget(text string, c Constraints) bool {
+	return longestSentence(text) > c.MaxSentenceWords
 }
 
 // WHY: vocabulary and error patterns are copied, so profile and constraints never share memory,

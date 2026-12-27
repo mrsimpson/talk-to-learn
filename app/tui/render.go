@@ -60,6 +60,17 @@ func transcriptLines(e session.Event, width int) []string {
 	}
 }
 
+// WHY: the machine's name for the correction loop, as the state event carries it.
+const modeCorrecting = "correcting"
+
+func expressionLine(p session.Part, w int) string {
+	line := stWord.Render(p.Text) + stFaint.Render(" = "+p.Meaning)
+	if p.Met > 1 {
+		line += stFaint.Render(fmt.Sprintf(" · %d×", p.Met))
+	}
+	return ansi.Truncate(line, w, "…")
+}
+
 func partLines(parts []session.Part, width int) []string {
 	var out []string
 	for _, p := range parts {

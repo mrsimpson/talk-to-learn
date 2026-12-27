@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -43,5 +44,89 @@ func TestPartsAreShownOnlyOnRequest(t *testing.T) {
 	plus()
 	if shown("anything else") {
 		t.Error("the key opens an older sentence when the newest has no parts")
+	}
+}
+
+type commandSink struct{ sent []session.Command }
+
+func (c *commandSink) Send(_ context.Context, cmd session.Command) error {
+	c.sent = append(c.sent, cmd)
+	return nil
+}
+
+func TestTheListOfExpressionsReplacesTheTranscript(t *testing.T) {
+	for _, width := range []int{70, 120} {
+		sink := &commandSink{}
+		m := NewModel(NewShell(context.Background(), width, NewPump(), sink, func() {}))
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+		hash := func() { m.Update(tea.KeyPressMsg{Code: '#', Text: "#"}) }
+		shown := func(s string) bool { return strings.Contains(ansi.Strip(m.render()), s) }
+		m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Guten Morgen!"}})
+
+		hash()
+		if len(sink.sent) != 1 || sink.sent[0] != session.CommandListExpressions {
+			t.Fatalf("commands = %v, want the list asked for once", sink.sent)
+		}
+		m.Update(EventMsg{Event: session.Event{Kind: session.KindExpressions}})
+		if !shown("Nothing yet") {
+			t.Error("an empty list does not say so")
+		}
+		m.Update(EventMsg{Event: session.Event{Kind: session.KindExpressions, Expressions: []session.Part{
+			{Text: "mit Milch", Meaning: "with milk", Met: 2}, {Text: "Zitrone", Meaning: "lemon", Met: 1},
+		}}})
+		if !shown("mit Milch = with milk · 2×") || !shown("Zitrone = lemon") {
+			t.Errorf("width %d: the list does not show the expressions:\n%s", width, ansi.Strip(m.render()))
+		}
+		if shown("Guten Morgen!") {
+			t.Error("the transcript is still there")
+		}
+		hash()
+		if !shown("Guten Morgen!") || shown("with milk") {
+			t.Error("the key does not bring the transcript back")
+		}
+		hash()
+		if len(sink.sent) != 1 {
+			t.Errorf("commands = %v, want no second request: the session sends every change", sink.sent)
+		}
+	}
+}
+
+func TestALongListScrollsWithinItsEnds(t *testing.T) {
+	m := NewModel(NewShell(context.Background(), 70, NewPump(), &commandSink{}, func() {}))
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
+	var list []session.Part
+	for i := range 60 {
+		list = append(list, session.Part{Text: fmt.Sprintf("Wort%02d", i), Meaning: "word"})
+	}
+	m.Update(EventMsg{Event: session.Event{Kind: session.KindExpressions, Expressions: list}})
+	press := func(code rune) string {
+		m.Update(tea.KeyPressMsg{Code: code})
+		return ansi.Strip(m.render())
+	}
+	m.Update(tea.KeyPressMsg{Code: '#', Text: "#"})
+	if got := press(tea.KeyUp); !strings.Contains(got, "Wort00") {
+		t.Error("scrolling above the top loses the first entry")
+	}
+	if got := press(tea.KeyEnd); !strings.Contains(got, "Wort59") || strings.Contains(got, "Wort00") {
+		t.Error("end does not show the last entry")
+	}
+	if got := press(tea.KeyHome); !strings.Contains(got, "Wort00") {
+		t.Error("home does not show the first entry")
+	}
+}
+
+func TestASentenceToRepeatIsMarked(t *testing.T) {
+	m := NewModel(NewShell(context.Background(), 100, NewPump(), nil, func() {}))
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	say := func(mode string) string {
+		m.Update(EventMsg{Event: session.Event{Kind: session.KindState, Mode: mode}})
+		m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Einen Tee, bitte.", Practice: true}})
+		return ansi.Strip(m.render())
+	}
+	if strings.Contains(say("listening"), "please say") {
+		t.Error("the partner's own line asks for a repeat")
+	}
+	if !strings.Contains(say(modeCorrecting), "please say this sentence") {
+		t.Error("the sentence to repeat is not marked")
 	}
 }

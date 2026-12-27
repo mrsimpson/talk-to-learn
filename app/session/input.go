@@ -21,6 +21,9 @@ const (
 	// sentence to say) on demand; the machine is not involved. The tutor is text-first by default
 	// (live run 10): this is the explicit "hear it" action.
 	CommandSpeakLast Command = "speak-last"
+	// WHY: session-level — the list lives in the store, so the interface asks for it. After that
+	// the session publishes every change by itself.
+	CommandListExpressions Command = "list-expressions"
 )
 
 // WHY: the JSON encoding is the language-neutral wire contract — plain data, no engine types;

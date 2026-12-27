@@ -145,6 +145,38 @@ func (s *Store) loadEvidence(ctx context.Context, user string) ([]learner.Eviden
 	return evidence, nil
 }
 
+func (s *Store) SaveExpressions(ctx context.Context, user string, expressions []learner.Expression) error {
+	for _, e := range expressions {
+		if _, err := s.db.ExecContext(ctx,
+			`INSERT INTO expressions (user_id, target_language, expression, meaning) VALUES (?, ?, ?, ?)`,
+			user, s.lang, e.Text, e.Meaning); err != nil {
+			return fmt.Errorf("sqlite: record the expressions of %s: %w", user, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT expression, meaning FROM expressions WHERE user_id = ? AND target_language = ? ORDER BY rowid`, user, s.lang)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: load the expressions of %s: %w", user, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var expressions []learner.Expression
+	for rows.Next() {
+		var e learner.Expression
+		if err := rows.Scan(&e.Text, &e.Meaning); err != nil {
+			return nil, fmt.Errorf("sqlite: scan the expressions of %s: %w", user, err)
+		}
+		expressions = append(expressions, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: iterate the expressions of %s: %w", user, err)
+	}
+	return expressions, nil
+}
+
 // WHY: the migrations are plain SQL files applied once each, tracked in schema_migrations; a fresh
 // database runs them all in order, an existing one runs only what is new. The runner is the only
 // thing that knows the file layout — the SQL itself belongs to no language.

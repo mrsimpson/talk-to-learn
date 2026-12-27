@@ -15,19 +15,22 @@ Italian, Spanish and Turkish (see [engine configuration](docs/users/engine-confi
 1. **You choose where to go, by speaking.** In English, or simply by starting to speak German, you
    say which situation you want to practise: ordering food, a job interview, small talk. You can
    change direction at any time, again by speaking. There is no menu of lessons.
-2. **The tutor answers in German, by voice.** It adapts to what you can do now: your CEFR level,
-   the vocabulary you already know, the mistakes you keep making. Its sentences are slightly above
-   your level, not far beyond it. You choose how much it speaks aloud — the role and your sentences,
-   or the feedback too — and one key switches the mode mid-conversation.
+2. **The tutor plays a person in that situation and speaks German to you.** It
+   adapts to what you can do now: your CEFR level, the vocabulary you already know, the mistakes you
+   keep making. Its sentences are slightly above your level, not far beyond it. You choose how much
+   it speaks aloud — its role only, or the feedback too — and one key switches the mode
+   mid-conversation.
 3. **You answer in German, by voice.** Push a key to start; the end of your turn is detected
    automatically and tolerates the long pauses that learners need to think.
-4. **Your answer is transcribed and judged strictly.** Grammar, word choice and meaning are
-   checked in the context of the conversation.
-5. **If something is wrong, the tutor corrects you and you repeat it.** The loop ends only when
+4. **Your answer is transcribed and judged in the context of the conversation.** What counts is
+   whether the person you talk to would understand you.
+5. **A small mistake is corrected in passing:** the reply uses the right form. **If your sentence
+   cannot be understood, you get the right one and repeat it.** The loop ends only when
    what you say matches the corrected sentence. A deterministic comparison of the transcript with
    the target decides this, not the tutor's goodwill. Keys let you say it again or listen again.
 6. **Your capabilities are remembered.** Level, recurring errors and vocabulary persist between
-   sessions and shape the next conversation.
+   sessions and shape the next conversation. The expressions you met are kept too: `+` explains the
+   last sentence, `#` lists them all.
 7. **Everything is visible.** Tutor and learner speech are shown on screen, with the current word
    highlighted. Syllable-level highlighting is planned.
 
@@ -43,8 +46,8 @@ you explicitly enable them for one engine type.
 | Content | Fixed texts, dialogues and exercises | Generated for the situation you chose, at your level |
 | Practice | Reading, typing, multiple choice, tapping | Speaking and listening in a real conversation |
 | Difficulty | The same for everyone in a unit | Matched to your measured capabilities, continuously |
-| Correction | A mark or a score, then on to the next item | The tutor explains the error and you say it correctly before moving on |
-| Feedback strictness | Often lenient: "close enough" | Strict on grammar and word choice, with a deterministic check of your repetition |
+| Correction | A mark or a score, then on to the next item | The right form comes back in the reply; what cannot be understood you say again before moving on |
+| Feedback strictness | Often lenient: "close enough" | Never praise for its own sake; the right form comes back in the reply, and a repetition is checked by rule |
 | Progress | Units completed, streaks | A capability profile: level, error patterns, vocabulary |
 | Privacy | Your recordings go to a provider | Local by default; remote only on explicit opt-in |
 | Pauses | Not an issue in typing | The turn does not end while you are still thinking |

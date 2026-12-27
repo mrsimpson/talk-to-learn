@@ -328,8 +328,8 @@ func TestCompleteJudgePromptTreatsMotherTongueAsInteractions(t *testing.T) {
 
 // WHY: the user's refinement (live run 3, 2026-12-18): mother-tongue utterances must still be
 // interpreted — the learner may question the learning process ("why einen?", "what does that
-// mean?") — so the scenario prompt treats them as interactions to answer, not target-language
-// errors to correct, and the strict verdict applies to the practice sentences. The unit pin
+// mean?") — so the scenario prompt has them answered in the mother tongue and never judged as
+// target-language errors. The unit pin
 // holds the rule in the prompt; the model's actual behaviour is a live-run watch item.
 func TestCompleteScenarioPromptTreatsMotherTongueUtterancesAsInteractions(t *testing.T) {
 	var got wireChatRequest
@@ -350,7 +350,7 @@ func TestCompleteScenarioPromptTreatsMotherTongueUtterancesAsInteractions(t *tes
 		t.Fatalf("messages = %+v, want a system message first", got.Messages)
 	}
 	sys := got.Messages[0].Content
-	for _, want := range []string{"interactions", "answer them in the guidance", "practice sentences strictly"} {
+	for _, want := range []string{"comments in English, the verdict is \"correct\"", "the feedback answers briefly in English"} {
 		if !strings.Contains(sys, want) {
 			t.Errorf("system message = %q, want it to contain %q", sys, want)
 		}
@@ -563,7 +563,7 @@ func TestCompleteAnchorsTheLanguagePair(t *testing.T) {
 			}
 			sys := got.Messages[0].Content
 			for _, want := range []string{
-				"strict " + tc.target + " tutor",
+				"you speak " + tc.target + " to the learner",
 				"mother tongue is " + tc.mother,
 			} {
 				if !strings.Contains(sys, want) {

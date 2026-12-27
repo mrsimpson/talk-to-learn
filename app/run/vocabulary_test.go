@@ -27,6 +27,14 @@ func (s *vocabFakeStore) LoadProfile(ctx context.Context, user string) (learner.
 	return s.profile, nil
 }
 
+func (s *vocabFakeStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
+	return nil, nil
+}
+
+func (s *vocabFakeStore) SaveExpressions(ctx context.Context, user string, expressions []learner.Expression) error {
+	return nil
+}
+
 func (s *vocabFakeStore) SaveEvidence(ctx context.Context, user string, evidence []learner.Evidence) error {
 	s.saved++
 	return nil

@@ -36,6 +36,10 @@ type Config struct {
 
 	MotherTongue   string
 	TargetLanguage string
+
+	// WHY: the name of the learner's own prompt file, because it decides how the tutor behaves;
+	// empty is the built-in prompt.
+	PromptFile string
 }
 
 // WHY: program.Send carries the conductor's events from the conductor's goroutine into the single
@@ -74,6 +78,10 @@ type Model struct {
 	// WHY: which sentence shows its parts, by its place in the event stream. They are a help the
 	// learner asks for, so every new sentence starts without them.
 	partsOpen map[int]bool
+	// WHY: the list of expressions stands in the transcript's place and scrolls from its top; the
+	// transcript keeps its own place for when the learner comes back.
+	list       bool
+	listScroll int
 	// WHY: the last rendered body height, so pgup/pgdn move by a real page even before the first
 	// paint has set it.
 	lastBodyH int
@@ -139,12 +147,19 @@ func (m *Model) render() string {
 		pw := panelWidth(w)
 		// WHY: one column of air between the two frames reads cleaner than two borders touching.
 		leftW := w - pw - 1
-		tl, above := m.transcript(leftW-4, bodyH-2)
-		foot := ""
-		if above {
-			foot = "↑ history · end returns"
+		title, foot := "transcript", ""
+		var tl []string
+		if m.list {
+			title, foot = "expressions", "# returns"
+			tl = m.expressionLines(leftW-4, bodyH-2)
+		} else {
+			lines, above := m.transcript(leftW-4, bodyH-2)
+			tl = lines
+			if above {
+				foot = "↑ history · end returns"
+			}
 		}
-		left := strings.Split(box("transcript", foot, tl, leftW, bodyH), "\n")
+		left := strings.Split(box(title, foot, tl, leftW, bodyH), "\n")
 		right := strings.Split(box("session", "", m.panelLines(pw-4, bodyH-2), pw, bodyH), "\n")
 		for i := 0; i < bodyH; i++ {
 			l, r := "", ""
@@ -158,6 +173,11 @@ func (m *Model) render() string {
 		}
 	case m.panel:
 		body = m.panelLines(w-2, bodyH)
+		for i := range body {
+			body[i] = " " + fit(body[i], w-2)
+		}
+	case m.list:
+		body = m.expressionLines(w-2, bodyH)
 		for i := range body {
 			body[i] = " " + fit(body[i], w-2)
 		}
@@ -316,8 +336,17 @@ func (m *Model) transcript(w, h int) ([]string, bool) {
 // shows none). An empty conversation invites the first sentence.
 func (m *Model) layoutTranscript(w int) []string {
 	var out []string
+	mode := ""
 	for i, e := range m.shell.Events() {
+		if e.Kind == session.KindState {
+			mode = e.Mode
+		}
 		out = append(out, transcriptLines(e, w)...)
+		// WHY: a line of the partner and a sentence to repeat look alike; only the machine's mode
+		// tells them apart.
+		if e.Practice && mode == modeCorrecting {
+			out = append(out, glossLines("please say this sentence", max(w, 4)-2)...)
+		}
 		if m.partsOpen[i] {
 			out = append(out, partLines(e.Parts, w)...)
 		}
@@ -349,7 +378,7 @@ func (m *Model) footer(w int) string {
 	hint := func(k, label string) string { return stKey.Render(k) + " " + stFaint.Render(label) }
 	hints := []string{
 		hint("r", "repeat"), hint("l", "listen"), hint("s", "speak"),
-		hint("+", "parts"), hint("v", "voice"), hint("m", "mute"), hint("?", "keys"), hint("q", "quit"),
+		hint("+", "parts"), hint("#", "list"), hint("v", "voice"), hint("m", "mute"), hint("?", "keys"), hint("q", "quit"),
 	}
 	// WHY: 80 columns do not hold every hint; scrolling is the one a learner finds without help.
 	if m.wide() {
@@ -371,6 +400,7 @@ func (m *Model) helpBox() string {
 		row("l", "hear the last sentence again"),
 		row("s", "voice the last practice sentence"),
 		row("+", "show or hide the parts of the last sentence and their meaning"),
+		row("#", "list all expressions you have met"),
 		row("v", "cycle the voice mode: silent, conversation, hands-off"),
 		row("m", "mute or unmute the microphone"),
 		row("↑ ↓", "scroll the transcript"),
@@ -438,6 +468,9 @@ func (m *Model) press(key tea.Key) {
 	}
 	// WHY: the navigation keys are special keys (empty Text), so they route on the Code before the
 	// text guard — scrolling and the panel toggle work even while a sentence is being typed.
+	if m.list && m.scrollList(key.Code) {
+		return
+	}
 	switch key.Code {
 	case tea.KeyUp:
 		m.scroll += 1
@@ -498,13 +531,81 @@ func (m *Model) press(key tea.Key) {
 		m.shell.KeyPress(KeyMute)
 	case "v":
 		m.shell.KeyPress(KeyVoiceMode)
-	case "+":
+	case string(KeyParts):
 		m.toggleParts()
+	case string(KeyExpressions):
+		m.toggleList()
 	case "?":
 		m.help = true
 	default:
 		m.shell.Type(key.Text)
 	}
+}
+
+func (m *Model) toggleList() {
+	m.list, m.listScroll = !m.list, 0
+	if !m.list {
+		return
+	}
+	m.panel = false
+	// WHY: the session sends the list by itself once it was sent or grew, so only the first look
+	// has to ask.
+	if m.expressions() == nil {
+		_ = m.shell.KeyPress(KeyExpressions)
+	}
+}
+
+func (m *Model) expressions() *session.Event {
+	events := m.shell.Events()
+	for i := len(events) - 1; i >= 0; i-- {
+		if events[i].Kind == session.KindExpressions {
+			return &events[i]
+		}
+	}
+	return nil
+}
+
+func (m *Model) expressionLines(w, h int) []string {
+	var lines []string
+	switch e := m.expressions(); {
+	case e == nil:
+		lines = []string{stFaint.Render("loading …")}
+	case len(e.Expressions) == 0:
+		lines = []string{stFaint.Render("Nothing yet. The expressions of your partner's sentences appear here.")}
+	default:
+		lines = append(lines, stFaint.Render(fmt.Sprintf("%d expressions, newest first", len(e.Expressions))), "")
+		for _, p := range e.Expressions {
+			lines = append(lines, expressionLine(p, w))
+		}
+	}
+	m.listScroll = max(0, min(m.listScroll, len(lines)-h))
+	out := append([]string(nil), lines[m.listScroll:min(len(lines), m.listScroll+h)]...)
+	for len(out) < h {
+		out = append(out, "")
+	}
+	return out
+}
+
+func (m *Model) scrollList(code rune) bool {
+	switch code {
+	case tea.KeyUp:
+		m.listScroll--
+	case tea.KeyDown:
+		m.listScroll++
+	case tea.KeyPgUp:
+		m.listScroll -= m.pageStep()
+	case tea.KeyPgDown:
+		m.listScroll += m.pageStep()
+	case tea.KeyHome:
+		m.listScroll = 0
+	case tea.KeyEnd:
+		m.listScroll = 1 << 30
+	case tea.KeyEscape:
+		m.list = false
+	default:
+		return false
+	}
+	return true
 }
 
 // WHY: the newest practice sentence decides, even without parts — opening an older one would

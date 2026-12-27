@@ -53,7 +53,7 @@ func TestSystemMessageFixesThePracticeLanguageAndTheMotherTongueGuidance(t *test
 	}
 	// WHY: the guidance layer is the mother tongue — the instruction language the tutor speaks —
 	// so the prompt must anchor it to the configured mother tongue, not leave it to the model.
-	if !strings.Contains(sys.Content, "mother-tongue instruction layer") {
+	if !strings.Contains(sys.Content, "mother-tongue layer") {
 		t.Errorf("system message = %q, want it to fix the guidance to the mother tongue (the instruction language)", sys.Content)
 	}
 }

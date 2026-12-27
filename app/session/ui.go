@@ -14,6 +14,9 @@ const (
 	// WHY: the capability model's current difficulty target — emitted when the profile loads and
 	// again whenever demonstrated evidence grew it, so the interface can show the adaptation.
 	KindDifficulty EventKind = "difficulty"
+	// WHY: the whole list of expressions the learner has met, newest first — sent when the learner
+	// asks for it and whenever it grew.
+	KindExpressions EventKind = "expressions"
 )
 
 type Stage string
@@ -51,6 +54,8 @@ type Event struct {
 	// WHY: the building blocks of the practice sentence with their meaning, as the LLM cut them, so
 	// a client can offer them one step before the full translation. Omitted when there are none.
 	Parts []Part `json:"parts,omitempty"`
+	// WHY: meaningful only on an expressions event, where a missing list is an empty one.
+	Expressions []Part `json:"expressions,omitempty"`
 	// WHY: the difficulty event's own fields — the current target the adaptation loop checks
 	// replies against. Meaningful only on a difficulty event; a reader switches on the kind first.
 	Level            string `json:"level,omitempty"`
@@ -66,6 +71,8 @@ type Event struct {
 type Part struct {
 	Text    string `json:"text"`
 	Meaning string `json:"meaning"`
+	// WHY: how often the learner met it — only in the list, never on a sentence's own parts.
+	Met int `json:"met,omitempty"`
 }
 
 // WHY: the session calls Publish synchronously — a listener that blocks for long stalls the
