@@ -13,6 +13,8 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestSessionTagsTheSpokenLanguage(t *testing.T) {
@@ -22,15 +24,15 @@ func TestSessionTagsTheSpokenLanguage(t *testing.T) {
 	// WHY: a wrong verdict speaks the feedback (the mother tongue) and then the target as the
 	// practice sentence (the target language) — two speaks, two languages, one turn.
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich bin gehen nach Hause"}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:  "wrong",
-			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Fast richtig."}},
-			Translation: session.Translation{
-				Full: session.BilingualText{Target: "Ich gehe nach Hause."},
+			Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Fast richtig."}},
+			Translation: llm.Translation{
+				Full: llm.BilingualText{Target: "Ich gehe nach Hause."},
 			},
 		}},
 	}

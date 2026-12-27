@@ -1,7 +1,7 @@
 package openai_test
 
 // WHY: an external test package on purpose — the tests use only the public API of the block
-// (openai.New, openai.Config, Complete) and the session.LLM contract. The wire format is
+// (openai.New, openai.Config, Complete) and the llm.LLM contract. The wire format is
 // spoken as JSON here, not through wire.go's Go types, so the tests pin the HTTP contract
 // (if-openai-api) without tying themselves to one implementation's type names.
 
@@ -19,12 +19,12 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: the whole point of this block — *Client must satisfy the session's LLM port, so the
 // tree fails to build the moment the adapter drifts from the contract.
-var _ session.LLM = (*openai.Client)(nil)
+var _ llm.LLM = (*openai.Client)(nil)
 
 const transcript = "Ich möchte ein Brot kaufen"
 
@@ -34,15 +34,15 @@ const transcript = "Ich möchte ein Brot kaufen"
 // (en/de), resolved by the adapter into the mother-tongue and target roles.
 const answer = `{"verdict":"wrong","guidance":{"feedback":{"en":"Almost right.","de":"Fast richtig."},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"I would like to buy a bread.","de":"Ich möchte ein Brot kaufen."},"parts":[{"en":"bread","de":"das Brot"}]}}`
 
-var wantAnswer = session.LLMAnswer{
+var wantAnswer = llm.Answer{
 	Verdict: "wrong",
-	Guidance: session.Guidance{
-		Feedback: session.BilingualText{MotherTongue: "Almost right.", Target: "Fast richtig."},
-		Scenario: session.BilingualText{},
+	Guidance: llm.Guidance{
+		Feedback: llm.BilingualText{MotherTongue: "Almost right.", Target: "Fast richtig."},
+		Scenario: llm.BilingualText{},
 	},
-	Translation: session.Translation{
-		Full:  session.BilingualText{MotherTongue: "I would like to buy a bread.", Target: "Ich möchte ein Brot kaufen."},
-		Parts: []session.BilingualText{{MotherTongue: "bread", Target: "das Brot"}},
+	Translation: llm.Translation{
+		Full:  llm.BilingualText{MotherTongue: "I would like to buy a bread.", Target: "Ich möchte ein Brot kaufen."},
+		Parts: []llm.BilingualText{{MotherTongue: "bread", Target: "das Brot"}},
 	},
 }
 
@@ -109,7 +109,7 @@ func TestCompleteSendsAnOpenAICompatibleRequest(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 
@@ -164,7 +164,7 @@ func TestCompleteRequestsStructuredVerdictOutput(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 
@@ -261,7 +261,7 @@ func TestCompleteJudgeRequestUsesTheRepeatJudgmentPrompt(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	gotAnswer, err := client.Complete(context.Background(), session.LLMRequest{
+	gotAnswer, err := client.Complete(context.Background(), llm.Request{
 		Transcript: "Ich gehe nach Hause bitte",
 		Target:     "Ich gehe nach Hause.",
 	})
@@ -309,7 +309,7 @@ func TestCompleteJudgePromptTreatsMotherTongueAsInteractions(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{
+	if _, err := client.Complete(context.Background(), llm.Request{
 		Transcript: "can't you just give me another travel destination?",
 		Target:     "Ich möchte nach Kärnten fahren.",
 	}); err != nil {
@@ -343,7 +343,7 @@ func TestCompleteScenarioPromptTreatsMotherTongueUtterancesAsInteractions(t *tes
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: "why is it einen Kaffee?"}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: "why is it einen Kaffee?"}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 	if len(got.Messages) == 0 || got.Messages[0].Role != "system" {
@@ -361,7 +361,7 @@ func TestCompleteParsesTheStructuredAnswer(t *testing.T) {
 	srv := serve(t, http.StatusOK, chatResponseBody(t, answer, ""))
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
@@ -392,12 +392,12 @@ func TestCompleteToleratesWhatRealModelsSend(t *testing.T) {
 			srv := serve(t, http.StatusOK, chatResponseBody(t, tc.content, tc.reasoning))
 			client := openai.New(testConfig(srv.URL))
 
-			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("Complete = %+v, nil: this content carries no structured answer; the failure must be visible, never a guessed verdict", got)
 				}
-				if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+				if !reflect.DeepEqual(got, llm.Answer{}) {
 					t.Errorf("answer = %+v, want the zero answer: on error the session falls back, a partial answer would confuse it", got)
 				}
 				return
@@ -421,7 +421,7 @@ func TestCompletePassesAnUnknownVerdictThroughUnjudged(t *testing.T) {
 	srv := serve(t, http.StatusOK, chatResponseBody(t, content, ""))
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err != nil {
 		t.Fatalf("Complete = %v, want no error: judging the verdict is the machine's job", err)
 	}
@@ -445,14 +445,14 @@ func TestCompleteFailsWithTheHTTPStatus(t *testing.T) {
 			srv := serve(t, tc.status, `{"error":"boom"}`)
 			client := openai.New(testConfig(srv.URL))
 
-			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if err == nil {
 				t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, tc.status)
 			}
 			if !strings.Contains(err.Error(), fmt.Sprintf("%d", tc.status)) {
 				t.Errorf("error = %q, want it to carry the status %d", err, tc.status)
 			}
-			if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+			if !reflect.DeepEqual(got, llm.Answer{}) {
 				t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 			}
 		})
@@ -470,7 +470,7 @@ func TestCompleteStopsWhenTheContextIsDone(t *testing.T) {
 		defer cancel()
 		done := make(chan error, 1)
 		go func() {
-			_, err := client.Complete(ctx, session.LLMRequest{Transcript: transcript})
+			_, err := client.Complete(ctx, llm.Request{Transcript: transcript})
 			done <- err
 		}()
 
@@ -496,7 +496,7 @@ func TestCompleteStopsWhenTheContextIsDone(t *testing.T) {
 		defer cancel()
 		done := make(chan error, 1)
 		go func() {
-			_, err := client.Complete(ctx, session.LLMRequest{Transcript: transcript})
+			_, err := client.Complete(ctx, llm.Request{Transcript: transcript})
 			done <- err
 		}()
 
@@ -554,7 +554,7 @@ func TestCompleteAnchorsTheLanguagePair(t *testing.T) {
 			cfg.MotherTongue = tc.mother
 			cfg.TargetLanguage = tc.target
 			client := openai.New(cfg)
-			if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: "Hi there."}); err != nil {
+			if _, err := client.Complete(context.Background(), llm.Request{Transcript: "Hi there."}); err != nil {
 				t.Fatalf("Complete = %v, want the parsed answer", err)
 			}
 
@@ -590,7 +590,7 @@ func TestCompleteJudgePromptAnchorsTheTarget(t *testing.T) {
 	cfg := testConfig(srv.URL)
 	cfg.TargetLanguage = "French"
 	client := openai.New(cfg)
-	if _, err := client.Complete(context.Background(), session.LLMRequest{
+	if _, err := client.Complete(context.Background(), llm.Request{
 		Transcript: "Je vais à la maison",
 		Target:     "Je vais à la maison.",
 	}); err != nil {

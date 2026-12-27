@@ -2,6 +2,8 @@ package voice
 
 import (
 	"time"
+
+	"github.com/mrsimpson/talk-to-learn/app/voice/vad"
 )
 
 // WHY: 16 kHz mono is the shape the audio port promises (chapter 5: 20 ms frames of it); the
@@ -41,7 +43,7 @@ type SegmenterConfig struct {
 // WHY: single-caller, like the engines: the segmenter keeps the open sentence, the carried
 // samples and the VAD state, all of which assume one goroutine at a time.
 type Segmenter struct {
-	vad VAD
+	vad vad.VAD
 	cfg SegmenterConfig
 
 	carry      []float32
@@ -56,7 +58,7 @@ type Segmenter struct {
 	inTurn     bool
 }
 
-func NewSegmenter(vad VAD, cfg SegmenterConfig) *Segmenter {
+func NewSegmenter(vad vad.VAD, cfg SegmenterConfig) *Segmenter {
 	// WHY: a TurnSilence below EndSilence is a misconfiguration; clamping keeps the config
 	// honest for the per-level knobs F3 introduces. It is defensive normalization, not
 	// behavior: after an EndSilence cut the turn check already implies a gap of at least
@@ -73,10 +75,10 @@ func NewSegmenter(vad VAD, cfg SegmenterConfig) *Segmenter {
 func (s *Segmenter) Push(samples []float32, at time.Duration) ([]Segment, error) {
 	var out []Segment
 	s.carry = append(s.carry, samples...)
-	n := len(s.carry) / VADWindowSamples * VADWindowSamples
-	for i := 0; i < n; i += VADWindowSamples {
-		w := s.carry[i : i+VADWindowSamples]
-		end := at - time.Duration(len(s.carry)-i-VADWindowSamples)*time.Second/SampleRate
+	n := len(s.carry) / vad.VADWindowSamples * vad.VADWindowSamples
+	for i := 0; i < n; i += vad.VADWindowSamples {
+		w := s.carry[i : i+vad.VADWindowSamples]
+		end := at - time.Duration(len(s.carry)-i-vad.VADWindowSamples)*time.Second/SampleRate
 		p, err := s.vad.Process(w)
 		if err != nil {
 			// WHY: the error drops the backlog: consumed windows must not be re-fed (the
@@ -112,7 +114,7 @@ func (s *Segmenter) Push(samples []float32, at time.Duration) ([]Segment, error)
 // window is neither speech nor silence (Silero's own rule). It reports the sentence that
 // ended — false for nothing, including a dropped short one.
 func (s *Segmenter) window(w []float32, p float32, end time.Duration) (Segment, bool) {
-	windowDur := time.Duration(VADWindowSamples) * time.Second / SampleRate
+	windowDur := time.Duration(vad.VADWindowSamples) * time.Second / SampleRate
 	if !s.speaking {
 		if p < s.cfg.Threshold {
 			s.pre = append(s.pre, w...)

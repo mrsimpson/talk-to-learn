@@ -6,7 +6,7 @@ LDFLAGS := -X main.version=$(VERSION)
 # The arc42 CLI is pinned: the architecture documents and the architecture test use this version.
 ARC42 ?= npx -y @doctc/arc42@0.38.0
 
-# whisper.cpp is the STT engine behind app/whisper (cgo); the binary links it statically. The
+# whisper.cpp is the STT engine behind app/voice/whisper (cgo); the binary links it statically. The
 # commit is pinned — change it on purpose, never by a fresh clone.
 WHISPER_DIR := $(abspath third_party/whisper.cpp)
 WHISPER_BUILD := $(WHISPER_DIR)/build_go

@@ -9,19 +9,20 @@ import (
 	"charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
 )
 
 func TestPartsAreShownOnlyOnRequest(t *testing.T) {
-	m := NewModel(NewShell(context.Background(), 100, NewPump(), nil, func() {}))
+	m := NewModel(NewShell(context.Background(), 100, nil, func() {}))
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
-	say := func(text string, parts ...session.Part) {
-		m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: text, Practice: true, Parts: parts}})
+	say := func(text string, parts ...events.Part) {
+		m.Update(EventMsg{Event: events.Event{Kind: events.KindTutorText, Text: text, Practice: true, Parts: parts}})
 	}
 	plus := func() { m.Update(tea.KeyPressMsg{Code: '+', Text: "+"}) }
 	shown := func(part string) bool { return strings.Contains(ansi.Strip(m.render()), part) }
 
-	say("Mit Milch oder Zitrone?", session.Part{Text: "mit Milch", Meaning: "with milk"})
+	say("Mit Milch oder Zitrone?", events.Part{Text: "mit Milch", Meaning: "with milk"})
 	if shown("with milk") {
 		t.Error("the parts are on screen before the key")
 	}
@@ -35,7 +36,7 @@ func TestPartsAreShownOnlyOnRequest(t *testing.T) {
 	}
 
 	plus()
-	say("Sonst noch etwas?", session.Part{Text: "sonst noch etwas", Meaning: "anything else"})
+	say("Sonst noch etwas?", events.Part{Text: "sonst noch etwas", Meaning: "anything else"})
 	if shown("anything else") {
 		t.Error("a new sentence starts with its parts on screen")
 	}
@@ -47,31 +48,34 @@ func TestPartsAreShownOnlyOnRequest(t *testing.T) {
 	}
 }
 
-type commandSink struct{ sent []session.Command }
+type commandSink struct{ commands []input.Command }
 
-func (c *commandSink) Send(_ context.Context, cmd session.Command) error {
-	c.sent = append(c.sent, cmd)
-	return nil
+func (c *commandSink) Push(in input.Input) {
+	if in.Kind == input.KindCommand {
+		c.commands = append(c.commands, in.Command)
+	}
 }
+
+func (c *commandSink) Close() {}
 
 func TestTheListOfExpressionsReplacesTheTranscript(t *testing.T) {
 	for _, width := range []int{70, 120} {
 		sink := &commandSink{}
-		m := NewModel(NewShell(context.Background(), width, NewPump(), sink, func() {}))
+		m := NewModel(NewShell(context.Background(), width, sink, func() {}))
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
 		hash := func() { m.Update(tea.KeyPressMsg{Code: '#', Text: "#"}) }
 		shown := func(s string) bool { return strings.Contains(ansi.Strip(m.render()), s) }
-		m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Guten Morgen!"}})
+		m.Update(EventMsg{Event: events.Event{Kind: events.KindTutorText, Text: "Guten Morgen!"}})
 
 		hash()
-		if len(sink.sent) != 1 || sink.sent[0] != session.CommandListExpressions {
-			t.Fatalf("commands = %v, want the list asked for once", sink.sent)
+		if len(sink.commands) != 1 || sink.commands[0] != input.CommandListExpressions {
+			t.Fatalf("commands = %v, want the list asked for once", sink.commands)
 		}
-		m.Update(EventMsg{Event: session.Event{Kind: session.KindExpressions}})
+		m.Update(EventMsg{Event: events.Event{Kind: events.KindExpressions}})
 		if !shown("Nothing yet") {
 			t.Error("an empty list does not say so")
 		}
-		m.Update(EventMsg{Event: session.Event{Kind: session.KindExpressions, Expressions: []session.Part{
+		m.Update(EventMsg{Event: events.Event{Kind: events.KindExpressions, Expressions: []events.Part{
 			{Text: "mit Milch", Meaning: "with milk", Met: 2}, {Text: "Zitrone", Meaning: "lemon", Met: 1},
 		}}})
 		if !shown("mit Milch = with milk · 2×") || !shown("Zitrone = lemon") {
@@ -85,20 +89,20 @@ func TestTheListOfExpressionsReplacesTheTranscript(t *testing.T) {
 			t.Error("the key does not bring the transcript back")
 		}
 		hash()
-		if len(sink.sent) != 1 {
-			t.Errorf("commands = %v, want no second request: the session sends every change", sink.sent)
+		if len(sink.commands) != 1 {
+			t.Errorf("commands = %v, want no second request: the session sends every change", sink.commands)
 		}
 	}
 }
 
 func TestALongListScrollsWithinItsEnds(t *testing.T) {
-	m := NewModel(NewShell(context.Background(), 70, NewPump(), &commandSink{}, func() {}))
+	m := NewModel(NewShell(context.Background(), 70, &commandSink{}, func() {}))
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
-	var list []session.Part
+	var list []events.Part
 	for i := range 60 {
-		list = append(list, session.Part{Text: fmt.Sprintf("Wort%02d", i), Meaning: "word"})
+		list = append(list, events.Part{Text: fmt.Sprintf("Wort%02d", i), Meaning: "word"})
 	}
-	m.Update(EventMsg{Event: session.Event{Kind: session.KindExpressions, Expressions: list}})
+	m.Update(EventMsg{Event: events.Event{Kind: events.KindExpressions, Expressions: list}})
 	press := func(code rune) string {
 		m.Update(tea.KeyPressMsg{Code: code})
 		return ansi.Strip(m.render())
@@ -116,11 +120,11 @@ func TestALongListScrollsWithinItsEnds(t *testing.T) {
 }
 
 func TestASentenceToRepeatIsMarked(t *testing.T) {
-	m := NewModel(NewShell(context.Background(), 100, NewPump(), nil, func() {}))
+	m := NewModel(NewShell(context.Background(), 100, nil, func() {}))
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	say := func(mode string) string {
-		m.Update(EventMsg{Event: session.Event{Kind: session.KindState, Mode: mode}})
-		m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Einen Tee, bitte.", Practice: true}})
+		m.Update(EventMsg{Event: events.Event{Kind: events.KindState, Mode: mode}})
+		m.Update(EventMsg{Event: events.Event{Kind: events.KindTutorText, Text: "Einen Tee, bitte.", Practice: true}})
 		return ansi.Strip(m.render())
 	}
 	if strings.Contains(say("listening"), "please say") {
@@ -132,10 +136,10 @@ func TestASentenceToRepeatIsMarked(t *testing.T) {
 }
 
 func TestTheTurnShowsWhoSaysWhat(t *testing.T) {
-	m := NewModel(NewShell(context.Background(), 100, NewPump(), nil, func() {}))
+	m := NewModel(NewShell(context.Background(), 100, nil, func() {}))
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
-	m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Haben Sie einen Termin?", Partner: true, Translation: "Do you have an appointment?"}})
-	m.Update(EventMsg{Event: session.Event{Kind: session.KindTutorText, Text: "Ja, um zehn Uhr.", Practice: true, Translation: "Yes, at ten.", Parts: []session.Part{{Text: "um zehn Uhr", Meaning: "at ten"}}}})
+	m.Update(EventMsg{Event: events.Event{Kind: events.KindTutorText, Text: "Haben Sie einen Termin?", Partner: true, Translation: "Do you have an appointment?"}})
+	m.Update(EventMsg{Event: events.Event{Kind: events.KindTutorText, Text: "Ja, um zehn Uhr.", Practice: true, Translation: "Yes, at ten.", Parts: []events.Part{{Text: "um zehn Uhr", Meaning: "at ten"}}}})
 	screen := func() string { return ansi.Strip(m.render()) }
 	at := func(s string) int { return strings.Index(screen(), s) }
 

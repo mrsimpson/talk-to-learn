@@ -17,7 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: the test-side mirror of the excerpt cap (maxErrorBodyExcerpt in llmtutor/shared/excerpt.go) — the
@@ -40,7 +40,7 @@ func TestErrorExcerptRedactsAKeyStraddlingTheCut(t *testing.T) {
 	srv := serve(t, http.StatusBadGateway, body)
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, http.StatusBadGateway)
 	}
@@ -64,7 +64,7 @@ func TestErrorExcerptRedactsAKeyStraddlingTheCut(t *testing.T) {
 			}
 		}
 	}
-	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, llm.Answer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }
@@ -90,7 +90,7 @@ func TestErrorExcerptStaysUnderTheCapWithAShortKey(t *testing.T) {
 			srv := serve(t, http.StatusBadGateway, tc.body)
 			client := openai.New(openai.Config{BaseURL: srv.URL, Model: "test-model", APIKey: tc.apiKey})
 
-			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if err == nil {
 				t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, http.StatusBadGateway)
 			}
@@ -125,7 +125,7 @@ func TestErrorExcerptFiltersDELAndC1AndInvalidBytes(t *testing.T) {
 			srv := serve(t, http.StatusBadGateway, tc.body)
 			client := openai.New(testConfig(srv.URL))
 
-			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if err == nil {
 				t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, http.StatusBadGateway)
 			}
@@ -149,7 +149,7 @@ func TestErrorExcerptFiltersDELAndC1AndInvalidBytes(t *testing.T) {
 			if strings.Contains(text, "\ufffd") {
 				t.Errorf("error text carries U+FFFD: invalid body bytes must map to a space, the replacement rune must never surface")
 			}
-			if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+			if !reflect.DeepEqual(got, llm.Answer{}) {
 				t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 			}
 		})

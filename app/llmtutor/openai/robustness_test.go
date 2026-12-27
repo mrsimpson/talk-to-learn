@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: a chatty reasoning model can leak an unterminated brace before the real JSON; the scan
@@ -23,7 +23,7 @@ func TestCompleteSkipsAnUnterminatedBraceAndFindsTheAnswer(t *testing.T) {
 	srv := serve(t, http.StatusOK, chatResponseBody(t, content, ""))
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err != nil {
 		t.Fatalf("Complete = %v, want the answer behind the stray brace", err)
 	}
@@ -39,7 +39,7 @@ func TestCompleteCapsTheErrorBodyOfANon200(t *testing.T) {
 	srv := serve(t, http.StatusBadGateway, filler)
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatalf("Complete = %+v, nil: HTTP %d must fail visibly", got, http.StatusBadGateway)
 	}
@@ -53,7 +53,7 @@ func TestCompleteCapsTheErrorBodyOfANon200(t *testing.T) {
 		t.Errorf("error length = %d bytes, want at most %d: the 100 KB body must not be echoed into the TUI",
 			len(err.Error()), maxErrorLen)
 	}
-	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, llm.Answer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }
@@ -67,11 +67,11 @@ func TestCompleteFailsOnAnOversizedSuccessBody(t *testing.T) {
 	srv := serve(t, http.StatusOK, chatResponseBody(t, content, ""))
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatalf("Complete = %+v, nil: a body over 1 MB must fail, never yield a parsed answer", got)
 	}
-	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, llm.Answer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }

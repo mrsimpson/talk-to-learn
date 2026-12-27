@@ -11,8 +11,22 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/conversation"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
-	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
+	"github.com/mrsimpson/talk-to-learn/app/session/speech"
+	"github.com/mrsimpson/talk-to-learn/app/session/store"
 )
+
+// WHY: transcripts and commands share one queue so a command wakes the conductor while the
+// learner is silent — a conductor that only woke on voice events would not see the key press.
+type InputSource interface {
+	// WHY: io.EOF is the clean end of the stream (Run returns nil) and a done ctx returns the
+	// ctx error; every input is delivered exactly once, in arrival order — an input that arrives
+	// while the conductor is busy waits in the queue and comes back through the next Next, so
+	// there is no second channel, nothing is lost and nothing is delivered twice.
+	Next(ctx context.Context) (input.Input, error)
+}
 
 // WHY: injected — the session never reads the system clock itself, so every measured duration
 // is deterministic in the tests.
@@ -25,15 +39,15 @@ type Deps struct {
 	Inputs InputSource
 	// WHY: the voice the conversation itself flows through — text-first by default (live run 10),
 	// so in production this is silent and the tutor's words reach the screen, not the air.
-	Voice voice.Voice
+	Voice speech.Speaker
 	// WHY: the voice the explicit "hear it" actions use — the on-demand speech of the last
 	// practice sentence (the 's' command). In production this is the gated speaker; a nil Speaker
 	// simply has nothing to voice on demand.
-	Speaker  voice.Voice
-	LLM      LLM
-	Store    Store
+	Speaker  speech.Speaker
+	LLM      llm.LLM
+	Store    store.Store
 	Clock    Clock
-	Listener Listener
+	Listener events.Listener
 	// WHY: the language codes the conductor tags the spoken texts with — empty takes the
 	// engine's default (the fakes and the zero-config runs).
 	Languages Languages
@@ -64,7 +78,7 @@ type Session struct {
 	// sentence to say is the last one marked practice.
 	lastPractice            string
 	lastPracticeTranslation string
-	history                 []Message
+	history                 []llm.Message
 	// WHY: the last scenario answer's practice sentence and its mother-tongue gloss — the machine
 	// flattens the answer and never sees the translation, so the conductor keeps it to attach to
 	// the practice speak (matched by sentence) and to replay with listen-again. A judge answer
@@ -72,8 +86,8 @@ type Session struct {
 	// still matches the scenario answer that set it.
 	answerTarget      string
 	answerTranslation string
-	answerParts       []Part
-	answerPartner     BilingualText
+	answerParts       []events.Part
+	answerPartner     llm.BilingualText
 	// WHY: the log of expressions, loaded with the first use and grown in the run, so the list is
 	// never read from the store again.
 	expressions       []learner.Expression
@@ -110,11 +124,11 @@ func (s *Session) Run(ctx context.Context) error {
 			return fmt.Errorf("input: %w", err)
 		}
 		switch in.Kind {
-		case InputTurnEnd:
-			s.publish(Event{Kind: KindTranscript, Text: in.Text})
-			s.publishTiming(StageListen, start)
+		case input.KindTurnEnd:
+			s.publish(events.Event{Kind: events.KindTranscript, Text: in.Text})
+			s.publishTiming(events.StageListen, start)
 			err = s.step(ctx, conversation.Input{Kind: conversation.KindTranscript, Text: in.Text})
-		case InputCommand:
+		case input.KindCommand:
 			err = s.command(ctx, in.Command)
 		}
 		// WHY: an input outside the contract is ignored, not an error.
@@ -124,33 +138,33 @@ func (s *Session) Run(ctx context.Context) error {
 	}
 }
 
-func (s *Session) command(ctx context.Context, c Command) error {
+func (s *Session) command(ctx context.Context, c input.Command) error {
 	switch c {
-	case CommandRepeatTarget:
+	case input.CommandRepeatTarget:
 		return s.step(ctx, conversation.Input{Kind: conversation.KindCommand, Command: conversation.CommandRepeatTarget})
-	case CommandListenAgain:
+	case input.CommandListenAgain:
 		if s.lastSpoken == "" {
-			s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonNothingSpoken})
+			s.publish(events.Event{Kind: events.KindDropped, Text: string(c), Reason: events.ReasonNothingSpoken})
 			return nil
 		}
 		return s.listenAgain(ctx)
-	case CommandSpeakLast:
+	case input.CommandSpeakLast:
 		// WHY: the explicit "hear it" — voice the last practice sentence through the Speaker (the
 		// gated, on-demand voice), not the conversation Voice. With no practice sentence yet, or
 		// no on-demand voice wired, there is nothing to voice, and the drop says so visibly.
 		if s.lastPractice == "" || s.deps.Speaker == nil {
-			s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonNothingSpoken})
+			s.publish(events.Event{Kind: events.KindDropped, Text: string(c), Reason: events.ReasonNothingSpoken})
 			return nil
 		}
 		return s.speakLastPractice(ctx)
-	case CommandListExpressions:
+	case input.CommandListExpressions:
 		if err := s.loadExpressions(ctx); err != nil {
 			return err
 		}
 		s.publishExpressions()
 		return nil
 	default:
-		s.publish(Event{Kind: KindDropped, Text: string(c), Reason: ReasonUnknownCommand})
+		s.publish(events.Event{Kind: events.KindDropped, Text: string(c), Reason: events.ReasonUnknownCommand})
 		return nil
 	}
 }
@@ -164,10 +178,10 @@ func (s *Session) command(ctx context.Context, c Command) error {
 func (s *Session) step(ctx context.Context, in conversation.Input) error {
 	state, effects := conversation.Step(s.state, in)
 	s.state = state
-	s.publish(Event{Kind: KindState, Mode: string(state.Mode)})
+	s.publish(events.Event{Kind: events.KindState, Mode: string(state.Mode)})
 	history := cloneMessages(s.history)
 	if in.Kind == conversation.KindTranscript {
-		s.history = append(s.history, Message{Role: RoleUser, Content: in.Text})
+		s.history = append(s.history, llm.Message{Role: llm.RoleUser, Content: in.Text})
 	}
 	var spoken []string
 	partnerSpoke := false
@@ -180,14 +194,14 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 			if err := s.loadConstraints(ctx); err != nil {
 				return err
 			}
-			err = s.requestLLM(ctx, LLMRequest{History: history, Transcript: e.Transcript, Difficulty: toDifficulty(s.constraints)})
+			err = s.requestLLM(ctx, llm.Request{History: history, Transcript: e.Transcript, Difficulty: toDifficulty(s.constraints)})
 		case conversation.EffectJudge:
 			// WHY: a near-miss repeat is judged against the target the machine carries in
 			// 'judging' — one call, no history (the judge compares the repeat to the target, not to
 			// the scenario). The verdict comes back through the same nested answer step as any LLM
 			// answer: correct ends the cycle with the reaction as the continuation, wrong re-speaks
 			// the target.
-			err = s.requestLLM(ctx, LLMRequest{Transcript: e.Transcript, Target: s.state.Expected})
+			err = s.requestLLM(ctx, llm.Request{Transcript: e.Transcript, Target: s.state.Expected})
 		case conversation.EffectSpeak:
 			// WHY: the practice line carries its gloss when the spoken sentence is the last
 			// answer's target — the machine flattens the answer and never sees the translation,
@@ -219,25 +233,25 @@ func (s *Session) step(ctx context.Context, in conversation.Input) error {
 		}
 	}
 	if len(spoken) > 0 {
-		s.history = append(s.history, Message{Role: RoleAssistant, Content: strings.Join(spoken, " ")})
+		s.history = append(s.history, llm.Message{Role: llm.RoleAssistant, Content: strings.Join(spoken, " ")})
 	}
 	return nil
 }
 
 // WHY: the snapshot goes out to the LLM port, which may keep the request alive past this step;
 // a later append to the log must never rewrite what an already-sent request saw.
-func cloneMessages(msgs []Message) []Message {
-	clone := make([]Message, len(msgs))
+func cloneMessages(msgs []llm.Message) []llm.Message {
+	clone := make([]llm.Message, len(msgs))
 	copy(clone, msgs)
 	return clone
 }
 
-// WHY: the session owns the projection — the LLM adapter reads session.Difficulty, never
+// WHY: the session owns the projection — the LLM adapter reads llm.Difficulty, never
 // learner.Constraints, so the learner package stays out of the adapter's imports. The learned
 // vocabulary is not projected: it left the prompt for a file, so the adapter gets the two knobs
 // the prompt still carries.
-func toDifficulty(c learner.Constraints) Difficulty {
-	return Difficulty{
+func toDifficulty(c learner.Constraints) llm.Difficulty {
+	return llm.Difficulty{
 		Level:            c.Level,
 		MaxSentenceWords: c.MaxSentenceWords,
 	}
@@ -255,8 +269,12 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load profile: %w", err)
 	}
-	s.profile = profile
-	s.constraints = learner.Derive(profile)
+	evidence, err := s.deps.Store.LoadEvidence(ctx, s.deps.User)
+	if err != nil {
+		return fmt.Errorf("load evidence: %w", err)
+	}
+	s.profile = learner.Apply(profile, evidence)
+	s.constraints = learner.Derive(s.profile)
 	s.profileLoaded = true
 	s.publishDifficulty()
 	return nil
@@ -269,8 +287,8 @@ func (s *Session) loadConstraints(ctx context.Context) error {
 // what the learner has demonstrated. The slice is Derive's fresh copy, published as a read-only
 // snapshot — the next demonstration derives a new one, so the event never sees a mutation.
 func (s *Session) publishDifficulty() {
-	s.publish(Event{
-		Kind:             KindDifficulty,
+	s.publish(events.Event{
+		Kind:             events.KindDifficulty,
 		Level:            s.constraints.Level,
 		MaxSentenceWords: s.constraints.MaxSentenceWords,
 		KnownWords:       len(s.constraints.KnownVocabulary),
@@ -321,16 +339,16 @@ func evidenceFromSentence(sentence string) []learner.Evidence {
 // what a late transcript means (a new turn in listening, the repeat check in correcting). Nothing
 // can cancel Complete or Speak mid-call; true cancellation of the in-flight call is ADR 0003,
 // scoped to M5.
-func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
+func (s *Session) requestLLM(ctx context.Context, req llm.Request) error {
 	start := s.deps.Clock.Now()
 	answer, err := s.deps.LLM.Complete(ctx, req)
-	s.publishTiming(StageLLM, start)
+	s.publishTiming(events.StageLLM, start)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return ctxErr
 		}
-		s.publish(Event{Kind: KindFailure, Stage: StageLLM, Text: err.Error()})
-		answer = LLMAnswer{}
+		s.publish(events.Event{Kind: events.KindFailure, Stage: events.StageLLM, Text: err.Error()})
+		answer = llm.Answer{}
 	} else {
 		answer = s.regenerateIfOverlong(ctx, req, answer)
 		s.answerPartner = answer.Partner
@@ -374,7 +392,7 @@ func (s *Session) requestLLM(ctx context.Context, req LLMRequest) error {
 // conversation continues with what the LLM already gave rather than stalling on a best-effort
 // retry. Each attempt measures its own stage, so a regenerated turn's latency cost is visible in
 // the event stream as a second llm timing.
-func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answer LLMAnswer) LLMAnswer {
+func (s *Session) regenerateIfOverlong(ctx context.Context, req llm.Request, answer llm.Answer) llm.Answer {
 	if req.Target != "" {
 		return answer
 	}
@@ -389,7 +407,7 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 	regen.RejectedTarget = rejected
 	start := s.deps.Clock.Now()
 	regenAnswer, err := s.deps.LLM.Complete(ctx, regen)
-	s.publishTiming(StageLLM, start)
+	s.publishTiming(events.StageLLM, start)
 	if err != nil {
 		return answer
 	}
@@ -398,7 +416,7 @@ func (s *Session) regenerateIfOverlong(ctx context.Context, req LLMRequest, answ
 
 func (s *Session) speak(ctx context.Context, text string, content conversation.SpeakContent, translation string) error {
 	practice := content == conversation.SpeakPractice
-	s.publish(Event{Kind: KindTutorText, Text: text, Practice: practice, Partner: content == conversation.SpeakPartner, Translation: translation, Parts: s.partsFor(text, practice)})
+	s.publish(events.Event{Kind: events.KindTutorText, Text: text, Practice: practice, Partner: content == conversation.SpeakPartner, Translation: translation, Parts: s.partsFor(text, practice)})
 	start := s.deps.Clock.Now()
 	// WHY: the layer is the language signal — the practice sentence and the partner's line are
 	// the target language, everything the tutor says around it is the mother tongue.
@@ -408,10 +426,10 @@ func (s *Session) speak(ctx context.Context, text string, content conversation.S
 	}
 	// WHY: the layer rides the command beside the language — the voice modes decide from it
 	// what reaches the air, and the conductor is the one that knows what kind of text it is.
-	if err := s.deps.Voice.Speak(ctx, voice.SpeakCommand{Text: text, Language: language, Content: string(content)}); err != nil {
+	if err := s.deps.Voice.Speak(ctx, speech.SpeakCommand{Text: text, Language: language, Content: speech.Content(content)}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
-	s.publishTiming(StageSpeak, start)
+	s.publishTiming(events.StageSpeak, start)
 	// WHY: the suggestion that follows the partner's line does not replace it: listen-again brings
 	// back what the learner has to understand, and 's' voices the suggestion.
 	suggestion := practice && s.state.Mode == conversation.ModeListening && s.lastSpokenContent == conversation.SpeakPartner
@@ -435,12 +453,12 @@ func (s *Session) listenAgain(ctx context.Context) error {
 	if s.lastSpokenContent != conversation.SpeakPartner || s.deps.Speaker == nil {
 		return s.speak(ctx, s.lastSpoken, s.lastSpokenContent, s.lastSpokenTranslation)
 	}
-	s.publish(Event{Kind: KindTutorText, Text: s.lastSpoken, Partner: true, Translation: s.lastSpokenTranslation})
+	s.publish(events.Event{Kind: events.KindTutorText, Text: s.lastSpoken, Partner: true, Translation: s.lastSpokenTranslation})
 	start := s.deps.Clock.Now()
-	if err := s.deps.Speaker.Speak(ctx, voice.SpeakCommand{Text: s.lastSpoken, Language: s.deps.Languages.TargetLanguageCode, Content: string(conversation.SpeakPartner)}); err != nil {
+	if err := s.deps.Speaker.Speak(ctx, speech.SpeakCommand{Text: s.lastSpoken, Language: s.deps.Languages.TargetLanguageCode, Content: speech.Content(conversation.SpeakPartner)}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
-	s.publishTiming(StageSpeak, start)
+	s.publishTiming(events.StageSpeak, start)
 	return nil
 }
 
@@ -449,12 +467,12 @@ func (s *Session) listenAgain(ctx context.Context) error {
 // conversation state (lastSpoken and the history stay as they are): hearing the sentence is not
 // saying it, and the conductor must not mistake the two.
 func (s *Session) speakLastPractice(ctx context.Context) error {
-	s.publish(Event{Kind: KindTutorText, Text: s.lastPractice, Practice: true, Translation: s.lastPracticeTranslation, Parts: s.partsFor(s.lastPractice, true)})
+	s.publish(events.Event{Kind: events.KindTutorText, Text: s.lastPractice, Practice: true, Translation: s.lastPracticeTranslation, Parts: s.partsFor(s.lastPractice, true)})
 	start := s.deps.Clock.Now()
-	if err := s.deps.Speaker.Speak(ctx, voice.SpeakCommand{Text: s.lastPractice, Language: s.deps.Languages.TargetLanguageCode, Content: string(conversation.SpeakPractice)}); err != nil {
+	if err := s.deps.Speaker.Speak(ctx, speech.SpeakCommand{Text: s.lastPractice, Language: s.deps.Languages.TargetLanguageCode, Content: speech.Content(conversation.SpeakPractice)}); err != nil {
 		return fmt.Errorf("speak: %w", err)
 	}
-	s.publishTiming(StageSpeak, start)
+	s.publishTiming(events.StageSpeak, start)
 	return nil
 }
 
@@ -470,7 +488,7 @@ func (s *Session) loadExpressions(ctx context.Context) error {
 	return nil
 }
 
-func (s *Session) keepExpressions(ctx context.Context, parts []Part) error {
+func (s *Session) keepExpressions(ctx context.Context, parts []events.Part) error {
 	if len(parts) == 0 {
 		return nil
 	}
@@ -490,16 +508,16 @@ func (s *Session) keepExpressions(ctx context.Context, parts []Part) error {
 }
 
 func (s *Session) publishExpressions() {
-	var list []Part
+	var list []events.Part
 	for _, e := range learner.Collect(s.expressions) {
-		list = append(list, Part{Text: e.Text, Meaning: e.Meaning, Met: e.Met})
+		list = append(list, events.Part{Text: e.Text, Meaning: e.Meaning, Met: e.Met})
 	}
-	s.publish(Event{Kind: KindExpressions, Expressions: list})
+	s.publish(events.Event{Kind: events.KindExpressions, Expressions: list})
 }
 
 // WHY: matched by sentence like the translation — the parts belong to the last answer's sentence
 // and to no other.
-func (s *Session) partsFor(text string, practice bool) []Part {
+func (s *Session) partsFor(text string, practice bool) []events.Part {
 	if !practice || text != s.answerTarget {
 		return nil
 	}
@@ -507,21 +525,21 @@ func (s *Session) partsFor(text string, practice bool) []Part {
 }
 
 // WHY: a part without both sides explains nothing.
-func partsOf(texts []BilingualText) []Part {
-	var parts []Part
+func partsOf(texts []llm.BilingualText) []events.Part {
+	var parts []events.Part
 	for _, t := range texts {
 		if t.Target != "" && t.MotherTongue != "" {
-			parts = append(parts, Part{Text: t.Target, Meaning: t.MotherTongue})
+			parts = append(parts, events.Part{Text: t.Target, Meaning: t.MotherTongue})
 		}
 	}
 	return parts
 }
 
-func (s *Session) publish(e Event) {
+func (s *Session) publish(e events.Event) {
 	s.deps.Listener.Publish(e)
 }
 
-func (s *Session) publishTiming(stage Stage, start time.Time) {
+func (s *Session) publishTiming(stage events.Stage, start time.Time) {
 	d := s.deps.Clock.Now().Sub(start)
-	s.publish(Event{Kind: KindTiming, Stage: stage, DurationMS: d.Milliseconds()})
+	s.publish(events.Event{Kind: events.KindTiming, Stage: stage, DurationMS: d.Milliseconds()})
 }

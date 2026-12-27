@@ -3,37 +3,35 @@ package run
 import (
 	"fmt"
 	"strings"
+
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor"
 )
 
 // WHY: the factory names the LLM profiles resolve to — the wire protocol families an adapter
 // speaks. The names are the composition root's own; the core never sees a provider name.
 const (
-	protocolOpenAICompatible = "openai-compatible"
-	protocolAnthropic        = "anthropic"
-	protocolLocalCommand     = "local-command"
-	protocolElevenLabs       = "elevenlabs"
-	protocolOpenAITTS        = "openai-tts"
+	protocolLocalCommand = "local-command"
+	protocolElevenLabs   = "elevenlabs"
+	protocolOpenAITTS    = "openai-tts"
 )
 
 // WHY: a provider is a profile, not a URL (design-engine-configuration, principle 3): the profile
-// bundles what actually varies — the adapter the factory builds, the wire protocol, the default
-// endpoint — and whether the engine leaves the machine. Remote implies a required key; a local
+// bundles what actually varies — the wire protocol, the default endpoint — and whether the engine leaves the machine. Remote implies a required key; a local
 // profile (including the loopback oMLX) may run keyless.
 type llmProfile struct {
-	adapter  string
 	protocol string
 	endpoint string
 	remote   bool
 }
 
 var llmProfiles = map[string]llmProfile{
-	// WHY: "local" has no adapter of its own yet; until an embedded engine exists it is the
-	// OpenAI-compatible client on the local default endpoint.
-	"local":     {adapter: "openai", protocol: protocolOpenAICompatible, endpoint: "http://127.0.0.1:8000/v1"},
-	"omlx":      {adapter: "omlx", protocol: protocolOpenAICompatible, endpoint: "http://127.0.0.1:8000/v1"},
-	"litellm":   {adapter: "litellm", protocol: protocolOpenAICompatible, endpoint: "http://127.0.0.1:4000/v1", remote: true},
-	"openai":    {adapter: "openai", protocol: protocolOpenAICompatible, endpoint: "https://api.openai.com/v1", remote: true},
-	"anthropic": {adapter: "anthropic", protocol: protocolAnthropic, endpoint: "https://api.anthropic.com", remote: true},
+	// WHY: "local" has no engine of its own yet; until an embedded one exists it is the
+	// OpenAI-compatible protocol on the local default endpoint.
+	"local":     {protocol: llmtutor.ProtocolOpenAICompatible, endpoint: "http://127.0.0.1:8000/v1"},
+	"omlx":      {protocol: llmtutor.ProtocolOpenAICompatible, endpoint: "http://127.0.0.1:8000/v1"},
+	"litellm":   {protocol: llmtutor.ProtocolOpenAICompatible, endpoint: "http://127.0.0.1:4000/v1", remote: true},
+	"openai":    {protocol: llmtutor.ProtocolOpenAICompatible, endpoint: "https://api.openai.com/v1", remote: true},
+	"anthropic": {protocol: llmtutor.ProtocolAnthropic, endpoint: "https://api.anthropic.com", remote: true},
 }
 
 type ttsProfile struct {
@@ -59,10 +57,9 @@ var defaultLocalVoices = map[string]string{
 }
 
 // WHY: the resolved LLM engine — what the factory is fed and what the privacy notice names.
-// Adapter is the factory's provider name; Provider is what the learner chose.
+// Provider is what the learner chose.
 type LLMPlan struct {
 	Provider string
-	Adapter  string
 	Protocol string
 	Endpoint string
 	Model    string
@@ -112,7 +109,6 @@ func ResolveEngines(llmProvider, llmEndpoint, llmModel, llmKey, ttsProvider, tts
 
 	llm := LLMPlan{
 		Provider: llmProvider,
-		Adapter:  lp.adapter,
 		Protocol: lp.protocol,
 		Endpoint: firstNonEmpty(llmEndpoint, lp.endpoint),
 		Model:    llmModel,
@@ -238,7 +234,7 @@ func ReadEnv(lookup func(string) (string, bool)) (EnvSettings, []string) {
 	s.MaxWords = get("MAX_WORDS")
 
 	if s.LLMKey == "" {
-		if p, ok := llmProfiles[s.LLMProvider]; ok && p.protocol == protocolOpenAICompatible {
+		if p, ok := llmProfiles[s.LLMProvider]; ok && p.protocol == llmtutor.ProtocolOpenAICompatible {
 			s.LLMKey = get("OMLX_KEY")
 		}
 	}

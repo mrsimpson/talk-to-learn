@@ -10,27 +10,28 @@ A turn flows through the ports in a streaming fashion (`concept-turn-pipeline`).
 confirmed end of the learner's turn to the first tutor audio must stay below 3 s on local engines
 (`qs-latency-local-turn`).
 
-1. The session tells the voice to listen, with parameters that the conversation derived from the
-   learner model.
-2. The voice turns audio into sentences through the audio, voice-activity and speech-to-text ports,
-   and emits a sentence event as soon as a sentence is transcribed, still inside the pause.
-3. When the end of the turn is confirmed, the session passes the transcript to the conversation,
-   which answers with effects.
-4. The session executes the request effect through the LLM port, with constraints from the learner
+1. The voice listens on its own and drops what it hears while the tutor speaks or the microphone is
+   muted.
+2. The voice turns audio into sentences through its engines and transcribes a sentence as soon as it
+   is cut, still inside the pause.
+3. When the end of the turn is confirmed, the voice pushes the whole turn as one input. The session
+   passes the transcript to the conversation, which answers with effects.
+4. The session executes the request effect through the LLM contract, with constraints from the learner
    model, and feeds the structured answer back to the conversation.
 5. The conversation asks for the reply to be spoken: the partner's line, then the sentence the learner
-   can answer with. The voice synthesizes it sentence by sentence,
-   finds word timings and plays it. Playback position and timing events reach the user interface
-   through the event stream.
+   can answer with. The session publishes each text as an event and hands it to the voice with its layer.
+   The voice decides from its mode whether to speak it, and synthesizes and plays it sentence by
+   sentence.
 6. The session records the evidence, the updated capabilities and the expressions of the learner's
-   sentence through the store port.
+   sentence through the store contract. The new capabilities go out as an event, from which the vocabulary
+   file is written.
 
 ```arc42
 :::runtime-scenario
 id: rs-turn
 title: Normal Turn
 trigger: The learner starts to speak
-involves: bb-mic, bb-voice, bb-vad-silero, bb-stt-whispercpp, bb-session, bb-conversation, bb-learner, bb-llm-tutor, bb-llm-openai, bb-tts, bb-tts-piper, bb-timing-whisper, bb-playback-mac, bb-store-sqlite, bb-tui
+involves: bb-mic, bb-voice, bb-vad-silero, bb-stt-whispercpp, bb-session, bb-conversation, bb-learner, bb-llm-tutor, bb-llm-openai, bb-tts, bb-tts-piper, bb-playback-mac, bb-store-sqlite, bb-vocabulary-file, bb-tui
 :::
 ```
 
@@ -85,8 +86,8 @@ The learner decides per engine type what may leave the machine (`dec-provider-pr
 1. The composition root reads the configuration and resolves the named provider of each engine type to
    its profile. A remote provider without a key stops the run.
 2. For each remote engine the program names the endpoint and the engine type, never the key.
-3. The factory of the engine type builds the adapter behind the same port. From here on the session
-   and the voice do not know that an engine is remote.
+3. The LLM tutor and the voice each build the client or engine behind the same contract. From here on
+   the session does not know that an engine is remote.
 4. During a turn the remote LLM receives the conversation text, and the remote voice receives the
    texts to speak. A failed LLM call becomes a visible failure event and a malformed answer; it never
    switches to another engine.
@@ -96,20 +97,21 @@ The learner decides per engine type what may leave the machine (`dec-provider-pr
 id: rs-remote-engines
 title: Start with Remote Engines
 trigger: The learner starts the program with a remote provider named for an engine type
-involves: bb-app, bb-llm-tutor, bb-llm-tutor-shared, bb-llm-openai, bb-llm-anthropic, bb-tts, bb-tts-remote, bb-session, bb-voice, bb-tui
+involves: bb-app, bb-llm-tutor, bb-prompting, bb-llm-openai, bb-llm-anthropic, bb-tts, bb-tts-remote, bb-session, bb-voice, bb-tui
 :::
 ```
 
 ## First Start
 
-Nothing is installed beyond the program. Adapters get their files from the model manager
+Nothing is installed beyond the program. The models come from the model manager
 (`concept-model-management`).
 
-1. The composition root reads the configuration and chooses the adapters per engine type and per
-   language. A remote adapter is chosen only if the configuration names it.
-2. Each local adapter asks the model manager for its file. The manager downloads the missing file
-   from the model host, verifies it against the pinned checksum and reports progress through the
-   event stream.
+1. The composition root reads the configuration and names the engines per engine type and per
+   language. A remote engine is chosen only if the configuration names it.
+2. The voice asks the model manager for the files of voice activity and transcription before the user
+   interface starts; the local synthesis asks for a voice when its language is first spoken. The
+   manager downloads a missing file from the model host and verifies it against the pinned checksum.
+   Before the user interface starts, the program names the file that is being downloaded.
 3. A capability test measures each stage and reports whether the latency target is met
    (`qs-capability-test`).
 
@@ -118,6 +120,6 @@ Nothing is installed beyond the program. Adapters get their files from the model
 id: rs-first-start
 title: First Start
 trigger: The learner starts the program for the first time
-involves: bb-app, bb-models, bb-vad-silero, bb-stt-whispercpp, bb-tts, bb-tts-piper, bb-timing-whisper, bb-llm-embedded, bb-llm-tutor, bb-llm-openai, bb-session, bb-voice, bb-tui
+involves: bb-app, bb-models, bb-vad-silero, bb-stt-whispercpp, bb-tts, bb-tts-piper, bb-llm-tutor, bb-llm-openai, bb-session, bb-voice, bb-tui
 :::
 ```

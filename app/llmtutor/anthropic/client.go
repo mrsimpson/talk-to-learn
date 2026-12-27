@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/mrsimpson/talk-to-learn/app/llmtutor/shared"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor/prompting"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: the public endpoint is the one default the adapter owns — the provider profile passes it
@@ -63,8 +63,8 @@ func New(cfg Config) *Client {
 	return &Client{cfg: cfg, http: &http.Client{}}
 }
 
-func (c *Client) pair() shared.Pair {
-	return shared.Pair{
+func (c *Client) pair() prompting.Pair {
+	return prompting.Pair{
 		MotherTongue:       c.cfg.MotherTongue,
 		TargetLanguage:     c.cfg.TargetLanguage,
 		MotherTongueCode:   c.cfg.MotherTongueCode,
@@ -72,13 +72,13 @@ func (c *Client) pair() shared.Pair {
 	}
 }
 
-func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
+func (c *Client) Complete(ctx context.Context, req llm.Request) (llm.Answer, error) {
 	pair := c.pair()
 	// WHY: the shared builder is wire-agnostic and leads with the system prompt; Messages wants
 	// that prompt in the top-level system field and only the conversation in messages.
 	var system string
 	messages := make([]message, 0, len(req.History)+1)
-	for _, m := range shared.BuildMessages(pair, c.cfg.ScenarioPrompt, req) {
+	for _, m := range prompting.BuildMessages(pair, c.cfg.ScenarioPrompt, req) {
 		if m.Role == "system" {
 			system = m.Content
 			continue
@@ -94,12 +94,12 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 			Effort: c.cfg.ReasoningEffort,
 			Format: outputFormat{
 				Type:   "json_schema",
-				Schema: shared.VerdictSchema(pair.MotherTongueCode, pair.TargetLanguageCode),
+				Schema: prompting.VerdictSchema(pair.MotherTongueCode, pair.TargetLanguageCode),
 			},
 		},
 	})
 	if err != nil {
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: encode request: %w", err)
+		return llm.Answer{}, fmt.Errorf("anthropic: encode request: %w", err)
 	}
 
 	base := c.cfg.BaseURL
@@ -109,7 +109,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	endpoint := strings.TrimRight(base, "/") + "/v1/messages"
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: build request: %w", err)
+		return llm.Answer{}, fmt.Errorf("anthropic: build request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("anthropic-version", apiVersion)
@@ -121,7 +121,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	if err != nil {
 		// WHY: %w keeps errors.Is(err, context.Canceled/DeadlineExceeded) true through the
 		// url.Error wrapper — the session checks ctx.Err() right after a Complete error.
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: send request: %w", err)
+		return llm.Answer{}, fmt.Errorf("anthropic: send request: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -130,7 +130,7 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	// that echoes the API key, must never reach the screen: only a bounded, redacted excerpt of
 	// the body survives.
 	if resp.StatusCode != http.StatusOK {
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: messages returned status %d: %s",
+		return llm.Answer{}, fmt.Errorf("anthropic: messages returned status %d: %s",
 			resp.StatusCode, c.errorBodyExcerpt(resp.Body))
 	}
 
@@ -138,33 +138,33 @@ func (c *Client) Complete(ctx context.Context, req session.LLMRequest) (session.
 	// draining a runaway body; a body past the cap is a half-read JSON and must fail visibly.
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody+1))
 	if err != nil {
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: read response: %w", err)
+		return llm.Answer{}, fmt.Errorf("anthropic: read response: %w", err)
 	}
 	if len(raw) > maxResponseBody {
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: response body exceeds %d bytes", maxResponseBody)
+		return llm.Answer{}, fmt.Errorf("anthropic: response body exceeds %d bytes", maxResponseBody)
 	}
 
 	var msg messagesResponse
 	if err := json.Unmarshal(raw, &msg); err != nil {
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: decode response: %w", err)
+		return llm.Answer{}, fmt.Errorf("anthropic: decode response: %w", err)
 	}
 	// WHY: the docs say to parse structured output only when the stop reason is end_turn — a
 	// refusal or the max_tokens limit can end a reply that does not match the schema, and a
 	// refusal's text can merely look like an answer. Anything else fails visibly with its reason.
 	if msg.StopReason != "end_turn" {
-		return session.LLMAnswer{}, fmt.Errorf("anthropic: the reply ended with stop_reason %q, not end_turn", msg.StopReason)
+		return llm.Answer{}, fmt.Errorf("anthropic: the reply ended with stop_reason %q, not end_turn", msg.StopReason)
 	}
 
 	content := firstText(msg.Content)
 	if content == "" {
-		return session.LLMAnswer{}, errors.New("anthropic: the model returned no text content")
+		return llm.Answer{}, errors.New("anthropic: the model returned no text content")
 	}
 	// WHY: no fallback — the API compiles the schema into a grammar, so a conforming answer is the
 	// only valid outcome; a reply the shared parser cannot read is a visible error, never
 	// re-read by a lenient path.
-	answer, ok := shared.ExtractAnswer(pair, content)
+	answer, ok := prompting.ExtractAnswer(pair, content)
 	if !ok {
-		return session.LLMAnswer{}, errors.New("anthropic: the model returned no structured verdict JSON")
+		return llm.Answer{}, errors.New("anthropic: the model returned no structured verdict JSON")
 	}
 	return answer, nil
 }
@@ -181,6 +181,6 @@ func firstText(blocks []contentBlock) string {
 }
 
 func (c *Client) errorBodyExcerpt(body io.Reader) string {
-	raw, _ := io.ReadAll(io.LimitReader(body, shared.ExcerptWindow(c.cfg.APIKey)))
-	return shared.RedactExcerpt(raw, c.cfg.APIKey)
+	raw, _ := io.ReadAll(io.LimitReader(body, prompting.ExcerptWindow(c.cfg.APIKey)))
+	return prompting.RedactExcerpt(raw, c.cfg.APIKey)
 }

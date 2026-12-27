@@ -11,18 +11,17 @@ import (
 func TestLLMProfiles(t *testing.T) {
 	tests := []struct {
 		provider     string
-		adapter      string
 		protocol     string
 		endpoint     string
 		remote       bool
 		needsKey     bool
 		wantNoticeIn string
 	}{
-		{"local", "openai", "openai-compatible", "http://127.0.0.1:8000/v1", false, false, ""},
-		{"omlx", "omlx", "openai-compatible", "http://127.0.0.1:8000/v1", false, false, ""},
-		{"litellm", "litellm", "openai-compatible", "http://127.0.0.1:4000/v1", true, true, "http://127.0.0.1:4000/v1"},
-		{"openai", "openai", "openai-compatible", "https://api.openai.com/v1", true, true, "https://api.openai.com/v1"},
-		{"anthropic", "anthropic", "anthropic", "https://api.anthropic.com", true, true, "https://api.anthropic.com"},
+		{"local", "openai-compatible", "http://127.0.0.1:8000/v1", false, false, ""},
+		{"omlx", "openai-compatible", "http://127.0.0.1:8000/v1", false, false, ""},
+		{"litellm", "openai-compatible", "http://127.0.0.1:4000/v1", true, true, "http://127.0.0.1:4000/v1"},
+		{"openai", "openai-compatible", "https://api.openai.com/v1", true, true, "https://api.openai.com/v1"},
+		{"anthropic", "anthropic", "https://api.anthropic.com", true, true, "https://api.anthropic.com"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.provider, func(t *testing.T) {
@@ -30,8 +29,8 @@ func TestLLMProfiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if llm.Provider != tt.provider || llm.Adapter != tt.adapter || llm.Protocol != tt.protocol {
-				t.Errorf("plan = %+v, want provider %s adapter %s protocol %s", llm, tt.provider, tt.adapter, tt.protocol)
+			if llm.Provider != tt.provider || llm.Protocol != tt.protocol {
+				t.Errorf("plan = %+v, want provider %s protocol %s", llm, tt.provider, tt.protocol)
 			}
 			if llm.Endpoint != tt.endpoint {
 				t.Errorf("endpoint = %q, want the profile default %q", llm.Endpoint, tt.endpoint)

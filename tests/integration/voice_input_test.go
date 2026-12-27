@@ -17,8 +17,9 @@ import (
 	"time"
 
 	"charm.land/bubbletea/v2"
-	"github.com/mrsimpson/talk-to-learn/app/run"
+
 	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/voice/stt"
 )
 
 // WHY: the fake VAD "hears" a fixed number of speech windows and silence forever after — the
@@ -46,11 +47,11 @@ type fixedSTT struct {
 	calls int
 }
 
-func (s *fixedSTT) Transcribe(_ context.Context, _ []float32) (voice.Transcript, error) {
+func (s *fixedSTT) Transcribe(_ context.Context, _ []float32) (stt.Transcript, error) {
 	s.calls++
-	return voice.Transcript{
+	return stt.Transcript{
 		Text:  "Ich möchte ein Brot kaufen.",
-		Words: []voice.Word{{Text: "Ich", Start: 0, End: 500 * time.Millisecond, Confidence: 0.9}},
+		Words: []stt.Word{{Text: "Ich", Start: 0, End: 500 * time.Millisecond, Confidence: 0.9}},
 	}, nil
 }
 
@@ -59,7 +60,7 @@ func TestRunWiresTheVoiceInputToTheConductor(t *testing.T) {
 	srv := httptest.NewServer(llm.handler())
 	defer srv.Close()
 
-	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "whisper", "testdata", "brot.wav"))
+	wavSrc, err := voice.NewWAVSource(filepath.Join("..", "..", "app", "voice", "whisper", "testdata", "brot.wav"))
 	if err != nil {
 		t.Fatalf("NewWAVSource = %v", err)
 	}
@@ -76,7 +77,7 @@ func TestRunWiresTheVoiceInputToTheConductor(t *testing.T) {
 	frames := &syncBuffer{}
 
 	cfg := runConfig(t, srv.URL)
-	cfg.Voice = run.VoiceConfig{AudioIn: src, VAD: vad, STT: stt}
+	cfg.Voice = voice.Config{AudioIn: src, VAD: vad, STT: stt}
 
 	done := startRun(cfg,
 		tea.WithInput(keysR),

@@ -14,6 +14,8 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: a store that returns a profile with known vocabulary, so the derived difficulty is
@@ -28,6 +30,10 @@ func (s *profileStore) LoadProfile(ctx context.Context, user string) (learner.Pr
 	s.log.add("store.load-profile")
 	s.loaded = append(s.loaded, user)
 	return s.profile, nil
+}
+
+func (s *profileStore) LoadEvidence(ctx context.Context, user string) ([]learner.Evidence, error) {
+	return nil, nil
 }
 
 func (s *profileStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
@@ -47,11 +53,11 @@ func TestSessionLoadsTheProfileAndCarriesTheDerivedDifficulty(t *testing.T) {
 	log := &callLog{}
 	clock := newFakeClock()
 	src := &fakeSource{log: log, clock: clock}
-	src.script = []inputStep{{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich möchte ein Brot kaufen"}}}
+	src.script = []inputStep{{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich möchte ein Brot kaufen"}}}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
-	fl.script = []fakeLLMStep{{answer: session.LLMAnswer{
+	fl.script = []fakeLLMStep{{answer: llm.Answer{
 		Verdict:  "correct",
-		Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Sehr gut."}},
+		Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Sehr gut."}},
 	}}}
 	store := &profileStore{log: log, profile: learner.Profile{
 		KnownVocabulary: []string{"brot", "kaufen"},
@@ -81,7 +87,7 @@ func TestSessionLoadsTheProfileAndCarriesTheDerivedDifficulty(t *testing.T) {
 			t.Error("store.save-evidence was called: evidence saving stays deferred until the adaptation loop's evidence effect")
 		}
 	}
-	want := session.Difficulty{Level: "A1", MaxSentenceWords: 6}
+	want := llm.Difficulty{Level: "A1", MaxSentenceWords: 6}
 	if len(fl.difficulties) != 1 {
 		t.Fatalf("recorded %d LLM requests, want exactly the one scenario turn", len(fl.difficulties))
 	}
@@ -101,10 +107,10 @@ func TestJudgeRequestsCarryNoDifficulty(t *testing.T) {
 	if len(got.llm.difficulties) != 2 {
 		t.Fatalf("recorded %d LLM requests, want the scenario turn and the judge", len(got.llm.difficulties))
 	}
-	if !reflect.DeepEqual(got.llm.difficulties[0], session.Difficulty{Level: "A1", MaxSentenceWords: 6}) {
+	if !reflect.DeepEqual(got.llm.difficulties[0], llm.Difficulty{Level: "A1", MaxSentenceWords: 6}) {
 		t.Errorf("scenario request difficulty = %+v, want the empty-profile default", got.llm.difficulties[0])
 	}
-	if !reflect.DeepEqual(got.llm.difficulties[1], session.Difficulty{}) {
+	if !reflect.DeepEqual(got.llm.difficulties[1], llm.Difficulty{}) {
 		t.Errorf("judge request difficulty = %+v, want the zero value: a repeat is judged against its target, not the learner's difficulty", got.llm.difficulties[1])
 	}
 }

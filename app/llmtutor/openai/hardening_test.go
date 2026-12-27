@@ -19,7 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: the APIKey of testConfig (client_test.go) — the adapter sends it as the Bearer
@@ -41,13 +41,13 @@ func TestCompleteBoundsTheExtractionWork(t *testing.T) {
 		client := openai.New(testConfig(srv.URL))
 
 		start := time.Now()
-		got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+		got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 		elapsed := time.Since(start)
 		t.Logf("Complete took %v on %d unterminated braces", elapsed, braces)
 		if err == nil {
 			t.Fatalf("Complete = %+v, nil: %d unterminated braces carry no answer; the failure must be visible, never a guessed verdict", got, braces)
 		}
-		if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+		if !reflect.DeepEqual(got, llm.Answer{}) {
 			t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 		}
 		const deadline = 2 * time.Second
@@ -70,7 +70,7 @@ func TestCompleteBoundsTheExtractionWork(t *testing.T) {
 		srv := serve(t, http.StatusOK, chatResponseBody(t, prefix+answer, ""))
 		client := openai.New(testConfig(srv.URL))
 
-		got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+		got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 		if err != nil {
 			t.Fatalf("Complete = %v, want the answer behind the prose prefix: bounding the extraction window must not lose a realistic payload", err)
 		}
@@ -89,7 +89,7 @@ func TestErrorExcerptRedactsTheAPIKey(t *testing.T) {
 	srv := serve(t, http.StatusUnauthorized, "invalid api key: "+testAPIKey)
 	client := openai.New(testConfig(srv.URL))
 
-	got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatalf("Complete = %+v, nil: HTTP 401 must fail visibly", got)
 	}
@@ -102,7 +102,7 @@ func TestErrorExcerptRedactsTheAPIKey(t *testing.T) {
 	if !strings.Contains(err.Error(), "401") {
 		t.Errorf("error = %q, want it to carry the status 401", err)
 	}
-	if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+	if !reflect.DeepEqual(got, llm.Answer{}) {
 		t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 	}
 }
@@ -141,7 +141,7 @@ func TestErrorExcerptIsRuneSafeAndControlFree(t *testing.T) {
 			srv := serve(t, http.StatusBadGateway, tc.body)
 			client := openai.New(testConfig(srv.URL))
 
-			got, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			got, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if err == nil {
 				t.Fatalf("Complete = %+v, nil: HTTP 502 must fail visibly", got)
 			}
@@ -155,7 +155,7 @@ func TestErrorExcerptIsRuneSafeAndControlFree(t *testing.T) {
 					break
 				}
 			}
-			if !reflect.DeepEqual(got, session.LLMAnswer{}) {
+			if !reflect.DeepEqual(got, llm.Answer{}) {
 				t.Errorf("answer = %+v, want the zero answer: on error the session falls back", got)
 			}
 		})

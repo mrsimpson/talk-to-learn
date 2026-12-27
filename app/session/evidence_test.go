@@ -15,6 +15,9 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: a store fake that captures what the conductor saves — so a test can pin the evidence
@@ -29,6 +32,10 @@ type recordingStore struct {
 func (s *recordingStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
 	s.log.add("store.load-profile")
 	return s.profile, nil
+}
+
+func (s *recordingStore) LoadEvidence(ctx context.Context, user string) ([]learner.Evidence, error) {
+	return nil, nil
 }
 
 func (s *recordingStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
@@ -55,24 +62,24 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 	// continues the scenario afterwards; the demonstration's in-session growth is observed through
 	// the difficulty event below, not through a request (the words left the prompt).
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich bin gehen nach Hause"}},
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich gehe nach Hause."}},
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ich möchte einen Kaffee"}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich bin gehen nach Hause"}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich gehe nach Hause."}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ich möchte einen Kaffee"}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
 	fl.script = []fakeLLMStep{
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:     "wrong",
-			Guidance:    session.Guidance{Feedback: session.BilingualText{MotherTongue: "Fast."}},
-			Translation: session.Translation{Full: session.BilingualText{Target: "Ich gehe nach Hause."}},
+			Guidance:    llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Fast."}},
+			Translation: llm.Translation{Full: llm.BilingualText{Target: "Ich gehe nach Hause."}},
 		}},
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:  "correct",
-			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Sehr gut."}},
+			Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Sehr gut."}},
 		}},
-		{answer: session.LLMAnswer{
+		{answer: llm.Answer{
 			Verdict:  "correct",
-			Guidance: session.Guidance{Feedback: session.BilingualText{MotherTongue: "Gut."}},
+			Guidance: llm.Guidance{Feedback: llm.BilingualText{MotherTongue: "Gut."}},
 		}},
 	}
 	store := &recordingStore{log: log, profile: learner.NewProfile()}
@@ -120,7 +127,7 @@ func TestSessionRecordsDemonstratedVocabularyInSessionAndStore(t *testing.T) {
 	wantVocab := []string{"Hause", "Ich", "gehe", "nach"}
 	var grownFound bool
 	for _, e := range listener.events {
-		if e.Kind == session.KindDifficulty && reflect.DeepEqual(e.Words, wantVocab) {
+		if e.Kind == events.KindDifficulty && reflect.DeepEqual(e.Words, wantVocab) {
 			grownFound = true
 		}
 	}

@@ -1,20 +1,14 @@
 # Building Blocks
 
-The program is one Go program with a pure core, a real-time speech part, a conductor and engines
-around it. The packages below the path of a building block belong to it. The architecture test
-checks that every package belongs to exactly one building block and that imports follow the
-declared `requires`.
+The program is one Go program: a pure core, a session that conducts it, and blocks around the session
+that connect it to audio, language models, storage and the terminal. The packages below the path of a
+building block belong to it. The architecture test checks the code and the diagrams of this chapter
+against the elements declared here.
 
-Packages are named semantically, by what they are: a concept owns one package (`learner`,
-`conversation`, `voice`, `whisper`, `sqlite`), and there are no `api`, `adapter` or `common`
-packages. An interface is a file inside the package of its provider that defines its contract. A
-pure concept — the learner model and the conversation machine — has an interface whose path is the
-package itself: the exported API is the contract, and there is no contract package beside it. Each
-module owns its own data types, so that no shared package couples the modules.
-
-The root block, documented here at the top level. Its own code is the composition root: it reads the configuration, picks the
-engines per engine type and per language, and wires everything together. It is the only place that
-imports both a contract and its engines.
+The root block, documented here at the top level. Its own code (`app`, `app/run`) is the composition
+root: it reads the configuration, knows which provider speaks which protocol, constructs the blocks of
+the first level, and starts and stops them in order. It holds no behavior of the conversation or of the
+audio, and it cannot construct what is nested in a block.
 
 ```arc42
 :::building-block
@@ -25,6 +19,27 @@ implements: concept-event-stream, concept-language-packs
 path: app
 :::
 ```
+
+## Rules of the Structure
+
+- **A contract has its own package.** It holds interfaces, plain types and constants, no functions.
+  Whoever implements or calls it imports that package and nothing else of the block behind it.
+- **The consumer defines the contract.** The session calls a language model, a store and a speaker, so
+  it owns these contracts, and the blocks around it depend on the session's contracts, never the other
+  way round. There is one exception: a service with several consumers, such as the model catalogue, defines
+  its own. In this chapter the `provider` of an interface is the block that owns the contract.
+- **A parent encapsulates its children.** Only the parent constructs a nested block, and nothing outside
+  the parent knows it. A contract marked `x-visibility: internal` is for its owner and the owner's
+  children.
+- **Calling and implementing are different relations.** `requires` names every contract a block
+  depends on; `x-realizes` names those among them that it implements. In the diagrams a dashed arrow
+  implements a contract, and a solid arrow calls it.
+- **The pure core needs no contract package.** The learner model and the conversation do no I/O and have
+  one implementation, so their exported API is the interface.
+
+Packages are named by what they are (`learner`, `whisper`, `sqlite`); there are no `api`, `adapter`,
+`ports` or `common` packages. A block with `x-status: planned` has a place but no code yet. It is not in
+the diagrams.
 
 ## Terminal Interface of the Program
 
@@ -42,77 +57,47 @@ x-realized-by: bb-tui
 :::
 ```
 
-## Overview
+## First Level
 
-The white box of the program. Subgraphs nest the children inside their parent: the TTS and the LLM
-factories hold their adapters, and the composition root imports only the factories. An arrow points
-from the consumer of an interface to its provider. The plain arrows are requires between blocks: the
-pure core depends on the pure core, and the session conducts the three. The ports are provided by the
-voice and the session, which consume them; the engines implement them and point to them.
+All arrows around the session point to it, because it owns the contracts. The composition root is the
+frame: it constructs every block inside it.
 
 ```arc42
+:::ignore H015 Planned: it has no code, so the diagrams leave it out :::
+:::ignore H015 Planned: it has no code, so the diagrams leave it out :::
 :::diagram
 id: bb-app-whitebox
 view: building-block
 notation: mermaid
 roots: bb-app
-aliases: bb_app=bb-app, bb_learner=bb-learner, bb_conversation=bb-conversation, bb_voice=bb-voice, bb_session=bb-session, bb_models=bb-models, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts=bb-tts, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_timing_whisper=bb-timing-whisper, bb_playback_mac=bb-playback-mac, bb_llm_tutor=bb-llm-tutor, bb_llm_tutor_shared=bb-llm-tutor-shared, bb_llm_openai=bb-llm-openai, bb_llm_anthropic=bb-llm-anthropic, bb_llm_embedded=bb-llm-embedded, bb_store_sqlite=bb-store-sqlite, bb_tui=bb-tui
+aliases: bb_app=bb-app, bb_learner=bb-learner, bb_conversation=bb-conversation, bb_session=bb-session, bb_voice=bb-voice, bb_llm_tutor=bb-llm-tutor, bb_models=bb-models, bb_store_sqlite=bb-store-sqlite, bb_vocabulary_file=bb-vocabulary-file, bb_tui=bb-tui
 :::
 ```
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph bb_app [Program]
-        bb_learner[Learner]
-        bb_conversation[Conversation]
+        bb_tui[Terminal UI]
+        bb_vocabulary_file[Vocabulary file]
         bb_voice[Voice]
         bb_session[Session]
-        bb_models[Model manager]
-        bb_mic[Microphone]
-        bb_vad_silero[Voice activity]
-        bb_stt_whispercpp[Speech-to-text]
-        subgraph bb_tts [TTS factory]
-            bb_tts_piper[Text-to-speech]
-            bb_tts_remote[Remote TTS]
-        end
-        bb_timing_whisper[Word timing]
-        bb_playback_mac[Playback]
-        subgraph bb_llm_tutor [LLM tutor factory]
-            bb_llm_tutor_shared[LLM shared protocol]
-            bb_llm_openai[LLM OpenAI-compatible]
-            bb_llm_anthropic[LLM Anthropic]
-        end
-        bb_llm_embedded[LLM embedded]
+        bb_llm_tutor[LLM tutor]
         bb_store_sqlite[Store]
-        bb_tui[Terminal UI]
+        bb_models[Model manager]
+        bb_conversation[Conversation]
+        bb_learner[Learner]
     end
-    bb_conversation -->|if-learner| bb_learner
+    bb_tui -->|if-input| bb_session
+    bb_tui -.->|if-events| bb_session
+    bb_vocabulary_file -.->|if-events| bb_session
+    bb_voice -->|if-input| bb_session
+    bb_voice -.->|if-speech| bb_session
+    bb_llm_tutor -.->|if-llm| bb_session
+    bb_store_sqlite -.->|if-store| bb_session
     bb_session -->|if-conversation| bb_conversation
     bb_session -->|if-learner| bb_learner
-    bb_session -->|if-voice| bb_voice
-    bb_mic -->|if-audio-in| bb_voice
-    bb_vad_silero -->|if-vad| bb_voice
-    bb_stt_whispercpp -->|if-stt| bb_voice
-    bb_tts -->|if-tts| bb_voice
-    bb_tts -->|if-models| bb_models
-    bb_tts_piper -->|if-tts| bb_voice
-    bb_tts_remote -->|if-tts| bb_voice
-    bb_timing_whisper -->|if-timing| bb_voice
-    bb_playback_mac -->|if-playback| bb_voice
-    bb_llm_tutor -->|if-llm| bb_session
-    bb_llm_tutor_shared -->|if-llm| bb_session
-    bb_llm_openai -->|if-llm| bb_session
-    bb_llm_anthropic -->|if-llm| bb_session
-    bb_llm_openai -->|shared protocol| bb_llm_tutor_shared
-    bb_llm_anthropic -->|shared protocol| bb_llm_tutor_shared
-    bb_llm_embedded -->|if-llm| bb_session
-    bb_store_sqlite -->|if-store| bb_session
-    bb_tui -->|if-ui| bb_session
-    bb_vad_silero -->|if-models| bb_models
-    bb_stt_whispercpp -->|if-models| bb_models
-    bb_tts_piper -->|if-models| bb_models
-    bb_timing_whisper -->|if-models| bb_models
-    bb_llm_embedded -->|if-models| bb_models
+    bb_store_sqlite -->|if-learner| bb_learner
+    bb_voice -->|if-models| bb_models
 ```
 
 ## Learner
@@ -163,7 +148,8 @@ concurrency.
 
 Like the learner, the package `app/conversation` is itself the contract: states, inputs and effects
 are plain data (`State`, `Mode`, `Input`, `Effect`, `New`) and the step function `Step` is exported
-from it. The interface's path is the path of the block.
+from it. The interface's path is the path of the block. It does not know
+the learner model: it says that a sentence was demonstrated, and the session turns it into evidence.
 
 ```arc42
 :::building-block
@@ -171,7 +157,6 @@ id: bb-conversation
 title: Conversation State Machine
 parent: bb-app
 technology: Go (pure)
-requires: if-learner
 implements: concept-conversation-machine, concept-adaptation-loop
 path: app/conversation
 :::
@@ -191,141 +176,17 @@ path: app/conversation
 :::
 ```
 
-## Voice
-
-The real-time speech flow. Inbound: audio frames, speech probability, endpointing rules (sentence
-end, turn end, adaptive timeout), transcription of each sentence. Outbound: splitting of the reply
-into sentences, synthesis, word timings and playback. It cancels work when the learner speaks
-again, and it emits a timing event for every stage. It knows nothing about pedagogy.
-
-The voice provides its contracts as files inside its package: the speak commands of the block
-(`if-voice` — the voice is the OUTPUT side; its turn-end events reach the conductor through the
-merged input source, `if-input`, which a production adapter feeds from the voice engine) and the
-six engine ports it consumes.
-
-```arc42
-:::building-block
-id: bb-voice
-title: Voice
-parent: bb-app
-technology: Go
-implements: concept-turn-pipeline
-path: app/voice
-:::
-```
-
-### Voice Interface
-
-Speak commands to the voice, as typed messages. The voice is the output side of the program: the
-turn-end events it produces reach the conductor through the merged input source (`if-input`), which
-a production adapter feeds from the voice engine.
-
-```arc42
-:::interface
-id: if-voice
-title: Voice Interface
-provider: bb-voice
-protocol: In-process Go API, typed messages
-path: app/voice/voice.go
-:::
-```
-
-### Audio Input Port
-
-A source of 20 ms frames of 16 kHz mono audio: a microphone, a WAV file in tests, later a network
-stream.
-
-```arc42
-:::interface
-id: if-audio-in
-title: Audio Input Port
-provider: bb-voice
-protocol: In-process Go API
-path: app/voice/audioin.go
-:::
-```
-
-### Voice Activity Port
-
-The speech probability of one window of audio.
-
-```arc42
-:::interface
-id: if-vad
-title: Voice Activity Port
-provider: bb-voice
-protocol: In-process Go API
-path: app/voice/vad.go
-:::
-```
-
-### Speech-to-Text Port
-
-Transcribes one sentence of audio into words with timestamps and confidence.
-
-```arc42
-:::interface
-id: if-stt
-title: Speech-to-Text Port
-provider: bb-voice
-protocol: In-process Go API
-path: app/voice/stt.go
-:::
-```
-
-### Text-to-Speech Port
-
-Synthesizes one sentence into audio chunks, optionally with word timings.
-
-```arc42
-:::interface
-id: if-tts
-title: Text-to-Speech Port
-provider: bb-voice
-protocol: In-process Go API
-path: app/voice/tts.go
-:::
-```
-
-### Word Timing Port
-
-Finds word timings for given audio and text when the TTS engine delivers none.
-
-```arc42
-:::interface
-id: if-timing
-title: Word Timing Port
-provider: bb-voice
-protocol: In-process Go API
-path: app/voice/timing.go
-:::
-```
-
-### Playback Port
-
-Plays audio and reports the playback position, which drives the highlighting.
-
-```arc42
-:::interface
-id: if-playback
-title: Playback Port
-provider: bb-voice
-protocol: In-process Go API
-path: app/voice/playback.go
-:::
-```
-
 ## Session
 
-The conductor. It runs the effects that the conversation asks for through the voice, the LLM and the
-store, maps results back to inputs of the conversation, and publishes the event stream to the user
-interface. It executes the streaming of the reply and the adaptation loop. All timing is measured
-here and in the voice.
+The conductor. It runs the effects that the conversation asks for through the language model, the
+speech and the store, maps results back to inputs of the conversation, and publishes what happens as
+events. It keeps the one queue through which everything enters, turns demonstrated sentences into
+evidence, lets the learner model derive the profile from it, and checks each reply against the
+difficulty. It decides nothing about the flow of the conversation and knows no audio, no wire format and
+no SQL.
 
-It requires the conversation and the learner through their interfaces, which are the packages
-themselves, and the voice through its interface. It provides the contracts its clients and engines
-use: the event stream (`if-ui`), the merged input source (`if-input`), the LLM port (`if-llm`) and
-the repository port (`if-store`).
+It owns the five contracts of its surroundings: one for what enters (`if-input`), one for what it
+publishes (`if-events`) and three for what it calls (`if-llm`, `if-store`, `if-speech`).
 
 ```arc42
 :::building-block
@@ -333,46 +194,60 @@ id: bb-session
 title: Session
 parent: bb-app
 technology: Go
-requires: if-conversation, if-learner, if-voice
+requires: if-conversation, if-learner
 implements: concept-event-stream, concept-turn-pipeline, concept-adaptation-loop
 path: app/session
 :::
 ```
 
-### Merged Input Source
+### Input Contract
 
-The conductor reads everything that enters it as tagged plain data from one stream: voice turn-ends
-and learner commands. In production an adapter merges the voice engine's events and the command
-queue of the user interface into this stream; the merge of goroutines happens inside the adapter, so
-channels never appear in the contract. The drain method is provisional: it exists for the
-synchronous M2 conductor and is retired with the M3 pump.
+The one way into the session: ended turns, spoken or typed, and commands, as tagged plain data. A client
+pushes; the session orders the inputs in its queue. A client that can no longer deliver closes the
+stream, which ends the session.
 
 ```arc42
 :::interface
 id: if-input
-title: Merged Input Source
+title: Input Contract
 provider: bb-session
 protocol: In-process Go API, typed messages
-path: app/session/input.go
+path: app/session/input
 :::
 ```
 
-### UI Interface
+### Event Contract
 
-Events from the session (state, transcripts, highlight positions, timings) and commands to it. Plain
-data with a documented, language-neutral encoding.
+What the session publishes: state, transcripts, the tutor's texts, difficulty, expressions, timings and
+failures. Plain data with a documented, language-neutral encoding, for any listener, not only for a user
+interface.
 
 ```arc42
 :::interface
-id: if-ui
-title: UI Interface
+id: if-events
+title: Event Contract
 provider: bb-session
-protocol: Typed events and commands, JSON-encodable
-path: app/session/ui.go
+protocol: Typed events, JSON-encodable
+path: app/session/events
 :::
 ```
 
-### LLM Port
+### Speech Contract
+
+The session asks for a text to be spoken and names its language and its layer: feedback, scenario, the
+partner's line or the practice sentence. Whether the text reaches the air is not the session's decision.
+
+```arc42
+:::interface
+id: if-speech
+title: Speech Contract
+provider: bb-session
+protocol: In-process Go API
+path: app/session/speech
+:::
+```
+
+### LLM Contract
 
 A chat request carrying the conductor's log of prior exchanges and the current learner
 sentence, and the structured answer the machine acts on. The answer separates the
@@ -389,160 +264,329 @@ the contract as those land.
 ```arc42
 :::interface
 id: if-llm
-title: LLM Port
+title: LLM Contract
 provider: bb-session
 protocol: In-process Go API
-path: app/session/llm.go
+path: app/session/llm
 :::
 ```
 
-### Store Port
+### Store Contract
 
-The repository: every operation takes the user. It stores the learner profile, evidence, the
-expressions the learner has met and session records.
+The repository: every operation takes the user. It keeps the difficulty, the evidence and the
+expressions the learner has met. It hands out the evidence as recorded; what the learner knows is derived
+from it by the learner model, so no store repeats that rule.
 
 ```arc42
 :::interface
 id: if-store
-title: Store Port
+title: Store Contract
 provider: bb-session
 protocol: In-process Go API
-path: app/session/store.go
+path: app/session/store
 :::
 ```
 
-## Model Manager
+## Voice
 
-Downloads speech models, engine libraries and the embedded LLM on first use, verifies them against
-pinned checksums and tells the user what is happening. It is the only code that reaches the network
-for models.
+The whole audio side, in both directions. Inbound: frames, speech probability, the rules that end a
+sentence and a turn, transcription, and the finished turn pushed into the session. Outbound: splitting
+the text into sentences, synthesis and playback, so that the first sentence is heard while the next is
+synthesized.
+
+Both directions are one block because they depend on each other. While the tutor speaks, the microphone
+hears the tutor, so the voice drops what it hears until the speech has ended. The voice also owns what the
+learner sets about the audio: the muted microphone and the voice mode. The voice alone decides, from the
+mode and the layer of a text, whether the text is spoken; a sentence that the learner asks for by key is
+spoken in every mode. It knows the layers, but nothing about why a text has one.
+
+It constructs its engines and gives those that need a model the verified file from the model manager.
 
 ```arc42
 :::building-block
-id: bb-models
-title: Model Manager
+id: bb-voice
+title: Voice
 parent: bb-app
 technology: Go
-implements: concept-model-management
-path: app/models
+requires: if-speech, if-input, if-models
+implements: concept-turn-pipeline
+path: app/voice
+x-realizes: if-speech
 :::
 ```
 
-### Model Catalogue Interface
+### Engines of the Voice
 
-The catalogue of models and libraries with source, size, checksum and language, and the way they
-are fetched.
+Each engine implements one internal contract of the voice. Nothing outside the voice sees the contracts
+or the engines.
+
+```arc42
+:::diagram
+id: bb-voice-whitebox
+view: building-block
+notation: mermaid
+roots: bb-voice
+aliases: bb_voice=bb-voice, bb_mic=bb-mic, bb_vad_silero=bb-vad-silero, bb_stt_whispercpp=bb-stt-whispercpp, bb_tts=bb-tts, bb_playback_mac=bb-playback-mac
+:::
+```
+
+```mermaid
+flowchart LR
+    bb_mic[Microphone]
+    bb_vad_silero[Voice activity]
+    bb_stt_whispercpp[Speech-to-text]
+    bb_voice[Voice]
+    bb_tts[Speech synthesis]
+    bb_playback_mac[Playback]
+    bb_mic -.->|if-audio-in| bb_voice
+    bb_vad_silero -.->|if-vad| bb_voice
+    bb_stt_whispercpp -.->|if-stt| bb_voice
+    bb_tts -.->|if-tts| bb_voice
+    bb_playback_mac -.->|if-playback| bb_voice
+```
+
+### Audio Input Contract
+
+A source of 20 ms frames of 16 kHz mono audio: a microphone, a WAV file in tests, later a network
+stream.
 
 ```arc42
 :::interface
-id: if-models
-title: Model Catalogue Interface
-provider: bb-models
-protocol: In-process Go API; HTTPS download
-path: app/models/catalog.go
+id: if-audio-in
+title: Audio Input Contract
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/audioin
+x-visibility: internal
 :::
 ```
 
-## Microphone
+### Voice Activity Contract
 
-Captures audio from the microphone on macOS and delivers 20 ms frames. Derived from the audio source
-of the `agentic-office` ears.
+The speech probability of one window of audio. When a turn has ended is decided by the voice, not by the
+engine.
 
 ```arc42
+:::interface
+id: if-vad
+title: Voice Activity Contract
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/vad
+x-visibility: internal
+:::
+```
+
+### Speech-to-Text Contract
+
+Transcribes one sentence of audio into words with timestamps and confidence.
+
+```arc42
+:::interface
+id: if-stt
+title: Speech-to-Text Contract
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/stt
+x-visibility: internal
+:::
+```
+
+### Text-to-Speech Contract
+
+Synthesizes one sentence into audio.
+
+```arc42
+:::interface
+id: if-tts
+title: Text-to-Speech Contract
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/tts
+x-visibility: internal
+:::
+```
+
+### Playback Contract
+
+Plays audio until it has ended or the run is cancelled.
+
+```arc42
+:::interface
+id: if-playback
+title: Playback Contract
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/playback
+x-visibility: internal
+:::
+```
+
+### Word Timing Contract
+
+Will find word timings for given audio and text when the synthesis delivers none. Still empty.
+
+```arc42
+:::ignore H011 Planned: no scenario uses it yet :::
+:::interface
+id: if-timing
+title: Word Timing Contract
+provider: bb-voice
+protocol: In-process Go API
+path: app/voice/timing
+x-visibility: internal
+:::
+```
+
+### Microphone
+
+Captures audio from the microphone and delivers 20 ms frames. Derived from the audio source of the
+`agentic-office` ears.
+
+```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-mic
 title: Microphone
-parent: bb-app
+parent: bb-voice
 technology: Go, macOS recorder program
 requires: if-audio-in
-path: app/mic
+path: app/voice/mic
+x-realizes: if-audio-in
 :::
 ```
 
-## Voice Activity
+### Voice Activity
 
 Voice activity detection with a local model.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-vad-silero
 title: Voice Activity (Silero)
-parent: bb-app
+parent: bb-voice
 technology: Go, whisper.cpp (cgo)
-requires: if-vad, if-models
-path: app/silero
+requires: if-vad
+path: app/voice/silero
+x-realizes: if-vad
 :::
 ```
 
-## Speech-to-Text
+### Speech-to-Text
 
 whisper.cpp with Metal, in-process.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-stt-whispercpp
 title: Speech-to-Text (whisper.cpp)
-parent: bb-app
+parent: bb-voice
 technology: Go, whisper.cpp (cgo, Metal)
-requires: if-stt, if-models
-path: app/whisper
+requires: if-stt
+path: app/voice/whisper
+x-realizes: if-stt
 :::
 ```
 
-## Text-to-Speech
+### Playback
 
-The parent of the speech synthesis adapters. It builds the engine that the configuration names and
-hands it out as the synthesis port, so the composition root imports this one package and no
-adapter. An engine that is not built yet fails visibly when it is used.
-
-```arc42
-:::building-block
-id: bb-tts
-title: Text-to-Speech Factory
-parent: bb-app
-technology: Go
-requires: if-tts, if-models
-path: app/tts
-:::
-```
-
-### Local Text-to-Speech
-
-A local speech synthesis engine (Piper), in-process; the voice is chosen per language by
-configuration.
+Plays audio through the macOS audio output.
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
+id: bb-playback-mac
+title: Playback (macOS)
+parent: bb-voice
+technology: Go, macOS audio output
+requires: if-playback
+path: app/voice/coreaudio
+x-realizes: if-playback
+:::
+```
+
+### Speech Synthesis
+
+Presents the engines for speech synthesis as one. It builds the engine that the configuration names; an
+unknown name fails visibly when it is used and never falls back to another engine. It passes the model
+catalogue on, because the local engine fetches the voice of a language only when that language is spoken.
+
+```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
+:::building-block
+id: bb-tts
+title: Speech Synthesis
+parent: bb-voice
+technology: Go
+requires: if-tts, if-models
+path: app/voice/synthesis
+x-realizes: if-tts
+:::
+```
+
+```arc42
+:::diagram
+id: bb-tts-whitebox
+view: building-block
+notation: mermaid
+roots: bb-tts
+aliases: bb_voice=bb-voice, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_models=bb-models
+:::
+```
+
+```mermaid
+flowchart LR
+    bb_tts_piper[Piper]
+    bb_tts_remote[Remote]
+    bb_voice[Voice]
+    bb_models[Model manager]
+    bb_tts_piper -.->|if-tts| bb_voice
+    bb_tts_remote -.->|if-tts| bb_voice
+    bb_tts_piper -->|if-models| bb_models
+    bb_voice -->|if-models| bb_models
+```
+
+#### Local Speech Synthesis
+
+A local engine (Piper); the voice is chosen per language by configuration.
+
+```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
+:::ignore W018 The path nests under the path of the voice through its parent, not directly; the hierarchy is the parent chain :::
+:::building-block
 id: bb-tts-piper
-title: Text-to-Speech (Piper)
+title: Speech Synthesis (Piper)
 parent: bb-tts
 technology: Go, Piper (ONNX)
 requires: if-tts, if-models
-path: app/tts/piper
+path: app/voice/synthesis/piper
+x-realizes: if-tts
 :::
 ```
 
-### Remote Text-to-Speech
+#### Remote Speech Synthesis
 
-The remote speech synthesis adapters, one package with one file per provider (ElevenLabs,
-OpenAI TTS). Each implements the same synthesis port the local engine does, so the voice picks a
-speaker without knowing which provider answers. Remote only, on explicit opt-in with the provider's
-key; a language of the pair without a voice stops the run at the start (`dec-provider-profiles`).
+The remote engines, one package with one file per provider (ElevenLabs, OpenAI TTS). Active only on
+explicit opt-in with the provider's key; a language of the pair without a voice stops the run at the
+start (`dec-provider-profiles`).
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
+:::ignore W018 The path nests under the path of the voice through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-tts-remote
-title: Text-to-Speech (Remote)
+title: Speech Synthesis (Remote)
 parent: bb-tts
 technology: Go, HTTP
 requires: if-tts
-path: app/tts/remote
+path: app/voice/synthesis/remote
+x-realizes: if-tts
 :::
 ```
 
-#### Remote Speech APIs
+##### Remote Speech APIs
 
 The requests that this block sends to the speech providers. Each provider has its own format; all of
 them take a text and a voice and return audio.
@@ -553,80 +597,92 @@ id: if-remote-tts-api
 title: Remote Speech APIs
 provider: bb-tts-remote
 protocol: HTTPS, JSON request, audio response
-path: app/tts/remote/http.go
+path: app/voice/synthesis/remote/http.go
 :::
 ```
 
-## Word Timing
+### Word Timing
 
-Finds word timings by transcribing the synthesized audio with the local speech model. OPEN: this is
+Will find word timings by transcribing the synthesized audio with the local speech model. OPEN: this is
 an assumption to be verified by a spike.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-timing-whisper
 title: Word Timing (Whisper)
-parent: bb-app
+parent: bb-voice
 technology: Go, whisper.cpp (cgo)
-requires: if-timing, if-models
-path: app/wordtiming
-:::
-```
-
-## Playback
-
-Plays audio through the macOS audio output and reports the playback position.
-
-```arc42
-:::building-block
-id: bb-playback-mac
-title: Playback (macOS)
-parent: bb-app
-technology: Go, macOS audio output
-requires: if-playback
-path: app/coreaudio
+requires: if-timing
+path: app/voice/wordtiming
+x-realizes: if-timing
+x-status: planned
 :::
 ```
 
 ## LLM Tutor
 
-The parent of the LLM adapters. It builds the adapter that the configuration names and hands it
-out as the LLM port, so the composition root imports this one package and no adapter. A provider
-that is not built yet fails visibly when it is used.
+Fulfils the requests of the session with a language model. It builds the client for the wire protocol
+that the configuration names and ends a request at its deadline. An unknown protocol fails visibly when
+it is used. It does not know providers: which provider speaks which protocol is configuration.
 
 ```arc42
 :::building-block
 id: bb-llm-tutor
-title: LLM Tutor Factory and Shared Protocol
+title: LLM Tutor
 parent: bb-app
 technology: Go
 requires: if-llm
 path: app/llmtutor
+x-realizes: if-llm
 :::
 ```
 
-### Shared Tutor Protocol
+### Clients of the LLM Tutor
 
-The code that does not depend on a wire format and that every adapter needs: the tutor and judge
-prompts, the answer schema, the extraction of the answer from the model's text and the redaction
-of the key from an error body. It does no I/O, so each adapter encodes only its own envelope.
+```arc42
+:::diagram
+id: bb-llm-tutor-whitebox
+view: building-block
+notation: mermaid
+roots: bb-llm-tutor
+aliases: bb_llm_tutor=bb-llm-tutor, bb_prompting=bb-prompting, bb_llm_openai=bb-llm-openai, bb_llm_anthropic=bb-llm-anthropic
+:::
+```
+
+```mermaid
+flowchart LR
+    subgraph bb_llm_tutor [LLM tutor]
+        bb_llm_openai[OpenAI-compatible client]
+        bb_llm_anthropic[Anthropic client]
+        bb_prompting[Prompting]
+    end
+    bb_llm_openai -->|prompts, schema, answer| bb_prompting
+    bb_llm_anthropic -->|prompts, schema, answer| bb_prompting
+```
+
+### Prompting
+
+What is said to the model and how its answer is read, independent of a wire protocol: the texts of the
+tutor and judge prompts, the schema of the answer, the extraction of the answer from the model's text and
+the redaction of the key from an error. It does no I/O.
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
-id: bb-llm-tutor-shared
-title: LLM Tutor Shared Protocol
+id: bb-prompting
+title: Prompting
 parent: bb-llm-tutor
 technology: Go
 requires: if-llm
-path: app/llmtutor/shared
+path: app/llmtutor/prompting
 :::
 ```
 
-### LLM Client for HTTP Endpoints
+### OpenAI-Compatible Client
 
-One client for all OpenAI-compatible endpoints. It serves a local server such as Ollama or
-LM Studio and, only on explicit opt-in, a remote provider such as OpenAI or a litellm proxy.
+One client for all OpenAI-compatible endpoints. It serves a local server such as Ollama or LM Studio and,
+only on explicit opt-in, a remote provider such as OpenAI or a litellm proxy.
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
@@ -635,8 +691,9 @@ id: bb-llm-openai
 title: LLM Client (OpenAI-compatible HTTP)
 parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm, bb-llm-tutor-shared
+requires: if-llm, bb-prompting
 path: app/llmtutor/openai
+x-realizes: if-llm
 :::
 ```
 
@@ -654,11 +711,10 @@ path: app/llmtutor/openai/wire.go
 :::
 ```
 
-### LLM Client for the Anthropic API
+### Anthropic Client
 
-The second LLM wire protocol: Anthropic's Messages API is not OpenAI-shaped, so it is its own
-adapter behind the same LLM port. It serves Anthropic only on explicit opt-in, with the provider's
-key; the port is what stays one, not the wire format.
+Anthropic's Messages API is not OpenAI-shaped, so it is its own client behind the same contract. It is
+active only on explicit opt-in, with the provider's key.
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
@@ -667,8 +723,9 @@ id: bb-llm-anthropic
 title: LLM Client (Anthropic Messages)
 parent: bb-llm-tutor
 technology: Go, HTTP
-requires: if-llm, bb-llm-tutor-shared
+requires: if-llm, bb-prompting
 path: app/llmtutor/anthropic
+x-realizes: if-llm
 :::
 ```
 
@@ -686,26 +743,62 @@ path: app/llmtutor/anthropic/wire.go
 :::
 ```
 
-## Embedded LLM
+### Embedded LLM
 
-Runs a quantized model in the application's process through llama.cpp, for devices where no LLM
-server can be installed. How llama.cpp is loaded (cgo, purego libraries or a child process) is
-decided by a spike.
+Will run a quantized model in the application's process through llama.cpp, for devices where no LLM
+server can be installed. How llama.cpp is loaded (cgo, purego libraries or a child process) is decided
+by a spike.
 
 ```arc42
+:::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
 :::building-block
 id: bb-llm-embedded
 title: LLM (Embedded)
-parent: bb-app
+parent: bb-llm-tutor
 technology: Go, llama.cpp
-requires: if-llm, if-models
-path: app/llama
+requires: if-llm
+path: app/llmtutor/llama
+x-realizes: if-llm
+x-status: planned
+:::
+```
+
+## Model Manager
+
+Downloads speech models, engine libraries and the embedded LLM on first use, verifies them against
+pinned checksums and reports a download that begins. It is the only code that reaches the network for
+models. It loads and runs none of them.
+
+```arc42
+:::building-block
+id: bb-models
+title: Model Manager
+parent: bb-app
+technology: Go
+implements: concept-model-management
+path: app/models
+:::
+```
+
+### Model Catalogue Contract
+
+A model with its source, size, checksum and language, and the way to get its verified file. Owned by the
+model manager, because several blocks use it.
+
+```arc42
+:::interface
+id: if-models
+title: Model Catalogue Contract
+provider: bb-models
+protocol: In-process Go API; HTTPS download
+path: app/models/catalog
 :::
 ```
 
 ## Store
 
-The first implementation of the store port: SQLite with a user on every row, plain SQL migrations.
+Keeps the difficulty, the evidence and the expressions in SQLite, with user and target language on every
+row and plain SQL migrations. It uses the data types of the learner model and none of its rules.
 
 ```arc42
 :::building-block
@@ -715,13 +808,31 @@ parent: bb-app
 technology: Go, SQLite
 requires: if-store, if-learner
 path: app/sqlite
+x-realizes: if-store
+:::
+```
+
+## Vocabulary File
+
+Writes the words the learner has demonstrated to a file that the learner can read. It listens to the
+events and is a derived view: nothing reads the file back.
+
+```arc42
+:::building-block
+id: bb-vocabulary-file
+title: Vocabulary File
+parent: bb-app
+technology: Go
+requires: if-events
+path: app/vocabularyfile
+x-realizes: if-events
 :::
 ```
 
 ## Terminal UI
 
-The first client of the event stream: transcript, highlighted words, turn state and a few key commands.
-It holds no domain logic.
+Shows the events and turns keys and typed lines into inputs: transcript, turn state, help and a few key
+commands. It holds no domain logic.
 
 ```arc42
 :::building-block
@@ -729,7 +840,8 @@ id: bb-tui
 title: Terminal UI
 parent: bb-app
 technology: Go, Bubble Tea v2, Lip Gloss v2
-requires: if-ui
+requires: if-events, if-input
 path: app/tui
+x-realizes: if-events
 :::
 ```

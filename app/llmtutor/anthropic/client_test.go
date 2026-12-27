@@ -1,7 +1,7 @@
 package anthropic_test
 
 // WHY: an external test package on purpose — the tests use only the public API of the block
-// (anthropic.New, anthropic.Config, Complete) and the session.LLM contract. The Messages wire
+// (anthropic.New, anthropic.Config, Complete) and the llm.LLM contract. The Messages wire
 // format is spoken as JSON here, not through the adapter's Go types, so the tests pin the HTTP
 // contract (Anthropic's documented Messages API) without tying themselves to one implementation.
 
@@ -18,12 +18,12 @@ import (
 	"time"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/anthropic"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 // WHY: the whole point of this block — *Client must satisfy the session's LLM port, so the tree
 // fails to build the moment the adapter drifts from the contract.
-var _ session.LLM = (*anthropic.Client)(nil)
+var _ llm.LLM = (*anthropic.Client)(nil)
 
 const transcript = "Ich möchte ein Brot kaufen"
 
@@ -31,15 +31,15 @@ const transcript = "Ich möchte ein Brot kaufen"
 // every adapter resolves, keyed by the configured ISO codes (en/de).
 const answer = `{"verdict":"wrong","guidance":{"feedback":{"en":"Almost right.","de":"Fast richtig."},"scenario":{"en":"","de":""}},"translation":{"full":{"en":"I would like to buy a bread.","de":"Ich möchte ein Brot kaufen."},"parts":[{"en":"bread","de":"das Brot"}]}}`
 
-var wantAnswer = session.LLMAnswer{
+var wantAnswer = llm.Answer{
 	Verdict: "wrong",
-	Guidance: session.Guidance{
-		Feedback: session.BilingualText{MotherTongue: "Almost right.", Target: "Fast richtig."},
-		Scenario: session.BilingualText{},
+	Guidance: llm.Guidance{
+		Feedback: llm.BilingualText{MotherTongue: "Almost right.", Target: "Fast richtig."},
+		Scenario: llm.BilingualText{},
 	},
-	Translation: session.Translation{
-		Full:  session.BilingualText{MotherTongue: "I would like to buy a bread.", Target: "Ich möchte ein Brot kaufen."},
-		Parts: []session.BilingualText{{MotherTongue: "bread", Target: "das Brot"}},
+	Translation: llm.Translation{
+		Full:  llm.BilingualText{MotherTongue: "I would like to buy a bread.", Target: "Ich möchte ein Brot kaufen."},
+		Parts: []llm.BilingualText{{MotherTongue: "bread", Target: "das Brot"}},
 	},
 }
 
@@ -137,7 +137,7 @@ func TestCompleteSendsAMessagesRequest(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 
@@ -187,11 +187,11 @@ func TestCompleteMapsHistoryOntoMessages(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL))
-	_, err := client.Complete(context.Background(), session.LLMRequest{
+	_, err := client.Complete(context.Background(), llm.Request{
 		Transcript: transcript,
-		History: []session.Message{
-			{Role: session.RoleUser, Content: "Ich möchte Kaffee"},
-			{Role: session.RoleAssistant, Content: "Fast richtig."},
+		History: []llm.Message{
+			{Role: llm.RoleUser, Content: "Ich möchte Kaffee"},
+			{Role: llm.RoleAssistant, Content: "Fast richtig."},
 		},
 	})
 	if err != nil {
@@ -216,10 +216,10 @@ func TestCompleteJudgeRequestUsesTheRepeatJudgmentPrompt(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL))
-	gotAnswer, err := client.Complete(context.Background(), session.LLMRequest{
+	gotAnswer, err := client.Complete(context.Background(), llm.Request{
 		Transcript: "Ich gehe nach Hause bitte",
 		Target:     "Ich gehe nach Hause.",
-		History:    []session.Message{{Role: session.RoleUser, Content: "ignored history"}},
+		History:    []llm.Message{{Role: llm.RoleUser, Content: "ignored history"}},
 	})
 	if err != nil {
 		t.Fatalf("Complete = %v, want the parsed judge answer", err)
@@ -250,7 +250,7 @@ func TestCompleteRequestsStructuredVerdictOutput(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 
@@ -338,7 +338,7 @@ func TestCompleteParsesTheStructuredAnswer(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL))
-	gotAnswer, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	gotAnswer, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
@@ -358,7 +358,7 @@ func TestCompleteReadsTheTextBlockAmongOthers(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL))
-	gotAnswer, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	gotAnswer, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
@@ -386,7 +386,7 @@ func TestCompleteFailsVisiblyOnAnUnusableAnswer(t *testing.T) {
 			defer srv.Close()
 
 			client := anthropic.New(testConfig(srv.URL))
-			gotAnswer, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			gotAnswer, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if err == nil {
 				t.Fatalf("Complete = %+v, want a visible error", gotAnswer)
 			}
@@ -408,7 +408,7 @@ func TestCompleteFailsVisiblyOnAnAbnormalStopReason(t *testing.T) {
 			defer srv.Close()
 
 			client := anthropic.New(testConfig(srv.URL))
-			gotAnswer, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+			gotAnswer, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 			if err == nil {
 				t.Fatalf("Complete = %+v, want a visible error for stop_reason %q", gotAnswer, reason)
 			}
@@ -431,7 +431,7 @@ func TestCompleteRedactsAndBoundsAnErrorBody(t *testing.T) {
 	cfg.BaseURL = srv.URL
 
 	client := anthropic.New(cfg)
-	_, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	_, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil {
 		t.Fatal("Complete = nil error, want a failure for status 401")
 	}
@@ -458,7 +458,7 @@ func TestCompleteRejectsAnOversizedResponse(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL))
-	_, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript})
+	_, err := client.Complete(context.Background(), llm.Request{Transcript: transcript})
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("Complete = %v, want a failure naming the exceeded cap", err)
 	}
@@ -477,7 +477,7 @@ func TestCompletePassesTheReasoningEffortThrough(t *testing.T) {
 			cfg := testConfig(srv.URL)
 			cfg.ReasoningEffort = tc.effort
 			client := anthropic.New(cfg)
-			if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+			if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 				t.Fatalf("Complete = %v, want the parsed answer", err)
 			}
 			if got.req.Output == nil {
@@ -504,7 +504,7 @@ func TestCompleteToleratesATrailingSlashInTheBaseURL(t *testing.T) {
 	defer srv.Close()
 
 	client := anthropic.New(testConfig(srv.URL + "/"))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 	if got.path != "/v1/messages" {
@@ -536,7 +536,7 @@ func TestCompleteHonoursContextCancellation(t *testing.T) {
 	done := make(chan error, 1)
 	client := anthropic.New(testConfig(srv.URL))
 	go func() {
-		_, err := client.Complete(ctx, session.LLMRequest{Transcript: transcript})
+		_, err := client.Complete(ctx, llm.Request{Transcript: transcript})
 		done <- err
 	}()
 	// WHY: a bounded wait — an adapter that never reaches the server must fail this test, not

@@ -1,8 +1,8 @@
 package integration
 
 // WHY: the smoke suite is the cycle's acceptance — it wires the REAL stack headlessly, exactly
-// the way the composition root (app/main.go) will: tui.Pump + tui.Shell + tui.Model + a real
-// session.Session in a goroutine, with the Listener marshalling session.Event into the UI path
+// the way the composition root (app/main.go) will: session.Queue + tui.Shell + tui.Model + a real
+// session.Session in a goroutine, with the Listener marshalling events.Event into the UI path
 // through program.Send. Nothing is faked that the real program owns. The terminal is replaced by
 // an io.Pipe fed the raw key bytes the terminal would send — bubbletea v2's own key parsing turns
 // them into the model's messages — and the screen by a mutex-protected buffer the renderer
@@ -24,11 +24,15 @@ import (
 
 	"charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
+	"github.com/mrsimpson/talk-to-learn/app/session/speech"
+	"github.com/mrsimpson/talk-to-learn/app/session/store"
 	"github.com/mrsimpson/talk-to-learn/app/tui"
-	"github.com/mrsimpson/talk-to-learn/app/voice"
 )
 
 const (
@@ -47,20 +51,19 @@ const (
 // WHY: the compile pins — every stub and the listener must satisfy the port the wiring plugs
 // them into, or the tree fails to build the moment a contract drifts.
 var (
-	_ session.Listener                  = (*programListener)(nil)
-	_ session.CommandSink               = (*pumpSink)(nil)
-	_ voice.Voice                       = silentVoice{}
-	_ session.Store                     = noOpStore{}
-	_ session.Clock                     = realClock{}
-	_ session.InputSource               = (*tui.Pump)(nil)
-	_ func(llmtutor.Config) session.LLM = llmtutor.New
+	_ events.Listener               = (*programListener)(nil)
+	_ speech.Speaker                = silentVoice{}
+	_ store.Store                   = noOpStore{}
+	_ session.Clock                 = realClock{}
+	_ session.InputSource           = (*session.Queue)(nil)
+	_ func(llmtutor.Config) llm.LLM = llmtutor.New
 )
 
 // WHY: the headless terminal — the program reads the raw key bytes from one end of the pipe (the
 // write blocks until the read loop consumes them, so keys written before the program is up are
 // never lost) and renders frames into the buffer at the other.
 type stack struct {
-	pump     *tui.Pump
+	pump     *session.Queue
 	program  *tea.Program
 	listener *programListener
 	frames   *syncBuffer
@@ -81,9 +84,9 @@ func newStack(t *testing.T) *stack {
 	t.Helper()
 	keysR, keysW := io.Pipe()
 	frames := &syncBuffer{}
-	pump := tui.NewPump()
+	pump := session.NewQueue()
 	ctx, cancel := context.WithCancel(context.Background())
-	shell := tui.NewShell(ctx, smokeWidth, pump, &pumpSink{pump: pump}, cancel)
+	shell := tui.NewShell(ctx, smokeWidth, pump, cancel)
 	model := tui.NewModel(shell)
 	program := tea.NewProgram(model,
 		tea.WithInput(keysR),
@@ -128,7 +131,7 @@ func (s *stack) startConductor(t *testing.T) {
 		Inputs: s.pump,
 		Voice:  silentVoice{},
 		LLM: llmtutor.New(llmtutor.Config{
-			Provider: "openai", BaseURL: s.srv.URL, Model: "test-model", APIKey: "test-key",
+			Protocol: llmtutor.ProtocolOpenAICompatible, BaseURL: s.srv.URL, Model: "test-model", APIKey: "test-key",
 			// WHY: the wire's bilingual fields are keyed by these ISO codes — the schema and the
 			// decoder must agree on them, exactly as the composition root supplies them.
 			MotherTongue: "English", TargetLanguage: "German",
@@ -181,25 +184,12 @@ func (s *stack) shutdown() {
 	_ = s.keysW.Close()
 }
 
-// WHY: the production sink — commands reach the conductor through the SAME pump as typed lines,
-// the wiring the composition root will use; the smoke test observes commands at the conductor
-// boundary instead of at a recording fake.
-type pumpSink struct{ pump *tui.Pump }
-
-func (s *pumpSink) Send(ctx context.Context, c session.Command) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	s.pump.Push(session.Input{Kind: session.InputCommand, Command: c})
-	return nil
-}
-
 // WHY: the marshalling the shell's single-goroutine WHY demands — Shell.Publish is an unlocked
 // append, so the conductor's events cross into the UI goroutine through program.Send, never as
 // direct Publish calls. This listener is the piece the composition root mirrors.
 type programListener struct{ program *tea.Program }
 
-func (l *programListener) Publish(e session.Event) {
+func (l *programListener) Publish(e events.Event) {
 	l.program.Send(tui.EventMsg{Event: e})
 }
 
@@ -255,7 +245,7 @@ func (f *fakeLLM) transcripts() []string {
 // immediately, so the conductor's event flow is never blocked by playback.
 type silentVoice struct{}
 
-func (silentVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error { return nil }
+func (silentVoice) Speak(ctx context.Context, cmd speech.SpeakCommand) error { return nil }
 
 // WHY: the M2 conductor never touches the store; the no-op keeps the wiring honest without
 // pretending persistence exists.
@@ -263,6 +253,10 @@ type noOpStore struct{}
 
 func (noOpStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
 	return learner.NewProfile(), nil
+}
+
+func (noOpStore) LoadEvidence(ctx context.Context, user string) ([]learner.Evidence, error) {
+	return nil, nil
 }
 
 func (noOpStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
@@ -328,8 +322,8 @@ func TestListenerEventsAppearInTheRenderedView(t *testing.T) {
 	s := newStack(t)
 	s.start(t)
 
-	s.listener.Publish(session.Event{Kind: session.KindTranscript, Text: "hallo"})
-	s.listener.Publish(session.Event{Kind: session.KindTutorText, Text: "Sehr gut!"})
+	s.listener.Publish(events.Event{Kind: events.KindTranscript, Text: "hallo"})
+	s.listener.Publish(events.Event{Kind: events.KindTutorText, Text: "Sehr gut!"})
 
 	view := s.awaitView(t, "hallo")
 	if !strings.Contains(view, "Sehr gut!") {

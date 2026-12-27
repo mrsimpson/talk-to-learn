@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
 )
 
 // WHY: the panel is the machine's other face — what the capability model holds (the level, the
@@ -20,11 +20,11 @@ import (
 
 // WHY: the newest difficulty event is the capability model's current state; earlier ones are the
 // history the transcript does not show. Nil until the first turn loads the profile.
-func (m *Model) latestDifficulty() *session.Event {
-	events := m.shell.Events()
-	for i := len(events) - 1; i >= 0; i-- {
-		if events[i].Kind == session.KindDifficulty {
-			e := events[i]
+func (m *Model) latestDifficulty() *events.Event {
+	seen := m.shell.Events()
+	for i := len(seen) - 1; i >= 0; i-- {
+		if seen[i].Kind == events.KindDifficulty {
+			e := seen[i]
 			return &e
 		}
 	}

@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mrsimpson/talk-to-learn/app/models/catalog"
 )
 
 // WHY: the catalogue is the app's contract with the engine adapters — a name, a file, a pinned
@@ -19,7 +21,7 @@ import (
 // tutor speaks the guidance in the mother tongue and the practice sentence in the target, and a
 // voice without its language would guess.
 func TestCataloguePinsTheSpeechModels(t *testing.T) {
-	m := New(filepath.Join(t.TempDir(), "models"))
+	m := New(filepath.Join(t.TempDir(), "models"), nil)
 	cases := []struct {
 		name      string
 		file      string
@@ -66,10 +68,10 @@ func TestCataloguePinsTheSpeechModels(t *testing.T) {
 
 // WHY: a tiny test model with a real checksum exercises the download path without fetching a
 // hundreds-of-megabytes model.
-func testModel(t *testing.T, srvURL string, content []byte) Model {
+func testModel(t *testing.T, srvURL string, content []byte) catalog.Model {
 	t.Helper()
 	sum := sha256.Sum256(content)
-	return Model{Name: "test", File: "test.bin", URL: srvURL, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(content))}
+	return catalog.Model{Name: "test", File: "test.bin", URL: srvURL, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(content))}
 }
 
 func serveBytes(t *testing.T, content []byte) *httptest.Server {
@@ -131,7 +133,7 @@ func TestEnsureDownloadsWhenTheModelIsMissing(t *testing.T) {
 	content := []byte("tiny model")
 	srv := serveBytes(t, content)
 	dir := t.TempDir()
-	m := &Manager{dir: dir, client: srv.Client(), models: []Model{testModel(t, srv.URL, content)}}
+	m := &Manager{dir: dir, client: srv.Client(), models: []catalog.Model{testModel(t, srv.URL, content)}}
 
 	path, err := m.Ensure(context.Background(), "test")
 	if err != nil {
@@ -156,7 +158,7 @@ func TestEnsureSkipsAModelThatIsAlreadyThere(t *testing.T) {
 		t.Error("Ensure downloaded a model that was already on disk")
 	}))
 	t.Cleanup(srv.Close)
-	m := &Manager{dir: dir, client: srv.Client(), models: []Model{testModel(t, srv.URL, []byte("x"))}}
+	m := &Manager{dir: dir, client: srv.Client(), models: []catalog.Model{testModel(t, srv.URL, []byte("x"))}}
 
 	path, err := m.Ensure(context.Background(), "test")
 	if err != nil {
@@ -168,7 +170,7 @@ func TestEnsureSkipsAModelThatIsAlreadyThere(t *testing.T) {
 }
 
 func TestEnsureRejectsAnUnknownModel(t *testing.T) {
-	m := New(t.TempDir())
+	m := New(t.TempDir(), nil)
 	if _, err := m.Ensure(context.Background(), "no-such-model"); err == nil {
 		t.Fatal("Ensure of an unknown model = nil error, want a visible rejection")
 	}
@@ -183,7 +185,7 @@ func TestEnsureStopsWhenTheContextIsDone(t *testing.T) {
 	}))
 	t.Cleanup(func() { close(block); srv.Close() })
 	dir := t.TempDir()
-	m := &Manager{dir: dir, client: srv.Client(), models: []Model{testModel(t, srv.URL, []byte("x"))}}
+	m := &Manager{dir: dir, client: srv.Client(), models: []catalog.Model{testModel(t, srv.URL, []byte("x"))}}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

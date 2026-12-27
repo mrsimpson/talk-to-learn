@@ -19,7 +19,10 @@ import (
 	"github.com/mrsimpson/talk-to-learn/app/conversation"
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
-	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
+	"github.com/mrsimpson/talk-to-learn/app/session/speech"
 )
 
 // WHY: decoding with unknown fields disallowed pins the wire vocabulary — an event or vector
@@ -103,18 +106,18 @@ func loadVector(t *testing.T, name string) scriptedVector {
 	return v
 }
 
-func toInput(t *testing.T, e scriptedInput) session.Input {
+func toInput(t *testing.T, e scriptedInput) input.Input {
 	t.Helper()
 	switch e.Kind {
 	case "turn-end":
-		return session.Input{Kind: session.InputTurnEnd, Text: e.Text}
+		return input.Input{Kind: input.KindTurnEnd, Text: e.Text}
 	case "command":
 		// WHY: converted as is — vectors also send names the session does not know, and the
 		// session must reject them visibly.
-		return session.Input{Kind: session.InputCommand, Command: session.Command(e.Command)}
+		return input.Input{Kind: input.KindCommand, Command: input.Command(e.Command)}
 	}
 	t.Fatalf("test vector: unknown input kind %q", e.Kind)
-	return session.Input{}
+	return input.Input{}
 }
 
 type callLog struct{ calls []string }
@@ -136,18 +139,18 @@ type fakeSource struct {
 	log    *callLog
 	clock  *fakeClock
 	script []inputStep
-	queue  []session.Input
+	queue  []input.Input
 }
 
 type inputStep struct {
 	advanceMS int64
-	input     session.Input
+	input     input.Input
 }
 
-func (s *fakeSource) Next(ctx context.Context) (session.Input, error) {
+func (s *fakeSource) Next(ctx context.Context) (input.Input, error) {
 	s.log.add("input.next")
 	if err := ctx.Err(); err != nil {
-		return session.Input{}, err
+		return input.Input{}, err
 	}
 	if len(s.queue) > 0 {
 		in := s.queue[0]
@@ -155,7 +158,7 @@ func (s *fakeSource) Next(ctx context.Context) (session.Input, error) {
 		return in, nil
 	}
 	if len(s.script) == 0 {
-		return session.Input{}, io.EOF
+		return input.Input{}, io.EOF
 	}
 	step := s.script[0]
 	s.script = s.script[1:]
@@ -177,7 +180,7 @@ type fakeVoice struct {
 	contents []string
 }
 
-func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
+func (v *fakeVoice) Speak(ctx context.Context, cmd speech.SpeakCommand) error {
 	v.log.add("voice.speak")
 	// WHY: the conductor has no filter on empty text — a filter would hide a machine
 	// regression, this fake reports it.
@@ -189,7 +192,7 @@ func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 	}
 	v.spoken = append(v.spoken, cmd.Text)
 	v.languages = append(v.languages, cmd.Language)
-	v.contents = append(v.contents, cmd.Content)
+	v.contents = append(v.contents, string(cmd.Content))
 	v.clock.advance(v.speakMS)
 	return nil
 }
@@ -197,8 +200,8 @@ func (v *fakeVoice) Speak(ctx context.Context, cmd voice.SpeakCommand) error {
 type fakeLLMStep struct {
 	advanceMS int64
 	err       error
-	arrivals  []session.Input
-	answer    session.LLMAnswer
+	arrivals  []input.Input
+	answer    llm.Answer
 }
 
 type fakeLLM struct {
@@ -210,14 +213,14 @@ type fakeLLM struct {
 	requests []string
 	// WHY: the difficulty each request carried, recorded for the conductor-wiring tests — the
 	// vectors pin the request transcripts, not the difficulty.
-	difficulties []session.Difficulty
+	difficulties []llm.Difficulty
 	// WHY: the rejected target each request carried — the adaptation loop's regeneration hint.
 	// Recorded so the regeneration tests can pin that the second attempt carries the sentence the
 	// difficulty check rejected.
 	rejected []string
 }
 
-func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session.LLMAnswer, error) {
+func (l *fakeLLM) Complete(ctx context.Context, req llm.Request) (llm.Answer, error) {
 	l.log.add("llm.complete")
 	// WHY: a judge request is recorded distinctly so a vector pins that the conductor judged the
 	// repeat against the right target; a normal turn stays the bare transcript, so existing vectors
@@ -231,14 +234,14 @@ func (l *fakeLLM) Complete(ctx context.Context, req session.LLMRequest) (session
 	l.rejected = append(l.rejected, req.RejectedTarget)
 	if len(l.script) == 0 {
 		l.t.Errorf("unscripted LLM request for %q", req.Transcript)
-		return session.LLMAnswer{}, errors.New("unscripted request")
+		return llm.Answer{}, errors.New("unscripted request")
 	}
 	step := l.script[0]
 	l.script = l.script[1:]
 	l.clock.advance(step.advanceMS)
 	l.source.queue = append(l.source.queue, step.arrivals...)
 	if step.err != nil {
-		return session.LLMAnswer{}, step.err
+		return llm.Answer{}, step.err
 	}
 	return step.answer, nil
 }
@@ -250,6 +253,10 @@ type fakeStore struct{ log *callLog }
 func (s *fakeStore) LoadProfile(ctx context.Context, user string) (learner.Profile, error) {
 	s.log.add("store.load-profile")
 	return learner.NewProfile(), nil
+}
+
+func (s *fakeStore) LoadEvidence(ctx context.Context, user string) ([]learner.Evidence, error) {
+	return nil, nil
 }
 
 func (s *fakeStore) LoadExpressions(ctx context.Context, user string) ([]learner.Expression, error) {
@@ -265,9 +272,9 @@ func (s *fakeStore) SaveEvidence(ctx context.Context, user string, evidence []le
 	return nil
 }
 
-type recordingListener struct{ events []session.Event }
+type recordingListener struct{ events []events.Event }
 
-func (r *recordingListener) Publish(e session.Event) { r.events = append(r.events, e) }
+func (r *recordingListener) Publish(e events.Event) { r.events = append(r.events, e) }
 
 type outcome struct {
 	events []wireEvent
@@ -305,14 +312,14 @@ func runScripted(t *testing.T, v scriptedVector) outcome {
 			// conductor's projection reads it back: the target side of the full translation and
 			// the mother-tongue side of feedback and scenario. The bilingual target side is the
 			// adapter's concern, pinned in the openai package, not here.
-			step.answer = session.LLMAnswer{
+			step.answer = llm.Answer{
 				Verdict: s.Answer.Verdict,
-				Guidance: session.Guidance{
-					Feedback: session.BilingualText{MotherTongue: s.Answer.Feedback},
-					Scenario: session.BilingualText{MotherTongue: s.Answer.Scenario},
+				Guidance: llm.Guidance{
+					Feedback: llm.BilingualText{MotherTongue: s.Answer.Feedback},
+					Scenario: llm.BilingualText{MotherTongue: s.Answer.Scenario},
 				},
-				Translation: session.Translation{
-					Full: session.BilingualText{Target: s.Answer.Target, MotherTongue: s.Answer.TargetMT},
+				Translation: llm.Translation{
+					Full: llm.BilingualText{Target: s.Answer.Target, MotherTongue: s.Answer.TargetMT},
 				},
 			}
 		default:
@@ -364,7 +371,7 @@ func awaitRun(t *testing.T, done <-chan error) error {
 	}
 }
 
-func encodeEvents(t *testing.T, events []session.Event) []wireEvent {
+func encodeEvents(t *testing.T, events []events.Event) []wireEvent {
 	t.Helper()
 	wire := make([]wireEvent, 0, len(events))
 	for _, e := range events {
@@ -630,15 +637,15 @@ func TestScriptedSessionRejectsAnUnknownCommandVisibly(t *testing.T) {
 // WHY: the channels are test machinery that lets a test observe Run really blocking — they never
 // appear in a contract.
 type chanSource struct {
-	feed    chan session.Input
+	feed    chan input.Input
 	waiting chan struct{}
 }
 
 func newChanSource() *chanSource {
-	return &chanSource{feed: make(chan session.Input), waiting: make(chan struct{}, 8)}
+	return &chanSource{feed: make(chan input.Input), waiting: make(chan struct{}, 8)}
 }
 
-func (c *chanSource) Next(ctx context.Context) (session.Input, error) {
+func (c *chanSource) Next(ctx context.Context) (input.Input, error) {
 	select {
 	case c.waiting <- struct{}{}:
 	default:
@@ -646,11 +653,11 @@ func (c *chanSource) Next(ctx context.Context) (session.Input, error) {
 	select {
 	case in, ok := <-c.feed:
 		if !ok {
-			return session.Input{}, io.EOF
+			return input.Input{}, io.EOF
 		}
 		return in, nil
 	case <-ctx.Done():
-		return session.Input{}, ctx.Err()
+		return input.Input{}, ctx.Err()
 	}
 }
 
@@ -715,7 +722,7 @@ func TestRunWakesOnACommandWhileTheLearnerIsSilent(t *testing.T) {
 
 	src.awaitWaiting(t)
 	select {
-	case src.feed <- session.Input{Kind: session.InputCommand, Command: session.CommandRepeatTarget}:
+	case src.feed <- input.Input{Kind: input.KindCommand, Command: input.CommandRepeatTarget}:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not take the command: a blocked conductor must wake on a command")
 	}

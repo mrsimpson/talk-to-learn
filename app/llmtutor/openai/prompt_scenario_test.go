@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestSystemMessageFixesAScenarioTheTutorConducts(t *testing.T) {
@@ -31,7 +31,7 @@ func TestSystemMessageFixesAScenarioTheTutorConducts(t *testing.T) {
 	defer srv.Close()
 
 	client := openai.New(testConfig(srv.URL))
-	if _, err := client.Complete(context.Background(), session.LLMRequest{Transcript: transcript}); err != nil {
+	if _, err := client.Complete(context.Background(), llm.Request{Transcript: transcript}); err != nil {
 		t.Fatalf("Complete = %v, want the parsed answer", err)
 	}
 

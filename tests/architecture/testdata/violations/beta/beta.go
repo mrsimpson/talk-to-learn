@@ -1,5 +1,10 @@
-// WHY: violation fixture — bb-beta requires if-alpha but uses alpha/inner instead of the
-// contract package and never imports the contract: an import violation and a requires violation.
+// WHY: violation fixture — bb-beta uses the inside of bb-alpha, and only a blank import keeps its
+// relation to if-alpha alive.
 package beta
 
-import _ "example.com/violations/alpha/inner"
+import (
+	"example.com/violations/alpha/inner"
+	_ "example.com/violations/alpha/port"
+)
+
+type Beta struct{ inner.Inner }

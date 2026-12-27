@@ -1,6 +1,8 @@
 package openai
 
-import "github.com/mrsimpson/talk-to-learn/app/llmtutor/shared"
+import (
+	"github.com/mrsimpson/talk-to-learn/app/llmtutor/prompting"
+)
 
 type chatMessage struct {
 	Role    string `json:"role"`
@@ -27,9 +29,9 @@ type responseFormat struct {
 }
 
 type jsonSchema struct {
-	Name   string             `json:"name"`
-	Strict bool               `json:"strict"`
-	Schema *shared.SchemaNode `json:"schema"`
+	Name   string                `json:"name"`
+	Strict bool                  `json:"strict"`
+	Schema *prompting.SchemaNode `json:"schema"`
 }
 
 type chatChoice struct {

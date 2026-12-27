@@ -11,7 +11,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/voice/audioin"
 )
 
 type scriptSource struct {
@@ -33,8 +33,8 @@ func (s *scriptSource) Read(ctx context.Context) ([]float32, error) {
 // WHY: the port's frame promise — 20 ms at 16 kHz is 320 samples; the sources and the tests
 // slice by this number.
 func TestAudioInFrameSize(t *testing.T) {
-	if voice.AudioFrameSamples != 320 {
-		t.Errorf("AudioFrameSamples = %d, want 320: 20 ms at 16 kHz is the chapter-5 frame promise", voice.AudioFrameSamples)
+	if audioin.AudioFrameSamples != 320 {
+		t.Errorf("AudioFrameSamples = %d, want 320: 20 ms at 16 kHz is the chapter-5 frame promise", audioin.AudioFrameSamples)
 	}
 }
 
@@ -42,7 +42,7 @@ func TestAudioInContractFramesThenEOF(t *testing.T) {
 	f1 := []float32{0.1, 0.2}
 	f2 := []float32{0.3}
 	src := &scriptSource{frames: [][]float32{f1, f2}}
-	var in voice.AudioIn = src
+	var in audioin.AudioIn = src
 
 	got, err := in.Read(context.Background())
 	if err != nil || len(got) != 2 || got[0] != 0.1 {
@@ -63,7 +63,7 @@ func TestAudioInContractContextReachesTheSource(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	src := &ctxCheckingSource{}
-	var in voice.AudioIn = src
+	var in audioin.AudioIn = src
 
 	if _, err := in.Read(ctx); !errors.Is(err, context.Canceled) {
 		t.Errorf("Read with a cancelled context = %v, want the context error: a blocking source must stop", err)

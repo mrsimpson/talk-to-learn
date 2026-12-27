@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"github.com/mrsimpson/talk-to-learn/app/llmtutor/openai"
-	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func newCapturingServer(t *testing.T, got *wireChatRequest) *httptest.Server {
@@ -31,7 +31,7 @@ func newCapturingServer(t *testing.T, got *wireChatRequest) *httptest.Server {
 	}))
 }
 
-func systemMessageOf(t *testing.T, req session.LLMRequest) string {
+func systemMessageOf(t *testing.T, req llm.Request) string {
 	t.Helper()
 	var got wireChatRequest
 	srv := newCapturingServer(t, &got)
@@ -53,7 +53,7 @@ func systemMessageOf(t *testing.T, req session.LLMRequest) string {
 // WHY: this exact substring is the stable contract between RED and GREEN — the live test showed
 // the tutor correcting case and punctuation the learner never produced by hand.
 func TestScenarioPromptTreatsCaseAndPunctuationAsTranscriptArtifacts(t *testing.T) {
-	sys := systemMessageOf(t, session.LLMRequest{Transcript: transcript})
+	sys := systemMessageOf(t, llm.Request{Transcript: transcript})
 	for _, want := range []string{
 		"comes from speech recognition",
 		"never mark the verdict wrong for case or punctuation",
@@ -67,7 +67,7 @@ func TestScenarioPromptTreatsCaseAndPunctuationAsTranscriptArtifacts(t *testing.
 // WHY: the judge already allowed punctuation differences; the live test showed case missing from
 // the tolerance — a repeat that differs only in case is the same sentence to the recognizer.
 func TestJudgePromptTreatsLetterCaseAsAnArtifactToo(t *testing.T) {
-	sys := systemMessageOf(t, session.LLMRequest{
+	sys := systemMessageOf(t, llm.Request{
 		Transcript: "Ich möchte ein Brot kaufen",
 		Target:     "Ich möchte ein Brot kaufen.",
 	})

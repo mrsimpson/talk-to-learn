@@ -46,19 +46,6 @@ func TestResolveDBPathExpandsTilde(t *testing.T) {
 	}
 }
 
-// WHY: the override is a path when it carries a separator, and the binary must be a real path —
-// a ~ override has to expand before it reaches exec.
-func TestResolveBinaryExpandsTilde(t *testing.T) {
-	t.Setenv("HOME", "/fake/home")
-	got, err := resolveBinary("~/bin/piper", "piper")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join("/fake/home", "bin", "piper"); got != want {
-		t.Errorf("resolveBinary(~/bin/piper) = %q, want %q", got, want)
-	}
-}
-
 // WHY: an empty path is the built-in prompt — read nowhere, validated by no one, no error.
 func TestLoadScenarioPromptEmptyPathIsTheBuiltIn(t *testing.T) {
 	got, err := loadScenarioPrompt("")

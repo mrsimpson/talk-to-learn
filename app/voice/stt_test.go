@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mrsimpson/talk-to-learn/app/voice"
+	"github.com/mrsimpson/talk-to-learn/app/voice/stt"
 )
 
 // WHY: the fake answers with a fixed transcript or a fixed error and records what it received —
@@ -19,31 +19,31 @@ import (
 // script is consulted: the M3.1 judge found the real adapter panicking on nil, so the contract
 // carries the rule and every implementation answers it visibly.
 type fakeSTT struct {
-	result voice.Transcript
+	result stt.Transcript
 	err    error
 	calls  int
 	last   []float32
 }
 
-func (f *fakeSTT) Transcribe(_ context.Context, samples []float32) (voice.Transcript, error) {
+func (f *fakeSTT) Transcribe(_ context.Context, samples []float32) (stt.Transcript, error) {
 	f.calls++
 	f.last = samples
 	if len(samples) == 0 {
-		return voice.Transcript{}, errors.New("empty audio")
+		return stt.Transcript{}, errors.New("empty audio")
 	}
 	return f.result, f.err
 }
 
 func TestSTTContractShape(t *testing.T) {
 	samples := []float32{0, 0.5, -0.5, 0}
-	want := voice.Transcript{
+	want := stt.Transcript{
 		Text: "Ich möchte ein Brot kaufen.",
-		Words: []voice.Word{
+		Words: []stt.Word{
 			{Text: "Ich", Start: 0, End: 300 * time.Millisecond, Confidence: 0.9},
 			{Text: "möchte", Start: 300 * time.Millisecond, End: 700 * time.Millisecond, Confidence: 0.8},
 		},
 	}
-	var stt voice.STT = &fakeSTT{result: want}
+	var stt stt.STT = &fakeSTT{result: want}
 
 	got, err := stt.Transcribe(context.Background(), samples)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestSTTContractShape(t *testing.T) {
 
 func TestSTTContractErrorsTravel(t *testing.T) {
 	boom := errors.New("model failed")
-	var stt voice.STT = &fakeSTT{err: boom}
+	var stt stt.STT = &fakeSTT{err: boom}
 
 	got, err := stt.Transcribe(context.Background(), []float32{0})
 	if !errors.Is(err, boom) {
@@ -67,11 +67,11 @@ func TestSTTContractErrorsTravel(t *testing.T) {
 	}
 }
 
-// WHY: empty audio is a caller bug — a VAD flush with no speech reaches a pump — and the M3.1
+// WHY: empty audio is a caller bug — a VAD flush with no speech reaches the voice — and the M3.1
 // judge found the whisper adapter crashing on it inside the binding; the contract answers it
-// visibly with an error beside a zero transcript, so a pump logs and moves on.
+// visibly with an error beside a zero transcript, so the voice logs and moves on.
 func TestSTTContractEmptyInputIsRejected(t *testing.T) {
-	var stt voice.STT = &fakeSTT{result: voice.Transcript{Text: "must not appear"}}
+	var stt stt.STT = &fakeSTT{result: stt.Transcript{Text: "must not appear"}}
 	for name, in := range map[string][]float32{"nil": nil, "empty": {}} {
 		got, err := stt.Transcribe(context.Background(), in)
 		if err == nil {
@@ -85,8 +85,8 @@ func TestSTTContractEmptyInputIsRejected(t *testing.T) {
 
 func TestSTTContractSamplesArriveUnmodified(t *testing.T) {
 	samples := []float32{0.25, -0.75, 0}
-	f := &fakeSTT{result: voice.Transcript{Text: "x"}}
-	var stt voice.STT = f
+	f := &fakeSTT{result: stt.Transcript{Text: "x"}}
+	var stt stt.STT = f
 
 	if _, err := stt.Transcribe(context.Background(), samples); err != nil {
 		t.Fatalf("Transcribe = %v", err)

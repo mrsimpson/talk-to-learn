@@ -31,12 +31,15 @@ The program has these building blocks (details in chapter 5):
 - **Learner.** A pure capability model: level, error patterns, vocabulary. It constrains the LLM and
   checks its replies.
 - **Voice.** The real-time speech flow: microphone, voice detection, endpointing, transcription,
-  sentence splitting, synthesis, word timing and playback.
-- **Session.** The conductor that executes the conversation's effects through the ports and
-  publishes the event stream.
-- **Adapters.** Local and remote implementations of the engine, device, storage and UI ports.
+  sentence splitting, synthesis and playback. It builds its engines and decides what is spoken.
+- **Session.** The conductor that executes the conversation's effects and publishes the event
+  stream. It owns the contracts through which the blocks around it are reached.
+- **LLM tutor.** Fulfils the session's requests with a language model, local or remote.
+- **Store, vocabulary file and terminal UI.** Persistence, a readable list of learned words, and the
+  first user interface, each behind a contract of the session.
 - **Model manager.** Downloads and verifies models and engine libraries on first use.
-- **Composition root.** The program itself: reads the configuration and wires the parts together.
+- **Composition root.** The program itself: reads the configuration and constructs the blocks of the
+  first level. A block constructs its own parts, such as the engines of the voice.
 
 ## Technology and communication approach
 

@@ -8,6 +8,9 @@ import (
 
 	"github.com/mrsimpson/talk-to-learn/app/learner"
 	"github.com/mrsimpson/talk-to-learn/app/session"
+	"github.com/mrsimpson/talk-to-learn/app/session/events"
+	"github.com/mrsimpson/talk-to-learn/app/session/input"
+	"github.com/mrsimpson/talk-to-learn/app/session/llm"
 )
 
 func TestAPracticeSentenceCarriesItsParts(t *testing.T) {
@@ -15,16 +18,16 @@ func TestAPracticeSentenceCarriesItsParts(t *testing.T) {
 	clock := newFakeClock()
 	src := &fakeSource{log: log, clock: clock}
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Guten Tag"}},
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandSpeakLast}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Guten Tag"}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandSpeakLast}},
 	}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
-	fl.script = []fakeLLMStep{{answer: session.LLMAnswer{
+	fl.script = []fakeLLMStep{{answer: llm.Answer{
 		Verdict:  "correct",
-		Guidance: session.Guidance{Scenario: session.BilingualText{MotherTongue: "You are in a café."}},
-		Translation: session.Translation{
-			Full: session.BilingualText{Target: "Mit Milch oder Zitrone?"},
-			Parts: []session.BilingualText{
+		Guidance: llm.Guidance{Scenario: llm.BilingualText{MotherTongue: "You are in a café."}},
+		Translation: llm.Translation{
+			Full: llm.BilingualText{Target: "Mit Milch oder Zitrone?"},
+			Parts: []llm.BilingualText{
 				{Target: "mit Milch", MotherTongue: "with milk"},
 				{Target: "oder", MotherTongue: ""},
 				{Target: "Zitrone", MotherTongue: "lemon"},
@@ -51,19 +54,19 @@ func TestAPracticeSentenceCarriesItsParts(t *testing.T) {
 
 	last := listener.events[len(listener.events)-1]
 	for _, e := range listener.events {
-		if e.Kind == session.KindExpressions {
+		if e.Kind == events.KindExpressions {
 			last = e
 		}
 	}
-	met := []session.Part{{Text: "Zitrone", Meaning: "lemon", Met: 1}, {Text: "mit Milch", Meaning: "with milk", Met: 1}}
-	if last.Kind != session.KindExpressions || !reflect.DeepEqual(last.Expressions, met) {
+	met := []events.Part{{Text: "Zitrone", Meaning: "lemon", Met: 1}, {Text: "mit Milch", Meaning: "with milk", Met: 1}}
+	if last.Kind != events.KindExpressions || !reflect.DeepEqual(last.Expressions, met) {
 		t.Errorf("last list = %+v, want %v", last, met)
 	}
 
-	want := []session.Part{{Text: "mit Milch", Meaning: "with milk"}, {Text: "Zitrone", Meaning: "lemon"}}
+	want := []events.Part{{Text: "mit Milch", Meaning: "with milk"}, {Text: "Zitrone", Meaning: "lemon"}}
 	practice := 0
 	for _, e := range listener.events {
-		if e.Kind != session.KindTutorText {
+		if e.Kind != events.KindTutorText {
 			continue
 		}
 		if !e.Practice {
@@ -101,15 +104,15 @@ func TestTheListHoldsEarlierRunsAndCountsARepeatedLineOnce(t *testing.T) {
 	clock := newFakeClock()
 	src := &fakeSource{log: log, clock: clock}
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandListExpressions}},
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Guten Tag"}},
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "What does that mean?"}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandListExpressions}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Guten Tag"}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "What does that mean?"}},
 	}
-	line := fakeLLMStep{answer: session.LLMAnswer{
+	line := fakeLLMStep{answer: llm.Answer{
 		Verdict: "correct",
-		Translation: session.Translation{
-			Full:  session.BilingualText{Target: "Mit Milch?"},
-			Parts: []session.BilingualText{{Target: "Mit Milch?", MotherTongue: "with milk"}},
+		Translation: llm.Translation{
+			Full:  llm.BilingualText{Target: "Mit Milch?"},
+			Parts: []llm.BilingualText{{Target: "Mit Milch?", MotherTongue: "with milk"}},
 		},
 	}}
 	fl := &fakeLLM{t: t, log: log, clock: clock, source: src}
@@ -130,13 +133,13 @@ func TestTheListHoldsEarlierRunsAndCountsARepeatedLineOnce(t *testing.T) {
 		t.Fatalf("Run = %v, want nil", err)
 	}
 
-	var got [][]session.Part
+	var got [][]events.Part
 	for _, e := range listener.events {
-		if e.Kind == session.KindExpressions {
+		if e.Kind == events.KindExpressions {
 			got = append(got, e.Expressions)
 		}
 	}
-	want := [][]session.Part{
+	want := [][]events.Part{
 		{{Text: "mit Milch", Meaning: "with milk", Met: 1}},
 		{{Text: "Mit Milch", Meaning: "with milk", Met: 2}},
 	}
@@ -153,25 +156,25 @@ func TestThePartnersLineAndTheLearnersSentenceStayApart(t *testing.T) {
 	clock := newFakeClock()
 	src := &fakeSource{log: log, clock: clock}
 	src.script = []inputStep{
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "I want to see a doctor"}},
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandListenAgain}},
-		{input: session.Input{Kind: session.InputCommand, Command: session.CommandSpeakLast}},
-		{input: session.Input{Kind: session.InputTurnEnd, Text: "Ja, um zehn."}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "I want to see a doctor"}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandListenAgain}},
+		{input: input.Input{Kind: input.KindCommand, Command: input.CommandSpeakLast}},
+		{input: input.Input{Kind: input.KindTurnEnd, Text: "Ja, um zehn."}},
 	}
-	llm := &recordingLLM{t: t, log: log, clock: clock, source: src}
-	llm.script = []fakeLLMStep{{answer: session.LLMAnswer{
+	model := &recordingLLM{t: t, log: log, clock: clock, source: src}
+	model.script = []fakeLLMStep{{answer: llm.Answer{
 		Verdict: "correct",
-		Partner: session.BilingualText{Target: "Haben Sie einen Termin?", MotherTongue: "Do you have an appointment?"},
-		Translation: session.Translation{
-			Full:  session.BilingualText{Target: "Ja, um zehn Uhr.", MotherTongue: "Yes, at ten."},
-			Parts: []session.BilingualText{{Target: "um zehn Uhr", MotherTongue: "at ten"}},
+		Partner: llm.BilingualText{Target: "Haben Sie einen Termin?", MotherTongue: "Do you have an appointment?"},
+		Translation: llm.Translation{
+			Full:  llm.BilingualText{Target: "Ja, um zehn Uhr.", MotherTongue: "Yes, at ten."},
+			Parts: []llm.BilingualText{{Target: "um zehn Uhr", MotherTongue: "at ten"}},
 		},
-	}}, {answer: session.LLMAnswer{Verdict: "correct"}}}
+	}}, {answer: llm.Answer{Verdict: "correct"}}}
 	listener := &recordingListener{}
 	s := session.New(session.Deps{
 		User: "learner-1", Inputs: src,
 		Voice: &fakeVoice{t: t, log: log, clock: clock}, Speaker: &fakeVoice{t: t, log: log, clock: clock},
-		LLM: llm, Store: &recordingStore{log: log, profile: learner.NewProfile()}, Clock: clock, Listener: listener,
+		LLM: model, Store: &recordingStore{log: log, profile: learner.NewProfile()}, Clock: clock, Listener: listener,
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -179,19 +182,19 @@ func TestThePartnersLineAndTheLearnersSentenceStayApart(t *testing.T) {
 		t.Fatalf("Run = %v, want nil", err)
 	}
 
-	partner := session.Event{Kind: session.KindTutorText, Text: "Haben Sie einen Termin?", Partner: true, Translation: "Do you have an appointment?"}
-	own := session.Event{Kind: session.KindTutorText, Text: "Ja, um zehn Uhr.", Practice: true, Translation: "Yes, at ten.", Parts: []session.Part{{Text: "um zehn Uhr", Meaning: "at ten"}}}
-	var got []session.Event
+	partner := events.Event{Kind: events.KindTutorText, Text: "Haben Sie einen Termin?", Partner: true, Translation: "Do you have an appointment?"}
+	own := events.Event{Kind: events.KindTutorText, Text: "Ja, um zehn Uhr.", Practice: true, Translation: "Yes, at ten.", Parts: []events.Part{{Text: "um zehn Uhr", Meaning: "at ten"}}}
+	var got []events.Event
 	for _, e := range listener.events {
-		if e.Kind == session.KindTutorText {
+		if e.Kind == events.KindTutorText {
 			got = append(got, e)
 		}
 	}
 	// WHY: the turn, then listen-again (the partner), then speak-last (the learner's sentence).
-	if want := []session.Event{partner, own, partner, own}; !reflect.DeepEqual(got, want) {
+	if want := []events.Event{partner, own, partner, own}; !reflect.DeepEqual(got, want) {
 		t.Errorf("tutor texts:\n got  %+v\n want %+v", got, want)
 	}
-	history := llm.requests[1].History
+	history := model.requests[1].History
 	if want := "Haben Sie einen Termin? [suggested to the learner: Ja, um zehn Uhr.]"; len(history) != 2 || history[1].Content != want {
 		t.Errorf("history = %+v, want the suggestion marked: %q", history, want)
 	}
