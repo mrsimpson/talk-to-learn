@@ -1,0 +1,22 @@
+# golangci-lint, the version pinned in the Makefile. The default linters run; the exceptions below
+# are calls whose error has no reader.
+version: "2"
+
+linters:
+  settings:
+    errcheck:
+      exclude-functions:
+        # Closing what was only read, and removing a temporary file. (*os.File).Close is left out on
+        # purpose: on a written file it can be the only sign that the data is not on the disk.
+        - (io.Closer).Close
+        - (*database/sql.Rows).Close
+        - os.Remove
+  exclusions:
+    rules:
+      # A test asserts on the result; a failed fixture call shows there.
+      - path: _test\.go
+        linters: [errcheck]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

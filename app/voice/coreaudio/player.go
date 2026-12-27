@@ -48,7 +48,7 @@ func (p *Player) Play(ctx context.Context, audio []byte) error {
 	path := f.Name()
 	defer os.Remove(path)
 	if _, err := f.Write(audio); err != nil {
-		f.Close()
+		_ = f.Close()
 		return fmt.Errorf("coreaudio: write temp audio: %w", err)
 	}
 	if err := f.Close(); err != nil {

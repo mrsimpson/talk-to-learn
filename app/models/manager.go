@@ -77,23 +77,23 @@ func download(ctx context.Context, client *http.Client, model catalog.Model, pat
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, model.URL, nil)
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return "", fmt.Errorf("models: build request: %w", err)
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		f.Close()
+		_ = f.Close()
 		return "", fmt.Errorf("models: download %s: %w", model.Name, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		f.Close()
+		_ = f.Close()
 		return "", fmt.Errorf("models: download %s from %s: %s", model.Name, model.URL, res.Status)
 	}
 
 	hash := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(f, hash), res.Body); err != nil {
-		f.Close()
+		_ = f.Close()
 		return "", fmt.Errorf("models: download %s: %w", model.Name, err)
 	}
 	if err := f.Close(); err != nil {

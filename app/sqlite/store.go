@@ -47,7 +47,7 @@ func New(dbPath string, seed learner.Profile, targetLanguage string) (*Store, er
 	// failing with "database is locked", which a local single-user run never needs more than one.
 	db.SetMaxOpenConns(1)
 	if err := migrate(db); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, err
 	}
 	return &Store{db: db, seed: seed, lang: targetLanguage}, nil

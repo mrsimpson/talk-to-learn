@@ -558,7 +558,7 @@ func (m *Model) toggleList() {
 	// WHY: the session sends the list by itself once it was sent or grew, so only the first look
 	// has to ask.
 	if m.expressions() == nil {
-		_ = m.shell.KeyPress(KeyExpressions)
+		m.shell.KeyPress(KeyExpressions)
 	}
 }
 

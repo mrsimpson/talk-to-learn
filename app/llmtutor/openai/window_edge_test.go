@@ -29,7 +29,7 @@ func TestErrorExcerptRedactsAKeyFragmentAtTheWindowEdge(t *testing.T) {
 	shrink := len(key) - len("[redacted]")
 
 	readWindow := excerptCap + len(key) + 1
-	if !(secondStart < readWindow && secondStart+len(key) > readWindow) {
+	if secondStart >= readWindow || secondStart+len(key) <= readWindow {
 		t.Fatalf("geometry: the second key at bytes %d..%d must straddle the read window edge %d",
 			secondStart, secondStart+len(key)-1, readWindow)
 	}

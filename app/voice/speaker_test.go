@@ -147,7 +147,7 @@ func TestSpeakerPlaysTheFirstSentenceWhileTheRestIsSynthesized(t *testing.T) {
 	if iS1 < 0 || iS2 < 0 || iS3 < 0 {
 		t.Fatalf("not every sentence was synthesized: %q", events)
 	}
-	if !(iS1 < iS2 && iS2 < iS3) {
+	if iS1 >= iS2 || iS2 >= iS3 {
 		t.Errorf("synthesis order = %q, want the sentences in order", events)
 	}
 	var plays []int
@@ -159,7 +159,7 @@ func TestSpeakerPlaysTheFirstSentenceWhileTheRestIsSynthesized(t *testing.T) {
 	if len(plays) != 3 {
 		t.Fatalf("plays = %d, want 3: %q", len(plays), events)
 	}
-	if !(iS1 < plays[0] && iS2 < plays[1] && iS3 < plays[2]) {
+	if iS1 >= plays[0] || iS2 >= plays[1] || iS3 >= plays[2] {
 		t.Errorf("a sentence was played before it was synthesized: %q", events)
 	}
 	for _, e := range events {

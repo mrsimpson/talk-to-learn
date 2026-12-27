@@ -41,27 +41,28 @@ func (s *Shell) Publish(e events.Event) {
 	s.events = append(s.events, e)
 }
 
-func (s *Shell) KeyPress(key Key) error {
+func (s *Shell) KeyPress(key Key) {
 	switch key {
 	case KeyCtrlC:
 		s.cancel()
-		return nil
+		return
 	case KeyMute:
 		// WHY: the mute belongs to the voice and is no session command — it flips the mic mute in-process and
 		// never reaches the sink (the conductor never learns of it).
 		if s.muteToggle != nil {
 			s.muted = s.muteToggle()
 		}
-		return nil
+		return
 	case KeyVoiceMode:
 		// WHY: the mode belongs to the voice and is no session command — it cycles the voice mode in-process
 		// and never reaches the sink (the conductor never learns of it).
 		if s.voiceModeToggle != nil {
 			s.voiceMode = s.voiceModeToggle()
 		}
-		return nil
+		return
 	}
-	return HandleKey(s.ctx, key, s.sink, s.cancel)
+	// WHY: the only error is a command after the end of the run, when nobody is left to act on it.
+	_ = HandleKey(s.ctx, key, s.sink, s.cancel)
 }
 
 // WHY: the wiring installs the toggle — the 'm' key flips the mic mute through it.

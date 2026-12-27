@@ -16,6 +16,7 @@ code, read the design constraints in `.vibe/docs/design.md`; for the structure, 
 | `make hooks` | Installs the pre-commit hook of this repository. Run it once per clone. |
 | `make build` | Builds the program into `bin/`. |
 | `make lint` | Checks formatting (`gofmt`), runs `go vet` and, if installed, `golangci-lint`. |
+| `make lint-tools` | Installs the version of `golangci-lint` that CI uses. |
 | `make test` | Runs all tests, including the architecture test. |
 | `make arc42` | Validates `docs/architecture/` strictly: warnings and hints fail. |
 | `make arch` | Does `make arc42`, then runs the architecture test alone. |

@@ -5,6 +5,8 @@ VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
 # The arc42 CLI is pinned: the architecture documents and the architecture test use this version.
 ARC42 ?= npx -y @doctc/arc42@0.38.0
+# golangci-lint is pinned too, so that CI and every computer report the same (.golangci.yml).
+GOLANGCI_VERSION ?= v2.14.0
 
 # whisper.cpp is the STT engine behind app/voice/whisper (cgo); the binary links it statically. The
 # commit is pinned — change it on purpose, never by a fresh clone.
@@ -22,7 +24,7 @@ WHISPER_NATIVE ?= ON
 export CGO_CFLAGS := -O2 -g -I$(WHISPER_DIR)/include -I$(WHISPER_DIR)/ggml/include
 export CGO_LDFLAGS := -O2 -g -L$(WHISPER_BUILD)/src -L$(WHISPER_BUILD)/ggml/src -L$(WHISPER_BUILD)/ggml/src/ggml-metal -L$(WHISPER_BUILD)/ggml/src/ggml-blas
 
-.PHONY: all build run vet lint test arc42 arch docs docs-serve check pre-commit hooks clean whisper
+.PHONY: all build run vet lint lint-tools test arc42 arch docs docs-serve check pre-commit hooks clean whisper
 all: build
 
 # Builds or verifies the pinned whisper.cpp checkout and its static libraries. Every go target
@@ -62,6 +64,10 @@ run: build
 
 vet: whisper
 	$(GO) vet ./...
+
+# Installs the pinned golangci-lint into GOBIN (or GOPATH/bin). CI runs it before the checks.
+lint-tools:
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
 
 # Formatting and static checks. golangci-lint runs too if it is installed.
 lint: whisper
