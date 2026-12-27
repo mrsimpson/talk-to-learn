@@ -32,8 +32,8 @@ path: app
   the parent knows it. A contract marked `x-visibility: internal` is for its owner and the owner's
   children.
 - **Calling and implementing are different relations.** `requires` names every contract a block
-  depends on; `x-realizes` names those among them that it implements. In the diagrams a dashed arrow
-  implements a contract, and a solid arrow calls it.
+  depends on; `x-realizes` names those among them that it implements. The diagrams draw them as
+  solid and dotted arrows; the legend is below the first diagram.
 - **A helper names its users.** Pure functions that blocks of different parents need are a block without
   a contract. Its `x-used-by` lists the only blocks that may use it. It depends on nothing.
 - **The pure core needs no contract package.** The learner model and the conversation do no I/O and have
@@ -102,6 +102,16 @@ flowchart TB
     bb_store_sqlite -->|if-learner| bb_learner
     bb_voice -->|if-models| bb_models
 ```
+
+How to read the arrows, here and in the detail diagrams:
+
+| Arrow | Meaning | Who calls at run time | Example |
+|---|---|---|---|
+| Solid | The block uses the contract: it calls it or needs its types | The block at the start of the arrow | The voice pushes a finished turn into the session through `if-input` |
+| Dotted | The block implements the contract | The block at the tip of the arrow | The session lets the voice speak through `if-speech` |
+
+Every arrow points to the block that owns the contract. It shows the dependency in the code, not the
+direction of the call: along a dotted arrow the call runs against the arrow.
 
 ## Learner
 
