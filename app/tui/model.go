@@ -406,7 +406,7 @@ func (m *Model) helpBox() string {
 		row("r", "repeat the last practice sentence"),
 		row("l", "hear your partner's last sentence again"),
 		row("s", "hear the sentence you can say"),
-		row("+", "show or hide the parts of your sentence and what your partner said"),
+		row("+", "explain both sentences of the turn"),
 		row("#", "list all expressions you have met"),
 		row("v", "cycle the voice mode: silent, conversation, hands-off"),
 		row("m", "mute or unmute the microphone"),

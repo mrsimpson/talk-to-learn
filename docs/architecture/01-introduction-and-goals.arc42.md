@@ -36,6 +36,6 @@ quality catalog with priorities and measurable scenarios.
 
 | Role | Contact | Expectations |
 |------|---------|--------------|
-| Learner (first user: the product owner) | — | Natural, low-latency conversation; strict, understandable feedback; privacy of recorded speech |
+| Learner (first user: the product owner) | — | Natural, low-latency conversation with a partner; understandable correction; privacy of recorded speech |
 | Product owner / developer | — | Local-first operation, easily exchangeable engines, a path to client-server later, a clear architecture to extend |
 | Remote provider operators | — | Used only on explicit opt-in by the learner |

@@ -34,8 +34,8 @@ mitigation: Spike with deliberately wrong input; use word confidences; never pri
 ## Unreliable Structured LLM Answers
 
 The conversation relies on a structured answer from the LLM: the verdict, the instruction layer
-(mother-tongue feedback and scenario) and the practice layer (the sentence to repeat with its
-glosses). A malformed or wrong answer must not corrupt state or end verification wrongly; the
+(mother-tongue feedback and scenario), the partner's line and the practice layer (the learner's
+sentence with its glosses). The model may also mix up the two speakers. A malformed or wrong answer must not corrupt state or end verification wrongly; the
 schema is enforced by grammar-constrained decoding on the server, and the adapter fails visibly
 rather than guessing when an answer does not decode. Streaming a structured verdict together
 with the reply text, and whether judging and replying are one or two calls, are open.
