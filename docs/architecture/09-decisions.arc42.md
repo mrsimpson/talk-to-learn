@@ -48,7 +48,8 @@ addresses: qg-portability
 
 Sentences are transcribed during the pause that learners need anyway. After the confirmed end of
 the turn, the LLM streams its reply, each finished sentence goes to TTS, and playback starts with
-the first one. Speculative LLM start was weighed and is not built now, but the stage design keeps
+the first one. The stream from the LLM and the interruption by the learner are planned
+(`concept-turn-pipeline`). Speculative LLM start was weighed and is not built now, but the stage design keeps
 it possible. A sequential batch pipeline is the closest alternative; its latency is estimated, not
 measured.
 
@@ -109,7 +110,7 @@ addresses: qg-portability, con-single-user-first
 The learner directs the conversation by speaking; there are no fixed lessons. A small pure state
 machine owns the modes and the invariants: it sets the target of the correction loop and moves
 between the modes, and capability data changes only from judged evidence. How a repeat is checked is
-refined by `dec-llm-judge`. The LLM supplies content and intent in a structured answer. A
+refined by `dec-llm-judge`. The LLM supplies the content in a structured answer. A
 fixed lesson machine and a fully LLM-driven flow were compared; the first violates the product
 principle, the second cannot guarantee strict correction.
 
@@ -121,7 +122,7 @@ id: dec-conversation-machine
 title: Conversation as a Deterministic State Machine with LLM Content
 status: accepted
 date: 2026-12-15
-addresses: qg-i18n, qg-extensibility, risk-stt-masks-errors, risk-structured-llm, risk-capability-model, risk-intent
+addresses: qg-i18n, qg-extensibility, risk-stt-masks-errors, risk-structured-llm, risk-capability-model
 :::
 ```
 

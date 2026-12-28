@@ -17,7 +17,7 @@ addresses: qg-performance, qg-portability, qg-i18n, qg-extensibility
 
 | Quality goal | Approach | Decision |
 |---|---|---|
-| Performance (`qg-performance`) | The turn runs through a streaming pipeline of cancellable stages. Sentences are transcribed during the learner's pause. The LLM streams, and each finished sentence goes to TTS, so playback starts with the first one. Every stage emits timing events. A capability test benchmarks a device. | `dec-turn-pipeline` |
+| Performance (`qg-performance`) | The turn runs through a streaming pipeline of cancellable stages. Sentences are transcribed during the learner's pause. Playback starts with the first synthesized sentence, while the next one is synthesized. Planned: the LLM streams its reply sentence by sentence, and the learner can interrupt the tutor. Every stage emits timing events. | `dec-turn-pipeline` |
 | Portability (`qg-portability`) | One Go program, no language runtime to install. Models and engine libraries are downloaded on first use with pinned checksums. The core talks to the UI through events and commands, and to storage through a user-scoped repository. Contracts are language-neutral data. | `dec-go`, `dec-tui`, `dec-core-seams` |
 | Internationalization (`qg-i18n`) | Mother tongue and target language are configuration. Prompts, evaluation rubric, text normalization, user-visible texts and the choice of models and voices are data in language packs and locale files. | `dec-engine-ports` |
 | Extensibility (`qg-extensibility`) | Every engine type is a port with local and remote adapters, chosen by configuration per engine type and per language. Local is the default; remote is opt-in. An embedded LLM adapter covers devices where no LLM server can be installed. | `dec-engine-ports` |

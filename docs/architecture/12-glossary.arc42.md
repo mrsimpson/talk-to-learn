@@ -108,7 +108,7 @@ The verdict is part of the structured answer that the conversation relies on.
 :::glossary-term
 id: term-verdict
 title: Verdict
-definition: The LLM's judgement of a learner answer, delivered together with an expected result and the learner's intent in a structured answer.
+definition: The LLM's judgement of a learner answer, delivered together with an expected result in a structured answer.
 :::
 ```
 
@@ -121,18 +121,6 @@ The machine sets the target and leads through the loop; the LLM only judges a ne
 id: term-correction-loop
 title: Correction Loop
 definition: The mode in which the learner repeats an expected result until the repeat matches it by rule or the LLM accepts it as a near miss.
-:::
-```
-
-## Intent
-
-The learner redirects only by speaking, so the intent comes from the LLM.
-
-```arc42
-:::glossary-term
-id: term-intent
-title: Intent
-definition: What the learner wants next, as understood by the LLM from natural speech, for example to continue, to change the situation or to stop.
 :::
 ```
 

@@ -112,6 +112,11 @@ How to read the arrows, here and in the detail diagrams:
 Every arrow points to the block that owns the contract. It shows the dependency in the code, not the
 direction of the call: along a dotted arrow the call runs against the arrow.
 
+A contract that only its owner calls, such as `if-llm`, therefore has dotted arrows only. The session does
+not know who implements it: the composition root constructs the implementations and passes them to the
+constructor of the session (constructor injection). Chapter 6 shows this in the program start, and the
+calls in the other scenarios.
+
 A part drawn inside the frame of a block often implements a contract of that block, such as the
 microphone for the voice. The frame says so already, so there is no arrow; the section of the part
 names the contract.
@@ -204,6 +209,10 @@ no SQL.
 It owns the five contracts of its surroundings: one for what enters (`if-input`), one for what it
 publishes (`if-events`) and three for what it calls (`if-llm`, `if-store`, `if-speech`).
 
+It constructs none of the implementations and looks none of them up. Its constructor receives one for
+each of the contracts that it calls, from the composition root in the program and as fakes in the tests
+(constructor injection).
+
 ```arc42
 :::building-block
 id: bb-session
@@ -273,9 +282,8 @@ sentence the learner can answer with, or on a wrong verdict the sentence to repe
 word-part glosses. The conductor reduces the answer to the machine's language-blind
 input; clients consume the layers separately. The same port judges a near-miss repeat: a
 request that names a target asks for a verdict on the transcript against it and carries no
-history. The request is one-shot today; streaming
-(ADR 0003), capability constraints (adaptation-loop concept) and redirect intent join
-the contract as those land.
+history. A scenario request carries the difficulty that the reply has
+to keep to. The request is one-shot; a streamed answer is planned (`concept-turn-pipeline`).
 
 ```arc42
 :::interface
@@ -311,7 +319,8 @@ the text into sentences, synthesis and playback, so that the first sentence is h
 synthesized.
 
 Both directions are one block because they depend on each other. While the tutor speaks, the microphone
-hears the tutor, so the voice drops what it hears until the speech has ended. The voice also owns what the
+hears the tutor, so the voice drops what it hears until the speech has ended. That the learner can
+interrupt the tutor by speaking (barge-in) is planned (`concept-turn-pipeline`). The voice also owns what the
 learner sets about the audio: the muted microphone and the voice mode. The voice alone decides, from the
 mode and the layer of a text, whether the text is spoken; a sentence that the learner asks for by key is
 spoken in every mode. It knows the layers, but nothing about why a text has one.

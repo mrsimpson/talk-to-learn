@@ -90,7 +90,7 @@ Rules that keep speculation possible:
 2. **Stages are cancellable and side-effect free until their output is accepted.** Nothing is
    played or stored from a stage before the turn is confirmed.
 3. **Every stage emits timing events.** The time from confirmed end to first audio is measured
-   per turn and per stage (see `qs-capability-test`).
+   per turn and per stage.
 
 Revisit this decision if the measured latency of B misses the target (then consider C), or if
 A meets it (then consider A for its simplicity).

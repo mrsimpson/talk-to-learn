@@ -6,14 +6,15 @@ Ordered by severity. Risks marked with a spike are verified early in the Plan an
 
 All stages of a turn must fit into less than 3 s from the confirmed end of the turn on local
 engines. Estimates, not measurements, say that a streaming pipeline can do it; a slower machine or
-a slow embedded LLM may not.
+a slow embedded LLM may not. Until the reply streams from the LLM, the learner waits for the complete
+answer, so the risk is higher today.
 
 ```arc42
 :::risk
 id: risk-latency
 title: Turn Latency Target Missed
 severity: high
-mitigation: Streaming pipeline with timing events per stage (dec-turn-pipeline); early end-to-end measurement spike; capability test that recommends remote engines; speculative start kept possible
+mitigation: Streaming pipeline with timing events per stage (dec-turn-pipeline); early end-to-end measurement spike; remote engines on explicit opt-in; speculative start kept possible
 :::
 ```
 
@@ -87,7 +88,7 @@ language and the latency goal.
 id: risk-embedded-model
 title: Embedded Model Too Weak or Too Slow
 severity: medium
-mitigation: Evaluate candidate models with test sets of faulty learner sentences; capability test reports per device; remote LLM on explicit opt-in as fallback
+mitigation: Evaluate candidate models with test sets of faulty learner sentences; stage timings in every session; remote LLM on explicit opt-in as fallback
 :::
 ```
 
@@ -116,20 +117,6 @@ id: risk-capability-model
 title: Capability Model Misleads the Adaptation
 severity: medium
 mitigation: Slow-moving estimates based on evidence only; the model is a pure module that is replaced without touching others; review with real sessions
-:::
-```
-
-## Wrong Intent from Natural Speech
-
-The learner redirects only by speaking, and the LLM reports the intent. A wrong intent derails the
-conversation.
-
-```arc42
-:::risk
-id: risk-intent
-title: Wrong Intent from Natural Speech
-severity: medium
-mitigation: Cheap recovery by speaking; conversation never changes capability data from an intent alone; observe in real sessions
 :::
 ```
 

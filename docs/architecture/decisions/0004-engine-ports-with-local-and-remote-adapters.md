@@ -99,8 +99,7 @@ Negative:
   every device. The embedded LLM adapter covers those devices, but it adds risks: it must coexist
   with whisper.cpp in one program (both contain the ggml library, and two statically linked
   copies can clash), it needs a quantized model that fits the memory and the latency target of the
-  device, and its acceleration differs per platform (Metal, CUDA, Vulkan). The capability test
-  reports what a device can run.
+  device, and its acceleration differs per platform (Metal, CUDA, Vulkan).
 - Remote adapters send learner data to a third party. Opt-in must be explicit per engine type
   (`qs-remote-opt-in`).
 
