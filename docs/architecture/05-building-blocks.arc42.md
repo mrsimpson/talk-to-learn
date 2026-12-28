@@ -112,6 +112,11 @@ How to read the arrows, here and in the detail diagrams:
 Every arrow points to the block that owns the contract. It shows the dependency in the code, not the
 direction of the call: along a dotted arrow the call runs against the arrow.
 
+A contract that only its owner calls, such as `if-llm`, therefore has dotted arrows only. The session does
+not know who implements it: the composition root constructs the implementations and passes them to the
+constructor of the session (constructor injection). Chapter 6 shows this in the program start, and the
+calls in the other scenarios.
+
 A part drawn inside the frame of a block often implements a contract of that block, such as the
 microphone for the voice. The frame says so already, so there is no arrow; the section of the part
 names the contract.
@@ -203,6 +208,10 @@ no SQL.
 
 It owns the five contracts of its surroundings: one for what enters (`if-input`), one for what it
 publishes (`if-events`) and three for what it calls (`if-llm`, `if-store`, `if-speech`).
+
+It constructs none of the implementations and looks none of them up. Its constructor receives one for
+each of the contracts that it calls, from the composition root in the program and as fakes in the tests
+(constructor injection).
 
 ```arc42
 :::building-block
