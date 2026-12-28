@@ -1,7 +1,7 @@
 package voice_test
 
 // WHY: the WAV source is if-audio-in for files — the plan's M3 acceptance ("WAV-driven tests
-// produce sentence events") and the dev capability test's input. The tests build their own
+// produce sentence events") and the input of the pipeline test. The tests build their own
 // small fixtures so the frame geometry is known exactly, and pin the source's refusals: a
 // wrong-shaped file fails loudly instead of being silently misread.
 

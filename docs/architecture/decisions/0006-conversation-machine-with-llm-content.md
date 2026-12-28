@@ -9,6 +9,10 @@ Accepted (2026-12-16, user review)
 Amended by [record 7](0007-let-the-llm-judge-near-miss-repeats.md): an exact repeat still ends the
 correction loop by comparison, a near miss is judged by the LLM.
 
+Amended (2026-12-28): the LLM reports no separate intent, and the machine has no mode for redirecting.
+The LLM answers a wish of the learner with the new situation, and the history of the conversation keeps
+it. Where this record speaks of the intent, it no longer applies.
+
 Part of chapter 9: [09-decisions.arc42.md](../09-decisions.arc42.md), decision `dec-conversation-machine`.
 
 ## Context

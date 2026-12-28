@@ -12,7 +12,7 @@ import (
 )
 
 // WHY: the WAV file source for if-audio-in — the plan's M3 acceptance ("WAV-driven tests
-// produce sentence events") and the dev capability test's input. The whole file is read at
+// produce sentence events") and the input of the pipeline test. The whole file is read at
 // open: audio fixtures are small, and a fully loaded source has no partial-read state and
 // nothing to close but the name.
 type WAVSource struct {

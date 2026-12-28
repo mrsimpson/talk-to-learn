@@ -41,10 +41,17 @@ category: behavior
 ## Turn Pipeline
 
 A turn is processed by cancellable stages (`dec-turn-pipeline`). Work that can happen during the
-learner's pause happens there. After the end of the turn is confirmed, the reply streams from the LLM
-to speech synthesis to playback sentence by sentence. Every stage takes a context, stops when the
-learner speaks again and emits a timing event. Stage outputs carry the identity of the turn state
-they were computed from, which keeps speculative work possible later.
+learner's pause happens there: each sentence is transcribed as soon as it ends. The LLM delivers its
+answer in one piece. The voice splits each text into sentences and synthesizes the next one while the
+current one plays. Every stage takes a context, stops when the program ends and emits a timing event.
+
+Two parts of the pipeline are planned:
+
+- **Sentence by sentence from the LLM.** The reply streams from the LLM, and each finished sentence goes to
+  speech synthesis at once. The first audio then no longer waits for the complete answer.
+- **Barge-in.** The learner interrupts the tutor by speaking, and all running stages stop. Until then the
+  voice drops what it hears while the tutor speaks. Stage outputs then carry the identity of the turn
+  they were computed from, so that outdated ones can be dropped.
 
 ```arc42
 :::concept

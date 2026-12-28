@@ -62,7 +62,8 @@ priority: medium
 ## Performance — Local Turn
 
 All three engines run locally. The measured time starts when the end of the student's turn is
-confirmed, so the deliberately long silence tolerance for learners is reported separately.
+confirmed, so the deliberately long silence tolerance for learners is reported separately. The metric
+is the target; the streamed reply that serves it is planned (`concept-turn-pipeline`).
 
 ```arc42
 :::quality-scenario
@@ -72,22 +73,6 @@ quality: qg-performance
 stimulus: The end of the student's turn is confirmed while STT, LLM and TTS all run locally
 response: The tutor's spoken answer starts playing, produced by a streaming pipeline
 metric: Less than 3 s from confirmed end of turn to start of tutor audio
-:::
-```
-
-## Performance — Capability Test
-
-Machines differ widely. A built-in benchmark tells the learner whether the local setup meets the
-latency goal before a session starts.
-
-```arc42
-:::quality-scenario
-id: qs-capability-test
-title: Local Capability Test
-quality: qg-performance
-stimulus: The learner starts the capability test on a new machine
-response: The system benchmarks STT, LLM and TTS locally and reports per-stage latency with a recommendation for local or remote engines
-metric: The report states per stage the measured latency and whether the 3 s turn target is met
 :::
 ```
 

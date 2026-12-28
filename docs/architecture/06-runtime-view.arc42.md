@@ -67,7 +67,7 @@ sequenceDiagram
 
 ## Normal Turn
 
-A turn flows through the ports in a streaming fashion (`concept-turn-pipeline`). The time from the
+The stages of a turn overlap where they can (`concept-turn-pipeline`). The time from the
 confirmed end of the learner's turn to the first tutor audio must stay below 3 s on local engines
 (`qs-latency-local-turn`).
 
@@ -86,6 +86,9 @@ confirmed end of the learner's turn to the first tutor audio must stay below 3 s
 6. Before the reply is spoken, the session keeps the expressions of the new sentence through the store
    contract. Evidence is recorded only when the learner has demonstrated a sentence, as the correction
    loop shows.
+
+Planned: the reply streams from the LLM and is spoken sentence by sentence, and the learner can interrupt
+the tutor by speaking (barge-in). The diagrams show the turn without both.
 
 ```arc42
 :::runtime-scenario
@@ -254,21 +257,46 @@ sequenceDiagram
         session->>voice: target (if-speech)
     else Near miss
         conv-->>session: effect: judge the repeat
-        session->>llm: repeat and target (if-llm)
-        llm-->>session: verdict
-        session->>conv: verdict
-        alt Accepted
-            conv-->>session: effects: speak the reaction, record evidence
-            session->>voice: reaction (if-speech)
-            session->>store: save the evidence (if-store)
-            session->>tui: new capabilities (if-events)
-            session->>vocab: new capabilities (if-events)
-        else Rejected
-            conv-->>session: effect: speak the target again
-            session->>voice: target (if-speech)
-        else Malformed verdict or failed call
-            conv-->>session: end of the cycle, no evidence
-        end
+        Note over session,llm: See the next diagram
+    end
+```
+
+A near miss goes to the LLM for a verdict:
+
+```arc42
+:::diagram
+id: rs-correction-loop-judge-sequence
+view: sequence
+notation: mermaid-sequence
+scenario: rs-correction-loop
+aliases: voice=bb-voice, session=bb-session, conv=bb-conversation, llm=bb-llm-tutor, store=bb-store-sqlite, vocab=bb-vocabulary-file, tui=bb-tui
+:::
+```
+
+```mermaid
+sequenceDiagram
+    participant voice as Voice
+    participant session as Session
+    participant conv as Conversation
+    participant llm as LLM tutor
+    participant store as Store
+    participant vocab as Vocabulary file
+    participant tui as Terminal UI
+    conv-->>session: effect: judge the repeat
+    session->>llm: repeat and target (if-llm)
+    llm-->>session: verdict
+    session->>conv: verdict
+    alt Accepted
+        conv-->>session: effects: speak the reaction, record evidence
+        session->>voice: reaction (if-speech)
+        session->>store: save the evidence (if-store)
+        session->>tui: new capabilities (if-events)
+        session->>vocab: new capabilities (if-events)
+    else Rejected
+        conv-->>session: effect: speak the target again
+        session->>voice: target (if-speech)
+    else Malformed verdict or failed call
+        conv-->>session: end of the cycle, no evidence
     end
 ```
 
@@ -400,8 +428,6 @@ Nothing is installed beyond the program. The models come from the model manager
    transcription and the local voices of the language pair. The manager downloads a missing file from
    the model host and verifies it against the pinned checksum, and the program names the file.
 3. The voice gives each engine its finished file. The program goes on as in the program start.
-
-The capability test (`qs-capability-test`) will measure each stage at this point. It is not built yet.
 
 ```arc42
 :::runtime-scenario

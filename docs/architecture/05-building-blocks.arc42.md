@@ -282,9 +282,8 @@ sentence the learner can answer with, or on a wrong verdict the sentence to repe
 word-part glosses. The conductor reduces the answer to the machine's language-blind
 input; clients consume the layers separately. The same port judges a near-miss repeat: a
 request that names a target asks for a verdict on the transcript against it and carries no
-history. The request is one-shot today; streaming
-(ADR 0003), capability constraints (adaptation-loop concept) and redirect intent join
-the contract as those land.
+history. A scenario request carries the difficulty that the reply has
+to keep to. The request is one-shot; a streamed answer is planned (`concept-turn-pipeline`).
 
 ```arc42
 :::interface
@@ -320,7 +319,8 @@ the text into sentences, synthesis and playback, so that the first sentence is h
 synthesized.
 
 Both directions are one block because they depend on each other. While the tutor speaks, the microphone
-hears the tutor, so the voice drops what it hears until the speech has ended. The voice also owns what the
+hears the tutor, so the voice drops what it hears until the speech has ended. That the learner can
+interrupt the tutor by speaking (barge-in) is planned (`concept-turn-pipeline`). The voice also owns what the
 learner sets about the audio: the muted microphone and the voice mode. The voice alone decides, from the
 mode and the layer of a text, whether the text is spoken; a sentence that the learner asks for by key is
 spoken in every mode. It knows the layers, but nothing about why a text has one.
