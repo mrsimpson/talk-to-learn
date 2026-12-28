@@ -26,7 +26,7 @@ path: app
   Whoever implements or calls it imports that package and nothing else of the block behind it.
 - **The consumer defines the contract.** The session calls a language model, a store and a speaker, so
   it owns these contracts, and the blocks around it depend on the session's contracts, never the other
-  way round. There is one exception: a service with several consumers, such as the model catalogue, defines
+  way round. There is one exception: a service that any block may use, such as the model catalogue, defines
   its own. In this chapter the `provider` of an interface is the block that owns the contract.
 - **A parent encapsulates its children.** Only the parent constructs a nested block, and nothing outside
   the parent knows it. A contract marked `x-visibility: internal` is for its owner and the owner's
@@ -316,7 +316,9 @@ learner sets about the audio: the muted microphone and the voice mode. The voice
 mode and the layer of a text, whether the text is spoken; a sentence that the learner asks for by key is
 spoken in every mode. It knows the layers, but nothing about why a text has one.
 
-It constructs its engines and gives those that need a model the verified file from the model manager.
+It constructs its engines. It alone asks the model manager for files: when it starts, it fetches the
+models for voice activity, transcription and the local voices of the language pair, and gives each engine
+the finished file.
 
 ```arc42
 :::building-block
@@ -356,7 +358,6 @@ flowchart TB
         bb_playback_mac[Playback]
     end
     bb_models[Model manager]
-    bb_tts -->|if-models| bb_models
     bb_voice -->|if-models| bb_models
 ```
 
@@ -520,8 +521,7 @@ path: app/voice/coreaudio
 ### Speech Synthesis
 
 Presents the engines for speech synthesis as one. It builds the engine that the configuration names; an
-unknown name fails visibly when it is used and never falls back to another engine. It passes the model
-catalogue on, because the local engine fetches the voice of a language only when that language is spoken.
+unknown name fails visibly when it is used and never falls back to another engine.
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
@@ -530,7 +530,6 @@ id: bb-tts
 title: Speech Synthesis
 parent: bb-voice
 technology: Go
-requires: if-models
 realizes: if-tts
 path: app/voice/synthesis
 :::
@@ -542,27 +541,22 @@ id: bb-tts-whitebox
 view: building-block
 notation: mermaid
 roots: bb-tts
-aliases: bb_voice=bb-voice, bb_tts=bb-tts, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote, bb_models=bb-models
+aliases: bb_tts=bb-tts, bb_tts_piper=bb-tts-piper, bb_tts_remote=bb-tts-remote
 :::
 ```
 
 ```mermaid
 flowchart TB
-    subgraph bb_voice [Voice]
-        subgraph bb_tts [Speech synthesis]
-            bb_tts_piper[Piper]
-            bb_tts_remote[Remote]
-        end
+    subgraph bb_tts [Speech synthesis]
+        bb_tts_piper[Piper]
+        bb_tts_remote[Remote]
     end
-    bb_models[Model manager]
-    bb_tts_piper -->|if-models| bb_models
-    bb_tts -->|if-models| bb_models
-    bb_voice -->|if-models| bb_models
 ```
 
 #### Local Speech Synthesis
 
-A local engine (Piper); the voice is chosen per language by configuration.
+A local engine (Piper); the voice is chosen per language by configuration, and the engine is given its
+model file.
 
 ```arc42
 :::ignore W018 The path nests under the root app path through its parent, not directly; the hierarchy is the parent chain :::
@@ -572,7 +566,6 @@ id: bb-tts-piper
 title: Speech Synthesis (Piper)
 parent: bb-tts
 technology: Go, Piper (ONNX)
-requires: if-models
 realizes: if-tts
 path: app/voice/synthesis/piper
 :::
@@ -798,7 +791,7 @@ path: app/models
 ### Model Catalogue Contract
 
 A model with its source, size, checksum and language, and the way to get its verified file. Owned by the
-model manager, because several blocks use it.
+model manager, because it is a service for any block that loads a model.
 
 ```arc42
 :::interface

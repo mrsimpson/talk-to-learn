@@ -108,10 +108,9 @@ Nothing is installed beyond the program. The models come from the model manager
 
 1. The composition root reads the configuration and names the engines per engine type and per
    language. A remote engine is chosen only if the configuration names it.
-2. The voice asks the model manager for the files of voice activity and transcription before the user
-   interface starts; the local synthesis asks for a voice when its language is first spoken. The
-   manager downloads a missing file from the model host and verifies it against the pinned checksum.
-   Before the user interface starts, the program names the file that is being downloaded.
+2. Before the user interface starts, the voice asks the model manager for the files of voice activity,
+   transcription and the local voices of the language pair. The manager downloads a missing file from
+   the model host and verifies it against the pinned checksum, and the program names the file.
 3. A capability test measures each stage and reports whether the latency target is met
    (`qs-capability-test`).
 

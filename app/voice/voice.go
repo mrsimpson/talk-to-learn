@@ -118,7 +118,7 @@ func New(ctx context.Context, cfg Config) (v *Voice, err error) {
 		}
 	}
 	if len(cfg.TTSVoices) > 0 {
-		if err := v.buildOutput(cfg); err != nil {
+		if err := v.buildOutput(ctx, cfg); err != nil {
 			return v, err
 		}
 	}
@@ -170,7 +170,30 @@ func (v *Voice) buildInput(ctx context.Context, cfg Config) error {
 	return nil
 }
 
-func (v *Voice) buildOutput(cfg Config) error {
+// WHY: the voices are fetched here, before a user interface exists, because a download at the first
+// spoken sentence would be a silence that nothing explains. Only the languages of the pair are ever
+// spoken, so a voice configured for another language costs no download. Piper finds the config of a
+// voice beside its model, so both are fetched.
+func voiceFiles(ctx context.Context, cfg Config) (map[string]string, error) {
+	files := map[string]string{}
+	for _, language := range []string{cfg.MotherTongueCode, cfg.TargetLanguageCode} {
+		name, ok := cfg.TTSVoices[language]
+		if !ok {
+			continue
+		}
+		path, err := cfg.Models.Ensure(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := cfg.Models.Ensure(ctx, name+".json"); err != nil {
+			return nil, err
+		}
+		files[language] = path
+	}
+	return files, nil
+}
+
+func (v *Voice) buildOutput(ctx context.Context, cfg Config) error {
 	provider := cfg.TTSProvider
 	if provider == "" {
 		provider = "local"
@@ -186,8 +209,14 @@ func (v *Voice) buildOutput(cfg Config) error {
 	if err != nil {
 		return err
 	}
+	voices := cfg.TTSVoices
+	if provider == "local" {
+		if voices, err = voiceFiles(ctx, cfg); err != nil {
+			return err
+		}
+	}
 	engine := synthesis.New(synthesis.Config{
-		Provider: provider, PiperBinary: piperBinary, Models: cfg.Models, Voices: cfg.TTSVoices, APIKey: cfg.TTSKey,
+		Provider: provider, PiperBinary: piperBinary, Voices: voices, APIKey: cfg.TTSKey,
 	})
 	gated := newGatedVoice(NewSpeaker(engine, coreaudio.New(coreaudio.Config{Player: player})), v.gate)
 	v.onDemand = gated

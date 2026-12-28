@@ -8,27 +8,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mrsimpson/talk-to-learn/app/models/catalog"
 	"github.com/mrsimpson/talk-to-learn/app/voice/tts"
 )
-
-// WHY: the voice a language speaks with — the model manager's catalog names of the engine's model
-// and its config. Piper discovers the config next to the model; both are verified files, because
-// the manager verifies every file it places.
-type Voice struct {
-	Model  string
-	Config string
-}
 
 type Config struct {
 	// WHY: the piper executable — an absolute path; the composition root resolves it (PATH or the
 	// override), so the engine never guesses where its binary lives.
 	Binary string
-	// WHY: if-models — the only way the engine reaches a model file, verified by checksum.
-	Models catalog.Catalog
-	// WHY: language (ISO 639-1) → voice. A language without a voice fails visibly — the tutor
-	// never speaks with a guessed voice.
-	Voices map[string]Voice
+	// WHY: language (ISO 639-1) → the voice's model file. Piper discovers the config of the voice next
+	// to it. A language without a voice fails visibly — the tutor never speaks with a guessed voice.
+	Voices map[string]string
 }
 
 type Client struct {
@@ -47,16 +36,9 @@ const killGrace = 500 * time.Millisecond
 // sentence at a time and playback can start with the first (ADR 0003). The binary is the engine:
 // text on stdin, WAV on stdout; its stderr tail explains a death the way the microphone's does.
 func (c *Client) Synthesize(ctx context.Context, cmd tts.SynthesizeCommand) ([]byte, error) {
-	voiceModel, ok := c.cfg.Voices[cmd.Language]
+	modelPath, ok := c.cfg.Voices[cmd.Language]
 	if !ok {
 		return nil, fmt.Errorf("piper: no voice configured for language %q", cmd.Language)
-	}
-	modelPath, err := c.cfg.Models.Ensure(ctx, voiceModel.Model)
-	if err != nil {
-		return nil, fmt.Errorf("piper: voice model %s: %w", voiceModel.Model, err)
-	}
-	if _, err := c.cfg.Models.Ensure(ctx, voiceModel.Config); err != nil {
-		return nil, fmt.Errorf("piper: voice config %s: %w", voiceModel.Config, err)
 	}
 
 	command := exec.CommandContext(ctx, c.cfg.Binary, "-m", modelPath, "-f", "-")

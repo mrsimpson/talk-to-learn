@@ -86,8 +86,8 @@ category: internationalization
 
 Local models and engine libraries are downloaded on first use (`con-local-first`,
 `con-no-runtime`). The model manager owns a catalogue with source, size, language and a pinned
-checksum, and refuses a file that does not match. Adapters ask the manager for files and never
-download anything themselves. Downloads carry no learner data.
+checksum, and refuses a file that does not match. The block that builds an engine asks the
+manager for its files; an engine never downloads anything itself. Downloads carry no learner data.
 
 ```arc42
 :::concept

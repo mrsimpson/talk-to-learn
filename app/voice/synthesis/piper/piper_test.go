@@ -1,8 +1,8 @@
 package piper_test
 
 // WHY: bb-tts-piper implements if-tts with the piper engine (chapter 5): the piper binary is the
-// engine — one sentence per call, text on stdin, WAV on stdout — and the voice models come from
-// the model manager, so the engine loads only verified files. The fake piper is a script: the
+// engine — one sentence per call, text on stdin, WAV on stdout — and the voice models are
+// files that it is given. The fake piper is a script: the
 // adapter is pinned through the same port it will use in production, without the real engine.
 
 import (
@@ -14,27 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mrsimpson/talk-to-learn/app/models/catalog"
 	"github.com/mrsimpson/talk-to-learn/app/voice/synthesis/piper"
 	"github.com/mrsimpson/talk-to-learn/app/voice/tts"
 )
-
-// WHY: the catalog fake records what the adapter asked the model manager to ensure — if-models is
-// the only way the engine reaches a model file, so the pin proves it.
-type fakeCatalog struct {
-	ensured []string
-}
-
-func (f *fakeCatalog) Get(name string) (catalog.Model, bool) {
-	return catalog.Model{Name: name}, true
-}
-
-func (f *fakeCatalog) List() []catalog.Model { return nil }
-
-func (f *fakeCatalog) Ensure(ctx context.Context, name string) (string, error) {
-	f.ensured = append(f.ensured, name)
-	return "/models/" + name, nil
-}
 
 // WHY: the fake piper — a shell script standing in for the engine binary. It records its arguments
 // and its stdin into the given files, then answers per its behavior: "ok" writes a WAV, "fail"
@@ -65,10 +47,7 @@ func testConfig(t *testing.T, dir, behavior string) piper.Config {
 	t.Helper()
 	return piper.Config{
 		Binary: fakePiper(t, dir, behavior),
-		Models: &fakeCatalog{},
-		Voices: map[string]piper.Voice{
-			"de": {Model: "de_DE-thorsten-medium", Config: "de_DE-thorsten-medium.json"},
-		},
+		Voices: map[string]string{"de": "/models/de_DE-thorsten-medium"},
 	}
 }
 
@@ -86,14 +65,6 @@ func TestPiperSynthesizesWithTheConfiguredVoice(t *testing.T) {
 	}
 	if string(audio) != "RIFF-fake-wav" {
 		t.Errorf("audio = %q, want the engine's WAV", audio)
-	}
-	// WHY: the model manager ensures the voice AND its config — piper discovers the config next
-	// to the model, and an unverified file must never reach the engine.
-	catalog := cfg.Models.(*fakeCatalog)
-	if len(catalog.ensured) != 2 ||
-		catalog.ensured[0] != "de_DE-thorsten-medium" ||
-		catalog.ensured[1] != "de_DE-thorsten-medium.json" {
-		t.Errorf("catalog ensured %q, want the voice and its config", catalog.ensured)
 	}
 	args, err := os.ReadFile(filepath.Join(dir, "args"))
 	if err != nil {
@@ -124,9 +95,6 @@ func TestPiperFailsForAnUnknownLanguage(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "fr") {
 		t.Errorf("Synthesize = %v, want a visible error naming the language", err)
-	}
-	if catalog := cfg.Models.(*fakeCatalog); len(catalog.ensured) != 0 {
-		t.Errorf("catalog ensured %q, want nothing: an unknown language touches no model", catalog.ensured)
 	}
 }
 

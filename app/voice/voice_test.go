@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,11 +75,12 @@ func TestTheModeRulesTheConversationAndNotTheRequest(t *testing.T) {
 	played := filepath.Join(dir, "played")
 	v, err := voice.New(context.Background(), voice.Config{
 		AudioIn: fakeEar{}, VAD: fakeEar{}, STT: fakeEar{},
-		Models:       anyModel{},
-		TTSVoices:    map[string]string{"de": "some-voice"},
-		PiperBinary:  script("piper", "cat >/dev/null; echo audio"),
-		PlayerBinary: script("player", "echo x >> "+played),
-		Clock:        wallClock{},
+		TargetLanguageCode: "de",
+		Models:             &recordingCatalog{},
+		TTSVoices:          map[string]string{"de": "some-voice"},
+		PiperBinary:        script("piper", "cat >/dev/null; echo audio"),
+		PlayerBinary:       script("player", "echo x >> "+played),
+		Clock:              wallClock{},
 	})
 	if err != nil {
 		t.Fatalf("New = %v", err)
@@ -111,8 +113,58 @@ func TestTheModeRulesTheConversationAndNotTheRequest(t *testing.T) {
 	}
 }
 
-type anyModel struct{}
+type recordingCatalog struct {
+	ensured []string
+	missing string
+}
 
-func (anyModel) Get(string) (catalog.Model, bool)                      { return catalog.Model{}, false }
-func (anyModel) List() []catalog.Model                                 { return nil }
-func (anyModel) Ensure(_ context.Context, name string) (string, error) { return name, nil }
+func (c *recordingCatalog) Get(string) (catalog.Model, bool) { return catalog.Model{}, false }
+func (c *recordingCatalog) List() []catalog.Model            { return nil }
+func (c *recordingCatalog) Ensure(_ context.Context, name string) (string, error) {
+	c.ensured = append(c.ensured, name)
+	if name == c.missing {
+		return "", errors.New("download failed")
+	}
+	return name, nil
+}
+
+func speakingConfig(models catalog.Catalog, provider string) voice.Config {
+	return voice.Config{
+		AudioIn: fakeEar{}, VAD: fakeEar{}, STT: fakeEar{},
+		MotherTongueCode: "en", TargetLanguageCode: "de",
+		Models:      models,
+		TTSProvider: provider,
+		TTSVoices:   map[string]string{"en": "english", "de": "german", "es": "spanish"},
+		PiperBinary: "sh", PlayerBinary: "sh",
+		Clock: wallClock{},
+	}
+}
+
+func TestTheVoicesOfThePairAreFetchedAtTheStart(t *testing.T) {
+	models := &recordingCatalog{}
+	if _, err := voice.New(context.Background(), speakingConfig(models, "local")); err != nil {
+		t.Fatalf("New = %v", err)
+	}
+	want := []string{"english", "english.json", "german", "german.json"}
+	if !slices.Equal(models.ensured, want) {
+		t.Errorf("fetched %q, want %q: each voice with its config, and none outside the pair", models.ensured, want)
+	}
+}
+
+func TestARemoteVoiceFetchesNoModel(t *testing.T) {
+	models := &recordingCatalog{}
+	if _, err := voice.New(context.Background(), speakingConfig(models, "elevenlabs")); err != nil {
+		t.Fatalf("New = %v", err)
+	}
+	if len(models.ensured) != 0 {
+		t.Errorf("fetched %q, want nothing", models.ensured)
+	}
+}
+
+func TestAMissingVoiceStopsTheStart(t *testing.T) {
+	for _, missing := range []string{"german", "german.json"} {
+		if _, err := voice.New(context.Background(), speakingConfig(&recordingCatalog{missing: missing}, "local")); err == nil || !strings.Contains(err.Error(), "download failed") {
+			t.Errorf("New without %s = %v, want the failed download before the user interface starts", missing, err)
+		}
+	}
+}
