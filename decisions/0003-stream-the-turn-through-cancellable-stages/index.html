@@ -184,7 +184,7 @@ computed from. A later speculative start can discard outputs of an outdated stat
 <li><strong>Stages are cancellable and side-effect free until their output is accepted.</strong> Nothing is
 played or stored from a stage before the turn is confirmed.</li>
 <li><strong>Every stage emits timing events.</strong> The time from confirmed end to first audio is measured
-per turn and per stage (see <code dir="auto">qs-capability-test</code>).</li>
+per turn and per stage.</li>
 </ol>
 <p>Revisit this decision if the measured latency of B misses the target (then consider C), or if
 A meets it (then consider A for its simplicity).</p>
